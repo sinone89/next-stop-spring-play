@@ -1,0 +1,87 @@
+{
+ "zones": {
+  "home": [
+   "sky",
+   "far",
+   "ground"
+  ],
+  "sand": [
+   "sky",
+   "far",
+   "ground"
+  ],
+  "storm": [
+   "sky",
+   "far",
+   "ground"
+  ],
+  "star": [
+   "sky",
+   "far",
+   "ground"
+  ],
+  "warm": [
+   "sky",
+   "far",
+   "ground"
+  ]
+ },
+ "stacks": [
+  "greenhouse",
+  "seedbox",
+  "mine",
+  "sapling",
+  "young",
+  "tree"
+ ],
+ "flat": [
+  "tank",
+  "market",
+  "tower",
+  "vault",
+  "valley",
+  "marker"
+ ],
+ "bosses": [
+  "worm"
+ ],
+ "trainParts": [
+  "train_car",
+  "train_car_dmg",
+  "train_car_open",
+  "train_loco",
+  "train_loco_dmg",
+  "train_shell_a",
+  "train_shell_b",
+  "train_turret_fire",
+  "train_turret_idle",
+  "train_wreck_car",
+  "train_wreck_loco"
+ ],
+ "ui": [
+  "frame_bar_dist_fill",
+  "frame_bar_dist_frame",
+  "frame_bar_dur_fill",
+  "frame_bar_dur_frame",
+  "frame_btn_disabled",
+  "frame_btn_normal",
+  "frame_btn_pressed",
+  "frame_plank",
+  "frame_stamp",
+  "frame_tag",
+  "frame_ticket"
+ ],
+ "sky": [
+  "band_high",
+  "band_cumulus",
+  "band_dust",
+  "sun",
+  "moon"
+ ],
+ "icons": [
+  "icons_1",
+  "icons_2",
+  "icons_3",
+  "icons_4"
+ ]
+}

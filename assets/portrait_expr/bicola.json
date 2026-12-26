@@ -1,0 +1,99 @@
+{
+ "base": "cast_final/bicola.png",
+ "face": [
+  99,
+  37,
+  54,
+  46
+ ],
+ "expr": {
+  "smile": "bicola_smile.png",
+  "surprise": "bicola_surprise.png",
+  "worry": "bicola_worry.png",
+  "gritted": "bicola_gritted.png"
+ },
+ "seam": {
+  "smile": {
+   "border_px": 77,
+   "gap_px": 0,
+   "step_mean": 70.2,
+   "step_p90": 146.9,
+   "portrait_step_mean": 53.0
+  },
+  "surprise": {
+   "border_px": 77,
+   "gap_px": 0,
+   "step_mean": 46.6,
+   "step_p90": 103.2,
+   "portrait_step_mean": 53.0
+  },
+  "worry": {
+   "border_px": 77,
+   "gap_px": 0,
+   "step_mean": 71.5,
+   "step_p90": 146.2,
+   "portrait_step_mean": 53.0
+  },
+  "gritted": {
+   "border_px": 77,
+   "gap_px": 0,
+   "step_mean": 63.8,
+   "step_p90": 136.5,
+   "portrait_step_mean": 53.0
+  }
+ },
+ "reg": {
+  "smile": {
+   "scale": 1.49,
+   "score": 0.949,
+   "skin_base": [
+    241,
+    202,
+    185
+   ],
+   "offset": [
+    -73,
+    1
+   ]
+  },
+  "surprise": {
+   "scale": 1.49,
+   "score": 0.945,
+   "skin_base": [
+    241,
+    202,
+    185
+   ],
+   "offset": [
+    -73,
+    2
+   ]
+  },
+  "worry": {
+   "scale": 1.49,
+   "score": 0.95,
+   "skin_base": [
+    241,
+    202,
+    185
+   ],
+   "offset": [
+    -73,
+    1
+   ]
+  },
+  "gritted": {
+   "scale": 1.49,
+   "score": 0.952,
+   "skin_base": [
+    241,
+    202,
+    185
+   ],
+   "offset": [
+    -73,
+    1
+   ]
+  }
+ }
+}

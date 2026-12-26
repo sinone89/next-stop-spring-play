@@ -1,0 +1,26 @@
+{
+ "size": [
+  460,
+  145
+ ],
+ "source_size": [
+  685,
+  216
+ ],
+ "factor": 0.6715,
+ "outline_pixels_added": 2,
+ "canvas_trimmed_to_opaque": true,
+ "beam_bottom": 138,
+ "bogie_centres_x": [
+  127.5,
+  354.0
+ ],
+ "bogie_centre_spacing": 226.5,
+ "wheel_centres_x": [
+  84.5,
+  170.5,
+  309.5,
+  398.5
+ ],
+ "note": "no deck line (closed car); bogies and wheels are placed by code like on the tail car; x counted from the left of this png"
+}

@@ -1,0 +1,3 @@
+Noto Sans KR (variable, Version 2.04;241114210130;non-release) - SIL Open Font License 1.1, see LICENSE.txt in this folder.
+File: NotoSansKR.woff, a modified copy: characters the game does not need were left out (tool/font_subset.py) and the file was packed as WOFF.
+Source of the original: NotoSansKR-VF.ttf installed with Windows 11, copied on 2026-12-26. No download was made.

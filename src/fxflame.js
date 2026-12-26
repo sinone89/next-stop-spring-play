@@ -1,0 +1,218 @@
+const TONES = ['#8c2a1c', '#d4421b', '#f36f1e', '#ffad30', '#ffdc5e', '#fff8dc'];
+const pack = (hex) => (255 << 24 | parseInt(hex.slice(5, 7), 16) << 16 | parseInt(hex.slice(3, 5), 16) << 8 | parseInt(hex.slice(1, 3), 16)) >>> 0;
+const INK = [0].concat(TONES.map(pack));
+
+let tex = null;
+function bake() {
+  const hash = (i, j) => { const s = Math.sin(i * 127.1 + j * 311.7) * 43758.5453; return s - Math.floor(s); };
+  const oct = (x, y, cell) => {
+    const n = 256 / cell, gx = x / cell, gy = y / cell, i = Math.floor(gx), j = Math.floor(gy);
+    let fx = gx - i, fy = gy - j;
+    fx = fx * fx * (3 - 2 * fx); fy = fy * fy * (3 - 2 * fy);
+    const a = hash(i % n, j % n), b = hash((i + 1) % n, j % n), c = hash(i % n, (j + 1) % n), d = hash((i + 1) % n, (j + 1) % n);
+    return a + (b - a) * fx + (c - a) * fy + (a - b - c + d) * fx * fy;
+  };
+  tex = new Float32Array(65536);
+  for (let y = 0; y < 256; y++) for (let x = 0; x < 256; x++) tex[y << 8 | x] = oct(x, y, 16) * 0.68 + oct(x, y, 8) * 0.32 - 0.5;
+}
+
+let pad = null, img = null, ink = null, tone = new Uint8Array(0), warm = new Float32Array(0);
+let lut = Array.from({ length: 4 }, () => new Float32Array(0));
+
+function fill(buf, w, h, x0, y0, pts, k) {
+  const rows = new Map();
+  for (let i = 0; i < pts.length; i++) {
+    const a = pts[i], b = pts[(i + 1) % pts.length];
+    const ax = (a[0] - x0) * 2, ay = (a[1] - y0) * 2, bx = (b[0] - x0) * 2, by = (b[1] - y0) * 2;
+    if (ay === by) continue;
+    const top = Math.min(ay, by), bot = Math.max(ay, by);
+    for (let y = Math.max(0, Math.ceil(top - 0.5)); y <= Math.min(h - 1, Math.ceil(bot - 0.5) - 1); y++) {
+      if (!rows.has(y)) rows.set(y, []);
+      rows.get(y).push(ax + (bx - ax) * ((y + 0.5 - ay) / (by - ay)));
+    }
+  }
+  rows.forEach((xs, y) => {
+    xs.sort((p, q) => p - q);
+    for (let i = 0; i + 1 < xs.length; i += 2) for (let x = Math.max(0, Math.round(xs[i])), e = Math.min(w, Math.round(xs[i + 1])); x < e; x++) {
+      const p = y * w + x;
+      if (k) { if (buf[p] < k) buf[p] = k; }
+      else if (buf[p] > 2 && buf[p] < 6) buf[p]--;
+    }
+  });
+}
+
+function drop(x, y, dx, dy, r, len) {
+  const d = Math.hypot(dx, dy) || 1, ux = dx / d, uy = dy / d, pts = [[x + ux * len, y + uy * len]];
+  const base = Math.atan2(uy, ux);
+  for (let i = 0; i <= 8; i++) { const a = base + Math.PI * (0.42 + 1.16 * i / 8); pts.push([x + Math.cos(a) * r, y + Math.sin(a) * r]); }
+  return pts;
+}
+
+function curl(x, y, r, from) {
+  const outer = [], inner = [];
+  for (let i = 0; i <= 10; i++) {
+    const f = i / 10, a = from - f * 2.5, at = r * (0.68 - 0.42 * f * f), half = 0.2 + r * 0.17 * (1 - f) * Math.min(1, 0.35 + f * 3);
+    outer.push([x + Math.cos(a) * (at + half), y + Math.sin(a) * (at + half)]);
+    inner.push([x + Math.cos(a) * (at - half), y + Math.sin(a) * (at - half)]);
+  }
+  return outer.concat(inner.reverse());
+}
+
+export function drawStream(ctx, S) {
+  if (!tex) bake();
+  const m = S.m, c = S.c, E = S.e, clock = S.clock, noise = S.noise, vnoise = S.vnoise, fade = S.fade;
+  const L = Math.max(24, Math.hypot(E.x - m.x, E.y - m.y)), ex = (E.x - m.x) / L, ey = (E.y - m.y) / L;
+  const bend = -(c.x - m.x) * ey + (c.y - m.y) * ex;   // how far the middle of the jet sags off the straight line
+  const grow = Math.max(0.05, Math.min(1, S.grow)), len = L * grow;
+  const cut = fade < 1 ? (1 - fade) * len * 0.9 : 0;   // letting go: the jet leaves the nozzle and flies off
+  const floor = E.ground ? E.y + 14 : 1e9;   // where it hits, the fire rounds off instead of going under
+  const wide = (u) => 3.6 + 24 * Math.pow(Math.min(1, Math.max(0, u)), 1.1);
+  const at = (s) => {   // point on the jet, s screen units from the nozzle
+    const u = Math.min(1, s / L), t = 2 * u * (1 - u) * bend;
+    return { x: m.x + ex * s - ey * t, y: m.y + ey * s + ex * t };
+  };
+
+  const balls = [];
+  const R = 32 * (0.4 + 0.6 * grow) * (0.7 + 0.3 * fade);
+  const tip = at(len), back = at(Math.max(0, len - 8)), tl = Math.hypot(tip.x - back.x, tip.y - back.y) || 1;
+  const dx = (tip.x - back.x) / tl, dy = (tip.y - back.y) / tl;
+  const hx = tip.x - dx * R * 0.4, hy = Math.min(tip.y - dy * R * 0.4, floor - R * 0.62);
+  balls.push([hx, hy, R * 0.9, null]);
+  for (let k = 0; k < 5; k++) {   // rolling up over the front of the head and back
+    const ph = (k / 5 + clock * 1.7) % 1, a = -0.8 + ph * 3.7, far = R * (0.56 + 0.16 * noise(k, 21));
+    const x = hx + dx * Math.cos(a) * far, y = hy + dy * Math.cos(a) * far - Math.sin(a) * far;
+    balls.push([x, y, R * (0.4 + 0.26 * Math.sin(Math.PI * ph)), -0.1 - ph * 1.6]);
+  }
+  for (let k = 0; k < 6; k++) {   // billows that swell as they are carried forward, mostly along the top
+    const ph = (k / 6 + clock * 1.5) % 1, u = 0.3 + 0.62 * ph;
+    if (u > grow * 0.96 || u * L < cut) continue;
+    const p = at(u * L), side = k % 3 === 2 ? 0.55 : -1, out = wide(u) * (0.28 + 0.3 * noise(k, 22));
+    const x = p.x - ey * side * out, y = p.y + ex * side * out - ph * 5;
+    balls.push([x, y, wide(u) * (0.66 + 0.24 * noise(k, 23)), side < 0 && u > 0.42 ? -0.4 - ph * 1.2 : null]);
+  }
+  const flung = [];
+  if (S.grow > 0.55) for (let k = 0; k < 5; k++) {   // balls that break off the front, shrink and are gone
+    const ph = (clock * (2 + noise(k, 24) * 0.9) + noise(k, 25)) % 1, side = [0.75, -0.1, 0.45, 1.05, -0.45][k];
+    const go = R * (0.75 + ph * 1.05), rise = R * (side + ph * ph * 0.9);
+    const x = hx + dx * go, y = hy + dy * go - rise, r = R * (0.3 + 0.1 * noise(k, 26)) * (1 - ph * 0.8);
+    if (r > 2.4 && y + r < floor) { balls.push([x, y, r, null]); flung.push([x, y, r]); }
+  }
+  if (E.ground && S.grow >= 1) for (let k = 0; k < 3; k++) {   // fire spreading along the spot it hits
+    const x = hx + (k - 1.2) * R * 0.85 + (vnoise(clock * 7 + k, k + 3) - 0.5) * 9;
+    balls.push([x, floor - R * 0.5, R * (0.34 + 0.2 * vnoise(clock * 9 + k * 3.7, k)), null]);
+  }
+  for (let k = 0; k < balls.length; k++) balls[k][2] *= 0.9 + 0.2 * vnoise(clock * 8 + k * 3.3, k);
+
+  const shapes = [];
+  for (let k = 0; k < 9; k++) {
+    const ph = (noise(k, 9) + clock * (1.5 + noise(k, 4))) % 1, u = 0.2 + ((noise(k, 2) + ph * 0.3) % 0.68);
+    if (u > grow || ph > 0.84 || u * L < cut) continue;
+    const p = at(u * L), side = k % 3 ? -1 : 1, out = wide(u) * (0.95 + ph * 0.8);
+    const x = p.x - ey * side * out + ex * ph * 16, y = p.y + ex * side * out - ph * ph * 34;
+    const r = (1.6 + 3.6 * u) * (1 - ph * 0.6), ax = ex * 0.6, ay = ey * 0.6 - 0.75;
+    shapes.push([1, drop(x, y, ax, ay, r + 0.8, r * 2.6 + 2)], [3, drop(x, y, ax, ay, r, r * 2.1)]);
+    if (ph < 0.46) shapes.push([4, drop(x, y, ax, ay, r * 0.5, r * 1.1)]);
+  }
+  for (const f of flung) shapes.push([2, drop(f[0], f[1], hx - f[0], hy - f[1], f[2] * 0.72, f[2] * 2.3)]);
+  if (!cut) {
+    const rx = m.x + ex * 3, ry = m.y + ey * 3;
+    shapes.push([5, drop(rx, ry, ex, ey, 3.8, 11)], [6, drop(rx, ry, ex, ey, 2.6, 7)]);
+  }
+
+  const reach = len + R * 2 + 10, margin = wide(1) * 2 + Math.abs(bend) + R * 1.4;
+  let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+  const take = (x, y) => { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; };
+  take(m.x - 8, m.y - 8); take(m.x + 8, m.y + 8);
+  for (let k = 0; k <= 4; k++) { const u = grow * k / 4, p = at(u * L), o = wide(u) * 1.5; take(p.x - o, p.y - o); take(p.x + o, p.y + o); }
+  for (const b of balls) { take(b[0] - b[2] * 1.3, b[1] - b[2] * 1.3); take(b[0] + b[2] * 1.3, b[1] + b[2] * 1.3); }
+  for (const s of shapes) for (const p of s[1]) take(p[0], p[1]);
+  x0 = Math.floor(Math.max(-64, x0)); y0 = Math.floor(Math.max(-64, y0)); x1 = Math.ceil(Math.min(S.W + 64, x1)); y1 = Math.ceil(Math.min(S.H + 64, y1));
+  const w = (x1 - x0) * 2, h = (y1 - y0) * 2;
+  if (!(w > 0 && h > 0)) return;
+  if (tone.length < w * h) { tone = new Uint8Array(Math.ceil(w * h * 1.25)); warm = new Float32Array(tone.length); }
+  tone.fill(0, 0, w * h); warm.fill(0, 0, w * h);
+
+  const flow = clock * 260, drift = flow | 0;
+  for (let k = 0; k < balls.length; k++) {
+    const bx = (balls[k][0] - x0) * 2, by = (balls[k][1] - y0) * 2, r = balls[k][2] * 2, far = r * 1.3;
+    const top = Math.max(0, Math.floor(by - far)), bot = Math.min(h, Math.ceil(by + far), Math.ceil((floor + 6 - y0) * 2));
+    for (let j = top; j < bot; j++) {
+      const oy = j + 0.5 - by, row = (((j + y0 * 2) * 0.9 + k * 31) & 255) << 8;
+      const low = Math.max(0, y0 + (j + 0.5) / 2 - floor + 14) / 13;
+      for (let i = Math.max(0, Math.floor(bx - far)), end = Math.min(w, Math.ceil(bx + far)); i < end; i++) {
+        const ox = i + 0.5 - bx, d = (ox * ox + oy * oy) / (r * r);
+        if (d > 1.7) continue;
+        const heat = (1 - d + tex[row | (((i + x0 * 2 - drift) * 0.9) & 255)] * 0.8) * 0.84 - low;
+        if (heat <= 0) continue;
+        const p = j * w + i, was = warm[p];
+        warm[p] = was > heat ? was + heat * 0.2 : heat + was * 0.2;
+      }
+    }
+  }
+
+  const N = ((reach + 4) * 4 | 0) + 2;
+  if (lut[0].length < N) lut = lut.map(() => new Float32Array(N + 256));
+  const [U, B, Wp, Wn] = lut;
+  for (let n = 0; n < N; n++) {
+    const s = n / 4 - 4, u = s <= 0 ? 0 : s >= L ? 1 : s / L, W = wide(u), a = (s - flow) * 0.05;
+    U[n] = u; B[n] = 2 * u * (1 - u) * bend;
+    Wp[n] = W * (1 + 0.22 * u * (Math.abs(Math.sin(a + 1.9)) - 0.45));   // rolling bulges along both edges
+    Wn[n] = W * (1 + 0.34 * u * (Math.abs(Math.sin(a)) - 0.4));
+  }
+  const step = 0.5 * ex, stop = len - R * 0.6;   // s grows by step from one dot to the next along a row
+  for (let j = 0; j < h; j++) {
+    const yy = y0 + (j + 0.5) / 2;
+    if (yy > floor + 6) break;
+    const oy = yy - m.y, low = Math.max(0, yy - floor + 14) / 13;
+    let from = 0, to = w;
+    if (Math.abs(ey) > 0.02) {
+      const a = (oy * ex - margin) / ey + m.x, b = (oy * ex + margin) / ey + m.x;
+      from = Math.max(0, Math.floor((Math.min(a, b) - x0) * 2)); to = Math.min(w, Math.ceil((Math.max(a, b) - x0) * 2));
+    }
+    const ox = x0 + (from + 0.5) / 2 - m.x;
+    let s = ox * ex + oy * ey - step, t0 = oy * ex - ox * ey + 0.5 * ey;
+    for (let i = from, p = j * w + from; i < to; i++, p++) {
+      s += step; t0 -= 0.5 * ey;
+      if (s < -4 || s > reach) continue;
+      const n = (s + 4) * 4 | 0, u = U[n];
+      let t = t0 - B[n];
+      const W = t < 0 ? Wn[n] : Wp[n], near = t < W * 2.3 && t > -W * 2.3, ball = warm[p];
+      if (!near && !ball) continue;
+      const n1 = tex[((t * 2.1 + 40 * u) & 255) << 8 | (((s - flow) * 0.55) & 255)], n2 = tex[((t * 1.5 + 97) & 255) << 8 | (((s - flow * 0.6) * 1.3) & 255)];
+      t += n2 * W * 0.3 * u;
+      let jet = 0;
+      if (near) {
+        let d = (t < 0 ? -t : t) / W;
+        if (s < cut) d = Math.sqrt(t * t + (cut - s) * (cut - s) * 1.6) / W;   // a round end at the nozzle, or where it let go
+        else if (s > stop) d = Math.sqrt(t * t + (s - stop) * (s - stop)) / W;
+        jet = 1 - d - (n1 * 0.8 + n2 * 0.55) * (u < 0.6 ? 0.2 + 1.1 * u : 0.86) - low;
+        if (jet < 0) jet = 0;
+      }
+      let heat = jet > ball ? jet + ball * 0.25 : ball + jet * 0.25;
+      if (heat <= 0) continue;
+      const side = t > W ? 1 : t < -W ? -1 : t / W, most = 1.06 - u * 0.2;
+      const q = 1 - (heat > most ? most : heat) - side * 0.16 * u + n1 * 0.22 * u;
+      const late = u > 0.7 ? u - 0.7 : 0;
+      let k = q < 0.25 - u * 0.52 ? 6 : q < 0.46 - u * 0.36 ? 5 : q < 0.6 - late ? 4 : q < 0.8 - late * 0.6 ? 3 : q < 0.93 ? 2 : 1;
+      if (k > 2 && k < 6 && u > 0.22) {
+        const n3 = tex[((t * 2.4 + 150) & 255) << 8 | (((s - flow * 0.8) * 1.7 + t * 0.7) & 255)];
+        if (n3 > 0.2) k--;
+        else if (n3 < -0.24 && k < 5) k++;
+      }
+      tone[p] = k;
+    }
+  }
+  for (const b of balls) if (b[3] !== null && b[2] > 9) fill(tone, w, h, x0, y0, curl(b[0], b[1], b[2], b[3]), 0);
+  for (const s of shapes) fill(tone, w, h, x0, y0, s[1], s[0]);
+
+  if (!pad) pad = document.createElement('canvas');
+  if (pad.width < w || pad.height < h) { pad.width = Math.max(pad.width, w); pad.height = Math.max(pad.height, h); }
+  const pc = pad.getContext('2d');
+  if (!img || img.width < w || img.height < h) { img = pc.createImageData(pad.width, pad.height); ink = new Uint32Array(img.data.buffer); }
+  for (let j = 0, p = 0; j < h; j++) for (let i = 0, q = j * img.width; i < w; i++, p++, q++) ink[q] = INK[tone[p]];
+  pc.putImageData(img, 0, 0, 0, 0, w, h);
+  ctx.save();
+  ctx.imageSmoothingEnabled = false; ctx.globalAlpha = Math.min(1, fade * 2.5);
+  ctx.drawImage(pad, 0, 0, w, h, x0, y0, w / 2, h / 2);
+  ctx.restore();
+}

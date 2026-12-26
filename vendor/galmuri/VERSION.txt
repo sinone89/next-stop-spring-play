@@ -1,0 +1,5 @@
+Galmuri v2.40.4 (Lee Minseo) - SIL Open Font License 1.1, see LICENSE.txt in this folder.
+"Galmuri" is a Reserved Font Name: do not ship modified copies under that name.
+Source: https://github.com/quiple/galmuri
+Files: Galmuri11.woff2, Galmuri11-Bold.woff2, Galmuri9.woff2
+Copied unchanged from Desktop\game-tools\galmuri on 2026-12-17.

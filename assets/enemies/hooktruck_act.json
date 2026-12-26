@@ -1,0 +1,1 @@
+{"frames": 9, "cell": [506, 232], "anchor": [281, 229], "composed_from": "hooktruck_parts", "fps": 12, "acts": {"attack": [0, 5], "death": [5, 4]}, "attack_seq": [[0, 0.34, 0], [1, 0.24, 0], [2, 0.1, 0], [3, 0.16, 0], [4, 0.72, 8]], "hit_frame": 3, "death_seq": [[5, 0.14, 4], [6, 0.18, 10], [7, 0.22, 24], [8, 1.3, 44]], "contact_x": -267}

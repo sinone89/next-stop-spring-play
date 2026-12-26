@@ -1,0 +1,1 @@
+{"zone":"storm","grain":3,"sky":{"size":[960,358],"bytes":185856,"colors_try":128,"seam":0.64,"bright":183.1},"far":{"size":[441,47],"bytes":7750,"seam":0.92,"bright":117.7},"ground":{"size":[441,63],"bytes":19861,"seam_x":0.9,"seam_y":0.72,"bright":56.6},"palette_far_ground":24}

@@ -1,0 +1,47 @@
+{
+ "track_strip": {
+  "size": [
+   184,
+   27
+  ],
+  "factor": 0.2667,
+  "source_size": [
+   690,
+   100
+  ],
+  "seam_edge_colour_diff": 16.3
+ },
+ "track_sleeper": {
+  "size": [
+   60,
+   18
+  ],
+  "factor": 0.2317,
+  "source_size": [
+   259,
+   79
+  ]
+ },
+ "track_rail": {
+  "size": [
+   46,
+   9
+  ],
+  "factor": 0.2054,
+  "source_size": [
+   224,
+   44
+  ]
+ },
+ "track_joint": {
+  "size": [
+   56,
+   12
+  ],
+  "factor": 0.2029,
+  "source_size": [
+   276,
+   61
+  ]
+ }
+}

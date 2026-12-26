@@ -1,0 +1,1 @@
+{"frames": 9, "cell": [141, 89], "anchor": [68, 83], "composed_from": "cart_parts", "fps": 12, "acts": {"attack": [0, 5], "death": [5, 4]}, "attack_seq": [[0, 0.18, 12], [1, 0.1, 4], [2, 0.1, 0], [3, 0.14, 4], [4, 0.5, 8]], "hit_frame": 2, "death_seq": [[5, 0.1, 2], [6, 0.12, 8], [7, 0.16, 18], [8, 1.0, 30]], "contact_x": -45}

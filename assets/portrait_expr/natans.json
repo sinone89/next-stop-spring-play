@@ -1,0 +1,99 @@
+{
+ "base": "cast_final/natans.png",
+ "face": [
+  97,
+  59,
+  42,
+  32
+ ],
+ "expr": {
+  "smile": "natans_smile.png",
+  "surprise": "natans_surprise.png",
+  "worry": "natans_worry.png",
+  "gritted": "natans_gritted.png"
+ },
+ "seam": {
+  "smile": {
+   "border_px": 91,
+   "gap_px": 0,
+   "step_mean": 49.9,
+   "step_p90": 99.3,
+   "portrait_step_mean": 48.5
+  },
+  "surprise": {
+   "border_px": 91,
+   "gap_px": 0,
+   "step_mean": 50.1,
+   "step_p90": 109.3,
+   "portrait_step_mean": 48.5
+  },
+  "worry": {
+   "border_px": 91,
+   "gap_px": 0,
+   "step_mean": 51.8,
+   "step_p90": 102.6,
+   "portrait_step_mean": 48.5
+  },
+  "gritted": {
+   "border_px": 91,
+   "gap_px": 0,
+   "step_mean": 50.8,
+   "step_p90": 109.0,
+   "portrait_step_mean": 48.5
+  }
+ },
+ "reg": {
+  "smile": {
+   "scale": 1.5,
+   "score": 0.671,
+   "skin_base": [
+    225,
+    191,
+    190
+   ],
+   "offset": [
+    -55,
+    6
+   ]
+  },
+  "surprise": {
+   "scale": 1.5,
+   "score": 0.664,
+   "skin_base": [
+    225,
+    191,
+    190
+   ],
+   "offset": [
+    -55,
+    6
+   ]
+  },
+  "worry": {
+   "scale": 1.5,
+   "score": 0.673,
+   "skin_base": [
+    225,
+    191,
+    190
+   ],
+   "offset": [
+    -55,
+    6
+   ]
+  },
+  "gritted": {
+   "scale": 1.47,
+   "score": 0.68,
+   "skin_base": [
+    225,
+    191,
+    190
+   ],
+   "offset": [
+    -53,
+    9
+   ]
+  }
+ }
+}

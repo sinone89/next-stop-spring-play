@@ -1,0 +1,1 @@
+{"parts":{"loco":[115,108],"car":[105,85],"car_open":[106,85],"loco_dmg":[108,109],"car_dmg":[114,84],"turret_idle":[85,52],"turret_fire":[100,52],"shell_a":[19,47],"shell_b":[20,56],"wreck_loco":[113,48],"wreck_car":[136,31]},"anchor":"bottom-center","note":"game code assembles loco + cars; wheels are plain discs"}

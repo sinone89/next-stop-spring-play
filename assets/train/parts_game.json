@@ -1,0 +1,36 @@
+{
+ "bogie": {
+  "size": [
+   155,
+   45
+  ],
+  "factor": 0.3412,
+  "axle_spacing_target": 87.0
+ },
+ "wheel": {
+  "size": [
+   43,
+   44
+  ],
+  "factor": 0.2733,
+  "diameter": 44,
+  "centre": [
+   21.5,
+   22.0
+  ]
+ },
+ "coupler": {
+  "size": [
+   43,
+   31
+  ],
+  "factor": 0.1617
+ },
+ "chain": {
+  "size": [
+   24,
+   6
+  ],
+  "factor": 0.1395
+ }
+}

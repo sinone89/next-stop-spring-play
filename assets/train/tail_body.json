@@ -1,0 +1,40 @@
+{
+ "size": [
+  460,
+  151
+ ],
+ "deck_y": 83,
+ "deck_free": [
+  198,
+  433
+ ],
+ "origin_in_source": [
+  17,
+  25
+ ],
+ "beam_bottom": 109,
+ "deck_above_beam_bottom": 26,
+ "wheel_centres_x": [
+  84.5,
+  170.5,
+  309.5,
+  398.5
+ ],
+ "wheel_centre_y": 123,
+ "wheel_radius": 22,
+ "axle_spacing": [
+  86.0,
+  89.0
+ ],
+ "bogie_centres_x": [
+  127.5,
+  354.0
+ ],
+ "bogie_centre_spacing": 226.5,
+ "coupler_kept": [
+  0,
+  48,
+  114
+ ],
+ "beam_bottom_holes_closed": 18
+}

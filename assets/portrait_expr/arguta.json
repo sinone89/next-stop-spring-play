@@ -1,0 +1,99 @@
+{
+ "base": "cast_final/arguta.png",
+ "face": [
+  85,
+  35,
+  46,
+  42
+ ],
+ "expr": {
+  "smile": "arguta_smile.png",
+  "surprise": "arguta_surprise.png",
+  "worry": "arguta_worry.png",
+  "gritted": "arguta_gritted.png"
+ },
+ "seam": {
+  "smile": {
+   "border_px": 110,
+   "gap_px": 0,
+   "step_mean": 70.7,
+   "step_p90": 127.6,
+   "portrait_step_mean": 69.4
+  },
+  "surprise": {
+   "border_px": 110,
+   "gap_px": 0,
+   "step_mean": 76.4,
+   "step_p90": 128.2,
+   "portrait_step_mean": 69.4
+  },
+  "worry": {
+   "border_px": 110,
+   "gap_px": 0,
+   "step_mean": 74.2,
+   "step_p90": 128.2,
+   "portrait_step_mean": 69.4
+  },
+  "gritted": {
+   "border_px": 110,
+   "gap_px": 0,
+   "step_mean": 72.3,
+   "step_p90": 127.6,
+   "portrait_step_mean": 69.4
+  }
+ },
+ "reg": {
+  "smile": {
+   "scale": 1.67,
+   "score": 0.954,
+   "skin_base": [
+    242,
+    198,
+    183
+   ],
+   "offset": [
+    -58,
+    0
+   ]
+  },
+  "surprise": {
+   "scale": 1.7,
+   "score": 0.932,
+   "skin_base": [
+    242,
+    198,
+    183
+   ],
+   "offset": [
+    -59,
+    -1
+   ]
+  },
+  "worry": {
+   "scale": 1.67,
+   "score": 0.938,
+   "skin_base": [
+    242,
+    198,
+    183
+   ],
+   "offset": [
+    -58,
+    0
+   ]
+  },
+  "gritted": {
+   "scale": 1.67,
+   "score": 0.944,
+   "skin_base": [
+    242,
+    198,
+    183
+   ],
+   "offset": [
+    -58,
+    0
+   ]
+  }
+ }
+}

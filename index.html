@@ -1,0 +1,373 @@
+<!DOCTYPE html>
+<html lang="ko" data-share="1">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>다음 역은, 봄</title>
+<meta name="robots" content="noindex, nofollow">
+<meta name="description" content="씨앗을 실은 열차를 지키며 달리는 슈팅 디펜스">
+<meta property="og:type" content="website">
+<meta property="og:title" content="다음 역은, 봄">
+<meta property="og:description" content="씨앗을 실은 열차를 지키며 달리는 슈팅 디펜스">
+<meta property="og:url" content="https://sinone89.github.io/next-stop-spring-play/">
+<meta property="og:image" content="https://sinone89.github.io/next-stop-spring-play/preview.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:,">
+<style>
+  /* Galmuri v2.40.4 (SIL OFL 1.1, vendor/galmuri/LICENSE.txt) */
+  @font-face { font-family: 'Galmuri11'; src: url('vendor/galmuri/Galmuri11.woff2') format('woff2'); font-weight: normal; font-display: swap; }
+  @font-face { font-family: 'Galmuri11'; src: url('vendor/galmuri/Galmuri11-Bold.woff2') format('woff2'); font-weight: bold; font-display: swap; }
+  /* Noto Sans KR, all weights in one file (SIL OFL 1.1, vendor/notosanskr/LICENSE.txt; made by tool/font_subset.py) */
+  @font-face { font-family: 'Noto Sans KR'; src: url('vendor/notosanskr/NotoSansKR.woff') format('woff'); font-weight: 100 900; font-display: swap; }
+  @font-face { font-family: 'Galmuri9'; src: url('vendor/galmuri/Galmuri9.woff2') format('woff2'); font-weight: normal; font-display: swap; }
+
+  html, body { margin: 0; height: 100%; background: #0b0e12; overflow: hidden; }
+  body { font-family: 'Galmuri11', sans-serif; color: #ece9df; user-select: none; -webkit-user-select: none; }
+  #stage { position: absolute; left: 0; top: 0; width: 1280px; height: 720px; transform-origin: 0 0; }
+  #cv { position: absolute; left: 0; top: 0; width: 1280px; height: 720px; display: block; background: #1b222c; }
+  #cv.aim { cursor: none; }
+  /* the picture as it is shown when the window shrinks it (src/present.js): same box, device pixels 1:1 */
+  #cvOut { position: absolute; left: 0; top: 0; width: 1280px; height: 720px; display: none; pointer-events: none; background: #1b222c; }
+  #cvTop { position: absolute; left: 0; top: 0; width: 1280px; height: 720px; display: block; z-index: 1; pointer-events: none; }
+  #ui { position: absolute; inset: 0; pointer-events: none; }
+
+  .ov { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; pointer-events: auto; background: rgba(7, 9, 13, 0.62); }
+  .ov.light { background: rgba(7, 9, 13, 0.35); }
+  .ov.solid { background: rgba(7, 9, 13, 0.92); }
+  .panel { position: relative; box-sizing: border-box; background: #1a2029; border: 2px solid #4b5667; padding: 22px 28px 24px; box-shadow: 0 8px 0 rgba(0,0,0,.45); max-width: 1160px; max-height: 676px; overflow-y: auto; overflow-x: hidden; }
+  /* v0.7.5 (5-4): a window grows 0.96 -> 1 with a fade in 0.15 s; the closing one is a ghost copy that shrinks and fades out */
+  @keyframes panelIn { from { transform: scale(.96); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+  @keyframes ovIn { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes ghostOut { from { opacity: 1; } to { opacity: 0; } }
+  @keyframes panelOut { from { transform: scale(1); } to { transform: scale(.96); } }
+  #ui.pop .panel { animation: panelIn .15s ease-out; }
+  #ui.pop .ov { animation: ovIn .15s ease-out; }
+  #ui .ghost { position: absolute; inset: 0; pointer-events: none; animation: ghostOut .15s ease-in forwards; }
+  #ui .ghost .panel { animation: panelOut .15s ease-in forwards; }
+  .panel h1 { font-size: 36px; font-weight: bold; margin: 0 0 6px; }
+  .panel h2 { font-size: 24px; font-weight: bold; margin: 0 0 12px; }
+  .small { font-family: 'Galmuri9', sans-serif; font-size: 20px; color: #b8bfc9; }
+  .tiny { font-family: 'Galmuri9', sans-serif; font-size: 10px; color: #8d96a3; }
+  .panel .tiny, .plant .box .tiny { font-family: 'Galmuri11', sans-serif; font-size: 14px; color: #c3cad4; }   /* v0.9a (27): readable small lines in the windows */
+  .row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+  .gap { height: 12px; }
+  /* scoped to the game overlay so the tweak panel keeps its own look */
+  #ui button { font-family: inherit; font-size: 24px; color: #f2efe6; background: #2c3948; border: 2px solid #6a7d94; padding: 8px 20px; cursor: pointer; }
+  #ui button:hover:not(:disabled) { background: #3a4c61; }
+  #ui button:disabled { opacity: .42; cursor: default; }
+  #ui button.main { background: #355c43; border-color: #7fbf91; }
+  #ui button.main:hover:not(:disabled) { background: #427256; }
+  #ui button.warn { background: #5a2f2f; border-color: #c27b7b; }
+  #ui input[type=text] { font-family: inherit; font-size: 24px; width: 220px; background: #10151b; color: #ece9df; border: 2px solid #4b5667; padding: 6px 10px; }
+  #tune { font-family: sans-serif; }
+  /* loading screen: in the page itself, so it shows while the scripts and pictures are still on their way */
+  #boot { position: fixed; inset: 0; z-index: 50; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2.4vh; background: #0b0e12; font-size: 2.4vh; }
+  #boot b { font-size: 6vh; letter-spacing: 2px; }
+  #boot .loadbar { width: 36vh; height: 1.2vh; border: 2px solid #4b5667; background: #10151b; }
+  #boot i { display: block; width: 0; height: 100%; background: #7fbf91; transition: width .2s linear; }
+  #boot span { color: #8d96a3; }
+
+  .title-name { font-size: 48px; font-weight: bold; letter-spacing: 2px; }
+  /* v0.7.7 title screen */
+  #ui.talking > * { visibility: hidden; }
+  .title-ov { flex-direction: column; justify-content: flex-start; background: rgba(7,9,13,0.12); }
+  .title-box { margin-top: 70px; display: flex; flex-direction: column; align-items: center; gap: 14px; }
+  .title-plate { background: #1a2029; border: 3px solid #6a7d94; padding: 18px 44px 16px; text-align: center; box-shadow: 0 8px 0 rgba(0,0,0,.45); }
+  .title-plate .title-name { font-size: 48px; }
+  .title-btns { display: flex; flex-direction: column; gap: 14px; margin-top: 34px; align-items: center; }
+  .tb { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+  .title-small.tb { flex-direction: row; gap: 10px; margin-top: 10px; }
+  #ui button.big { width: 380px; height: 64px; font-size: 28px; font-weight: bold; padding: 0; transition: transform .08s, filter .08s; }
+  #ui button.big:hover:not(:disabled) { transform: translateY(-1px); filter: brightness(1.15); }
+  #ui button.chip { font-size: 18px; padding: 4px 12px; }
+  #ui .title-small button { font-size: 18px; padding: 4px 12px; }
+  #ui .title-small input[type=text] { display: none; font-size: 18px; width: 150px; padding: 3px 8px; }
+  #ui .title-small input[type=text].open { display: block; }
+  .tsum { text-align: center; }
+  .title-ver { position: absolute; right: 20px; bottom: 12px; font-size: 12px; }
+  @keyframes plateDrop { 0% { transform: translateY(-120px); opacity: 0; } 55% { transform: translateY(8px); opacity: 1; } 78% { transform: translateY(-4px); } 100% { transform: translateY(0); } }
+  @keyframes floatUp { from { transform: translateY(24px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+  #ui.pop .title-plate { animation: plateDrop .35s ease-out both; }
+  #ui.pop .tb1 { animation: floatUp .25s ease-out .08s both; }
+  #ui.pop .tb2 { animation: floatUp .25s ease-out .16s both; }
+  #ui.pop .tb3 { animation: floatUp .25s ease-out .24s both; }
+  /* v0.7.7b title screen with the real pieces (class art on the overlay only when the pictures loaded) */
+  .title-ov.art { background: none; }
+  .title-ov.art .title-box { display: contents; }
+  /* v0.8.6: a station name board. The plate art is cut 30px from the top (its own sprout), one sprout stands next to the last word instead. */
+  .title-ov.art .title-plate { position: absolute; left: 50%; top: 36px; margin-left: -260px; width: 521px; height: 124px; box-sizing: border-box; padding: 0; border: 0; box-shadow: none; background: url(assets/title/ui_plate.png) no-repeat 0 -30px; image-rendering: pixelated; }
+  .title-ov.art .title-plate .title-name { position: absolute; left: 0; right: 0; top: 32px; text-align: center; font-size: 48px; line-height: 56px; letter-spacing: 0; font-weight: bold; color: #f6e9c8; text-shadow: 0 3px 0 #2b1a1a, 3px 0 0 #2b1a1a, -3px 0 0 #2b1a1a, 0 -3px 0 #2b1a1a; white-space: nowrap; }
+  .title-plate .bom { color: #b9d455; }
+  .title-ov.art .title-plate .sprout { display: inline-block; width: 70px; height: 26px; margin-left: 4px; vertical-align: baseline; background: url(assets/title/ui_plate.png) no-repeat -226px 0; image-rendering: pixelated; }
+  .title-en { font-size: 24px; line-height: 28px; font-weight: bold; margin-top: 6px; }
+  .title-ov.art .title-plate .title-en { position: absolute; left: 50%; top: 118px; transform: translateX(-50%); margin: 0; height: 40px; box-sizing: border-box; padding: 3px 22px; border: 3px solid #381c23; background: #e5ab66; box-shadow: inset 0 3px 0 #f6c984, inset 0 -3px 0 #b97c4a, 0 3px 0 rgba(20, 8, 10, 0.55); white-space: nowrap; color: #381c23; }
+  .title-ov.art .title-plate .small { position: absolute; left: 50%; top: 167px; transform: translateX(-50%); white-space: nowrap; padding: 4px 24px; border: 3px solid #381c23; background: rgba(28, 19, 22, 0.9); box-shadow: 0 3px 0 rgba(20, 8, 10, 0.55); font-size: 20px; line-height: 22px; color: #fbf1dc; text-shadow: 0 2px 0 #1c1316, 2px 0 0 #1c1316, -2px 0 0 #1c1316, 0 -2px 0 #1c1316; }
+  .title-ov.art .title-btns { position: absolute; left: 58px; top: 556px; margin: 0; flex-direction: row; align-items: flex-start; gap: 24px; }
+  .title-ov.art .title-btns .tiny { max-width: 264px; word-break: keep-all; font-size: 20px; line-height: 22px; color: #efe6d2; text-shadow: 1px 1px 0 #1c1316; }
+  .title-ov.art .title-small.tb3 { position: absolute; right: 24px; top: 640px; margin: 0; flex-wrap: nowrap; }
+  /* v0.7.7.1: the three small buttons are 9-slice picture buttons (v0.8.6: height 36, 20px), the wipe button has the same frame with red text */
+  #ui .title-ov.art .title-small button { height: 36px; box-sizing: border-box; padding: 0 14px; border: 8px solid transparent; border-image: url(assets/title/ui_btn_normal.png) 14 fill stretch; background: none; image-rendering: pixelated; font-family: 'Galmuri9', sans-serif; font-size: 20px; line-height: 20px; color: #f3e6cc; text-shadow: 0 1px 0 #2b1a1a; white-space: nowrap; }
+  #ui .title-ov.art .title-small button:hover:not(:disabled), #ui .title-ov.art .title-small button:focus-visible:not(:disabled) { border-image-source: url(assets/title/ui_btn_hover.png); filter: brightness(1.1); background: none; }
+  #ui .title-ov.art .title-small button:active:not(:disabled) { border-image-source: url(assets/title/ui_btn_pressed.png); }
+  .title-ov.art .title-small #seedIn { position: absolute; left: 14px; bottom: 42px; width: 136px; }   /* above its button: the row must not push left over the save notes */
+  #ui .title-ov.art .title-small button.warn { background: none; color: #ff9c8f; filter: none !important; }
+  .title-ov.art .msg { position: absolute; left: 0; right: 0; top: 236px; text-align: center; min-height: 0; font-size: 24px; }
+  .title-ov.art .title-help, .title-ov.art .title-ver { text-shadow: 1px 1px 0 #1c1316; color: #efe6d2; }
+  .title-ov.art .title-ver { font-size: 20px; line-height: 22px; bottom: 8px; }
+  #ui .title-ov.art button.big { width: 300px; height: 75px; box-sizing: border-box; border: 14px solid transparent; border-image: url(assets/title/ui_btn_normal.png) 14 fill stretch; background: none; image-rendering: pixelated; font-size: 24px; font-weight: bold; color: #fbeed0; text-shadow: 0 2px 0 #2a1814; padding: 0; line-height: 44px; filter: none; opacity: 1; }
+  #ui .title-ov.art button.big:hover:not(:disabled), #ui .title-ov.art button.big:focus-visible:not(:disabled) { border-image-source: url(assets/title/ui_btn_hover.png); transform: translateY(-1px); filter: brightness(1.1) sepia(.12); background: none; }
+  #ui .title-ov.art button.big:active:not(:disabled) { border-image-source: url(assets/title/ui_btn_pressed.png); transform: translateY(1px); filter: none; }
+  #ui .title-ov.art button.big:disabled { border-image-source: url(assets/title/ui_btn_disabled.png); color: #9b8d86; text-shadow: none; opacity: 1; cursor: default; }
+  /* v0.7.7 final screen: Arguta left of the result window */
+  /* v0.7.7.1: with Arguta's line up the result window moves right; she stands in the freed left part, her line in the 9-slice dialogue box + name plate at the bottom */
+  .ov.fin-who, .ov.fin-arrive { justify-content: flex-end; padding-right: 24px; box-sizing: border-box; background: rgba(7, 9, 13, 0.2); }
+  .ov.fin-who .panel, .ov.fin-arrive .panel { max-width: 600px; }
+  /* v0.8.1: at 푸른골 the station is seen alone first (the camera moves aside), then the window comes up */
+  #ui.pop .ov.fin-arrive { animation: finIn .35s ease-out 1.6s both; }
+  @keyframes finIn { from { opacity: 0; visibility: hidden; } to { opacity: 1; visibility: visible; } }
+  /* v0.8b: the end screen holds the token rows, the tree map and "what you can do now" without scrolling */
+  .panel.final { padding: 14px 28px 14px; }
+  .panel.final h1 { font-size: 30px; margin-bottom: 2px; }
+  .panel.final .gap { height: 7px; }
+  .panel.final .line { font-size: 18px; padding: 1px 0; }
+  .panel.final .line .note { font-size: 16px; }
+  .panel.final .total { font-size: 21px; padding-top: 4px; }
+  /* v0.8b: stat rows in the vault town */
+  .stat { border-top: 1px solid #333d4b; padding: 8px 0 6px; }
+  .st-top { display: flex; align-items: center; gap: 14px; }
+  .st-top .st-name { width: 120px; font-weight: 700; }
+  .st-top .st-bar { display: flex; gap: 4px; }
+  .st-top .st-bar b { width: 18px; height: 14px; background: #333d4b; }
+  .st-top .st-bar b.on { background: #ffd36b; }
+  .st-top .st-bar b.five { box-shadow: 0 0 0 2px #8fe39a; }
+  .st-top .st-val { width: 150px; }
+  .st-top .st-val em { font-style: normal; color: #8fe39a; }
+  .st-top button, .st-top .st-max { margin-left: auto; }
+  .st-bonus { font-size: 14px; color: #a9b3c1; margin-top: 2px; }
+  .st-bonus.plus { color: #8fe39a; }
+  .arrive-stamp ~ .small { margin-top: 24px; }   /* v0.7.7.7c: the summary line starts below the stamp */
+  /* v0.8.1: Arguta and the line sit in the sky at the top left, clear of the people on the train */
+  .final-who { position: absolute; left: 0; top: 0; width: 640px; height: 100%; pointer-events: none; }
+  .final-who .fw-pt { position: absolute; left: 24px; bottom: 0; }
+  .final-who .fw-pt .fw-img { display: block; image-rendering: pixelated; }
+  .final-who .fw-pt .fw-ex { position: absolute; image-rendering: pixelated; }
+  .final-who .fw-pt .fw-bust { image-rendering: pixelated; }
+  .final-who .fw-box { position: absolute; left: 214px; top: 68px; width: 410px; height: 170px; box-sizing: border-box; border: 28px solid transparent; border-image: url(assets/title/ui_dialog.png) 28 fill stretch; image-rendering: pixelated; padding: 12px 12px 0; font-size: 22px; line-height: 30px; color: #f4f1e8; overflow: hidden; }
+  .final-who .fw-plate { position: absolute; left: 236px; top: 40px; width: 190px; height: 52px; box-sizing: border-box; border-style: solid; border-color: transparent; border-width: 8px 10px; border-image: url(assets/title/ui_nameplate.png) 8 10 8 10 fill stretch; image-rendering: pixelated; z-index: 2; text-align: center; font-size: 20px; font-weight: bold; color: #381c23; line-height: 30px; }
+  .money { color: #ffd36b; }
+  .plus { color: #9fe39a; }
+  .minus { color: #ff9c8f; }
+
+  .lines { min-width: 560px; }
+  .line { display: flex; justify-content: space-between; gap: 28px; font-size: 24px; padding: 4px 0; border-bottom: 1px dashed #333c49; }
+  .line .note { font-family: 'Galmuri9', sans-serif; font-size: 20px; color: #9aa3ae; margin-left: 10px; }
+  .line > span:first-child { white-space: nowrap; flex: none; }   /* v0.7.7.1: the name cell never wraps ("다음 날 올 적 (4일째)" was two lines); the right cell wraps instead */
+  .line > span:last-child { text-align: right; }
+  .total { display: flex; justify-content: space-between; font-size: 24px; font-weight: bold; padding-top: 10px; }
+
+  .cards { display: flex; gap: 16px; margin: 12px 0; }
+  .card { width: 300px; min-height: 250px; background: #222a35; border: 2px solid #4b5667; border-top-width: 8px; padding: 12px 14px; display: flex; flex-direction: column; gap: 6px; }
+  .card .rar { font-family: 'Galmuri9', sans-serif; font-size: 20px; }
+  .card .name { font-size: 24px; font-weight: bold; }
+  .card .desc { font-family: 'Galmuri9', sans-serif; font-size: 20px; color: #c9ced6; flex: 1; }
+  .card .mode { font-family: 'Galmuri9', sans-serif; font-size: 20px; color: #ffd36b; }
+  .card .foot { display: flex; justify-content: space-between; align-items: center; }
+  .card .price { font-size: 24px; color: #ffd36b; }
+  .card.sold { opacity: .55; }
+  #ui .panel { word-break: keep-all; overflow-wrap: break-word; }   /* Korean wraps at spaces, never inside a word */
+  /* the shop fits the 720 screen without scrolling (the bottom rows used to be cut off) */
+  .panel.shop h1 { font-size: 28px; margin: 0; }
+  .panel.shop .small { font-size: 18px; }
+  .panel.shop .cards { margin: 4px 0; gap: 12px; }
+  .panel.shop .card { width: 320px; min-height: 0; gap: 2px; }
+  .panel.shop .card .name { font-size: 22px; }
+  .panel.shop .card .rar, .panel.shop .card .desc, .panel.shop .card .mode { font-size: 18px; }
+  .panel.shop .card .tags, .panel.shop .card .own { font-size: 16px; }
+  .panel.shop .msg { min-height: 0; font-size: 20px; }
+  .panel.shop .gap { height: 2px; }
+  #ui .panel.shop button { font-size: 20px; padding: 0 18px; }
+  .panel.shop .owned { margin-top: 2px; padding-top: 2px; font-size: 18px; line-height: 1.25; }
+  .panel.shop .slotlist { margin: 2px 0 4px; }
+  .panel.shop .slotbox { width: auto; min-width: 150px; min-height: 0; display: flex; justify-content: space-between; gap: 10px; font-size: 16px; }
+  .panel.shop .tagrow { margin-bottom: 2px; }
+  .odds { position: absolute; right: 18px; top: 14px; text-align: right; }
+  .owned { margin-top: 10px; border-top: 1px solid #333c49; padding-top: 8px; }
+  .msg { min-height: 24px; color: #ff9c8f; font-size: 24px; }
+  .msg.ok { color: #9fe39a; }
+  #ui button.sel { border-color: #ffd36b; background: #4a4430; }
+  .bar { position: absolute; left: 0; right: 0; bottom: 0; pointer-events: auto; background: rgba(10,13,18,.82); border-top: 2px solid #4b5667; padding: 8px 16px; display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; font-size: 20px; }
+  .bar .msg { font-size: 20px; min-height: 0; }
+  .corner { position: absolute; right: 14px; bottom: 10px; }
+  .panel.tall { max-height: 640px; overflow-y: auto; }
+  .panel.shopwin { display: flex; flex-direction: column; overflow: hidden; }
+  .shopwin > * { flex: none; }
+  .shopwin > .shopscroll { flex: 0 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; }
+  .shopfoot { flex-wrap: nowrap; justify-content: space-between; }
+  .shopfoot #repairRow { flex: 1; min-width: 0; flex-wrap: nowrap; }
+  .shopfoot #repairRow button, .shopfoot .shopgo { flex: none; }
+  .shopfoot .shopgo { flex-wrap: nowrap; }
+
+  /* v0.4 battle HUD: equipment slot bar (updated every frame by game.js, ids eq0..eq5) + tag chips */
+  #ui { z-index: 2; }
+  #hud { position: absolute; inset: 0; z-index: 1; display: none; pointer-events: none; font-family: 'Galmuri9', sans-serif; }
+  #hud.on { display: block; }
+  #tagchips { position: absolute; left: 12px; top: 118px; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+  #eqbar { position: absolute; left: 12px; bottom: 8px; }
+  .tagrow { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 6px; }
+  .chip { font-size: 14px; padding: 2px 8px; border: 1px solid #6a7585; background: #10151b; color: #b9c1cc; }   /* v0.7.5 (5-2): every chip is >= 4.5:1 on its own opaque box */
+  .chip.t1 { color: #ffd36b; border-color: #ffd36b; }
+  .chip.t2 { color: #fff7cc; border-color: #ffe38a; background: #5a4f26; }
+  .eqrow { display: flex; gap: 8px; }
+  .eq { position: relative; box-sizing: border-box; width: 196px; height: 58px; padding: 4px 8px; background: rgba(16,21,27,.9); border: 2px solid #4b5667; color: #ece9df; font-size: 14px; }
+  .eq .nm { font-family: 'Galmuri11', sans-serif; font-weight: bold; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; width: 138px; }
+  .eq .lv { position: absolute; right: 7px; top: 4px; color: #ffd36b; }
+  .eq .sub { color: #9aa3ae; font-size: 12px; margin-top: 2px; }
+  .eq .cd { position: absolute; left: 6px; right: 6px; bottom: 5px; height: 7px; background: #0b0e12; }
+  .eq .cd i { display: block; height: 100%; width: 0; background: #7fbf91; }
+  .eq.sup { border-color: #5b7fa6; }
+  .eq.sup .cd i { background: #6aa7d9; }
+  .eq.pas .cd { display: none; }
+  .eq.empty { opacity: .75; border-style: dashed; }
+  .eq.flash { border-color: #fff2b8; background: rgba(96,86,44,.92); }
+  /* shop / replace / prep windows */
+  .slotlist { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
+  .slotbox { box-sizing: border-box; width: 150px; min-height: 52px; padding: 4px 8px; background: #222a35; border: 2px solid #4b5667; font-size: 18px; }
+  .slotbox.empty { opacity: .75; border-style: dashed; }
+  .slotbox .nm { font-weight: bold; }
+  .slotbox .lv { color: #ffd36b; }
+  .card .tags { font-family: 'Galmuri9', sans-serif; font-size: 18px; color: #9fd0ff; }
+  .card .own { font-family: 'Galmuri9', sans-serif; font-size: 18px; color: #9fe39a; }
+  .kits { display: flex; gap: 14px; margin: 10px 0; }
+  .kit { width: 190px; min-height: 150px; background: #222a35; border: 2px solid #4b5667; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; cursor: pointer; }
+  .kit.sel { border-color: #ffd36b; background: #3a3626; }
+  .kit .name { font-size: 24px; font-weight: bold; }
+  .kit .desc { font-family: 'Galmuri9', sans-serif; font-size: 18px; color: #c9ced6; flex: 1; }
+  .kit.locked { opacity: .42; cursor: default; }
+  .kit .desc.lock { color: #ffb36b; }
+  .kits.heroes { justify-content: center; gap: 8px; margin: 6px 0; }
+  .kit.hero { width: 212px; min-height: 0; padding: 10px 6px; align-items: center; text-align: center; gap: 3px; }
+  .kit.hero .face { width: 96px; height: 96px; flex: none; border: 2px solid #4b5667; background-color: #1a202a; background-repeat: no-repeat; overflow: hidden; }
+  .kit.hero.sel .face { border-color: #ffd36b; }
+  .kit.hero.sel { outline: 4px solid #ffd36b; outline-offset: -5px; }
+  .kit.hero.sel .name { color: #ffd36b; }
+  .line.who { align-items: center; justify-content: flex-start; gap: 12px; }
+  .line.who .face { width: 48px; height: 48px; flex: 0 0 48px; overflow: hidden; border: 2px solid #4b5667; background-color: #1a202a; background-repeat: no-repeat; box-sizing: content-box; }
+  .line.who > span:nth-child(2) { flex: 1; }
+  .line.who .short { color: #ffb36b; white-space: nowrap; }
+  #ui .line.who button { font-size: 20px; padding: 3px 20px; }
+  .panel.prep { padding: 12px 24px 12px; max-height: 712px; }
+  #ui .panel.prep button:not(.kit) { font-size: 20px; padding: 3px 14px; }
+  .panel.prep .small { font-size: 18px; }
+  .panel.prep .kit .desc { font-size: 16px; flex: 0; }
+  .panel.prep .kit .name { font-size: 22px; line-height: 1.1; }
+  .panel.prep .kit .gear { font-size: 16px; white-space: nowrap; letter-spacing: -0.5px; }
+  .panel.prep .kit .gear img, .panel.prep .kit .gear canvas { max-height: 24px; }
+  .panel.prep h2 { margin: 0 0 6px; }
+  .panel.prep .gap { height: 6px; }
+  .kit.hero.locked { opacity: 1; background: #1b212b; }
+  .kit.hero.locked > * { opacity: .45; }
+  .kit.hero.locked > .desc.lock { opacity: 1; flex: none; }
+  #ui button.twoLine { font-size: 20px; line-height: 1.25; padding: 6px 14px; text-align: center; }
+  #ui button.twoLine .small { font-size: 16px; color: #ffe08a; }
+  .treeWrap { position: absolute; left: 0; right: 0; bottom: 82px; pointer-events: none; display: flex; justify-content: center; }
+  .tmap { background: rgba(10,13,18,.82); border: 2px solid #4b5667; border-bottom: 0; padding: 6px 14px 8px; display: flex; flex-direction: column; gap: 4px; align-items: center; }
+  .tmap .tiny { font-size: 14px; color: #aab3bf; }
+  .tmap .tmapRow { display: flex; align-items: center; gap: 8px; }
+  .tcells { display: flex; gap: 2px; }
+  .tc { display: block; width: 24px; height: 16px; background: #4a5059; box-sizing: border-box; }
+  .tc.g { background: #4fae62; }
+  .tc.st { border-top: 4px solid #ffd36b; }
+  .tc.new { animation: tcblink .5s steps(2) infinite; }
+  @keyframes tcblink { 50% { background: #fff6b8; } }
+  .tmap.compact { background: transparent; border: 0; padding: 0; }
+  .tmap.compact .tc { width: 18px; height: 12px; }
+  .plant { position: absolute; inset: 0; pointer-events: auto; cursor: pointer; display: flex; align-items: flex-start; justify-content: center; padding-top: 56px; }
+  .plant .box { background: rgba(10,13,18,.8); border: 2px solid #4b5667; padding: 12px 28px; text-align: center; font-size: 26px; line-height: 1.4; }
+  .plant .box .tiny { margin-top: 4px; }
+  #tune { position: fixed; top: 8px; right: 8px; width: 320px; z-index: 10; display: none; }
+  #tune.open { display: block; }
+  /* v0.7.5 admin cheat window (F2) */
+  #cheat { position: absolute; right: 10px; top: 10px; width: 376px; box-sizing: border-box; z-index: 20; display: none; background: rgba(10,13,18,.92); border: 2px solid #c8a24a; padding: 10px 12px 12px; font-family: 'Galmuri11', sans-serif; color: #ece9df; pointer-events: auto; max-height: calc(100% - 20px); overflow-y: auto; }
+  #cheat.open { display: block; }
+  #cheat .ctitle { font-size: 20px; color: #ffd36b; margin-bottom: 6px; }
+  #cheat .clab { font-size: 16px; color: #9fb0c4; margin: 8px 0 3px; }
+  #cheat .crow { display: flex; gap: 6px; align-items: center; margin-bottom: 4px; }
+  #cheat .crow > button { flex: 1; }
+  #cheat .cday { flex: 0 0 64px; text-align: center; font-size: 24px; color: #fff; }
+  #cheat .cbusy { font-size: 16px; color: #8fe39a; min-height: 20px; }
+  #cheat button { font-family: inherit; font-size: 19px; color: #f2efe6; background: #2c3948; border: 2px solid #6a7d94; padding: 6px 8px; cursor: pointer; line-height: 1.15; }
+  #cheat button:hover { background: #3a4c61; }
+  #cheat button.wide { display: block; width: 100%; margin-bottom: 4px; }
+  #cheat button.sm { flex: 0 0 auto; min-width: 48px; }
+  #cheat button.pic { flex: 1 1 0; font-size: 15px; padding: 5px 0; min-width: 0; white-space: nowrap; }
+  #cheat button.pic.on { background: #6b5a2a; border-color: #ffd36b; }
+  #cheat button.main { background: #355c43; border-color: #7fbf91; }
+  #cheat button.on { border-color: #ffd36b; background: #4a4430; color: #ffe08a; }
+  #cheatMark { position: absolute; right: 0; top: 0; z-index: 5; display: none; font-size: 12px; line-height: 14px; color: #ff9d8a; background: rgba(60,20,20,.7); padding: 0 4px; white-space: nowrap; pointer-events: none; }
+  #cheatHint { position: absolute; right: 12px; bottom: 32px; z-index: 5; display: none; font-size: 14px; color: #7d8b9b; pointer-events: none; }
+  /* v0.9c: settings window + first-day guide line */
+  .panel.settings .setrow { display: flex; justify-content: space-between; align-items: center; gap: 24px; margin: 10px 0; }
+  .panel.settings .setrow .lab { font-size: 24px; }
+  .panel.settings .setrow .row { flex-wrap: nowrap; gap: 8px; }
+  .panel.settings .val { display: inline-block; min-width: 72px; text-align: center; font-size: 24px; color: #ffe08a; }
+  #guide { position: absolute; left: 50%; bottom: 112px; transform: translateX(-50%); display: none; z-index: 6; white-space: nowrap; font-family: 'Galmuri11', sans-serif; font-size: 20px; color: #fff3c4; background: rgba(12,15,20,.92); border: 2px solid #c8a24a; padding: 6px 18px; pointer-events: none; }
+  #guide.on { display: block; }
+  #guide.on.low { bottom: 6px; }
+  .guidelow .ov .panel { max-height: 652px; margin-bottom: 52px; }
+  /* v0.9c: set bonus lines on shop cards and gear cards */
+  .title-ov .title-ver { display: none; }   /* v0.9c: "graybox v…" is developer text */
+  .tiny.readable, .panel .tiny.readable { font-family: 'Galmuri11', sans-serif; font-size: 17px; color: #c3cad4; }
+  .losetip { font-size: 20px; color: #ffe08a; }
+  #ui button.twoLine .zline { display: block; font-size: 15px; color: #c3cad4; }
+  .tagline { display: block; font-size: 14px; line-height: 17px; color: #7f8896; }
+  .tagline.have { color: #c3cad4; }
+  .tagline.fill { color: #ffe08a; }
+  .tagline.pairon { color: #9fe37a; }
+  /* v0.9a: set chips explain themselves (hover or click) */
+  .losecause { font-size: 20px; color: #ffb59a; }
+  .chip.set { cursor: help; }
+  #hud .chip.set { pointer-events: auto; }
+  .tagrow.startsets { margin: 0 0 0 auto; align-self: center; }
+  #tagtip { position: absolute; display: none; z-index: 30; max-width: 440px; box-sizing: border-box; background: #11131af7; border: 1px solid #3a4260; border-radius: 6px; padding: 8px 13px 9px; font: 500 15px/22px 'Noto Sans KR', 'Galmuri11', sans-serif; color: #e6e9f2; pointer-events: none; word-break: keep-all; box-shadow: 0 4px 0 rgba(0,0,0,.45); }
+  #tagtip b { display: block; font-weight: 800; color: #fff; }
+  /* 12-24 quiet stop: explanations show only while the mouse is on the thing (data-tip in the DOM, hudTips on the picture) */
+  #tagtip { white-space: pre-line; }
+  #tagtip .on { color: #7be3b0; }
+  #tagtip .off { color: #8b91a5; }
+</style>
+<link rel="stylesheet" href="src/ui.css?v=0.10r">
+</head>
+<body>
+<div id="boot">
+  <b>다음 역은, 봄</b>
+  <div class="loadbar"><i id="bootBar"></i></div>
+  <span>불러오는 중</span>
+</div>
+<div id="stage">
+  <canvas id="cv" width="1280" height="720"></canvas>
+  <canvas id="cvOut" width="1280" height="720"></canvas>
+  <div id="hud"></div>
+  <canvas id="cvTop" width="1280" height="720"></canvas>
+  <div id="ui"></div>
+  <div id="tagtip"></div>
+</div>
+<div id="tune"></div>
+<script src="src/data.js?v=0.10r"></script>
+<script src="src/core.js?v=0.10r"></script>
+<script src="src/battle.js?v=0.10r"></script>
+<script src="src/cheat.js?v=0.10r"></script>
+<script src="src/stage3.js?v=0.10r"></script>
+<script src="src/practice.js?v=0.10r"></script>
+<script src="src/routemap.js?v=0.10r"></script>
+<script src="src/music.js?v=0.10r"></script>
+<script type="module" src="src/game.js?v=0.10r"></script>
+<script src="src/fx-night.js?v=0.10r"></script>
+<script src="src/fx-road.js?v=0.10r"></script>
+<script src="src/fx-zone.js?v=0.10r"></script>
+<script src="src/fx-people.js?v=0.10r"></script>
+<script src="src/radio.js?v=0.10r"></script>
+<script src="src/nightnote.js?v=0.10r"></script>
+<div id="phone" style="display:none;position:fixed;inset:0;z-index:99;background:#0b0e12;color:#e8e4d8;font:16px/1.7 'Noto Sans KR',sans-serif;text-align:center;padding:30vh 24px 0">PC 브라우저에서 마우스와 키보드로 즐기는 게임입니다.<br>휴대폰에서는 제대로 조작할 수 없어요.<br><br><button style="font:inherit;padding:8px 18px" onclick="this.parentNode.remove()">그래도 열어 보기</button></div>
+<script>if (matchMedia('(hover: none) and (pointer: coarse)').matches) document.getElementById('phone').style.display = 'block';</script>
+</body>
+</html>
