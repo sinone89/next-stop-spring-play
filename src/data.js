@@ -2,7 +2,7 @@
   'use strict';
   const D = {};
 
-  D.VER_TAG = '0.10r';                     // v0.7: the one place to bump per release; index.html's ?v= tags must match (a test checks it)
+  D.VER_TAG = '0.10w';                     // v0.7: the one place to bump per release; index.html's ?v= tags must match (a test checks it)
   D.VERSION = 'v' + D.VER_TAG;
 
   D.SAVE_VERSION = 4;   // v0.8b: village.stats / village.unlocked (version 3 saves are migrated once, see core.migrateSaves)
@@ -52,6 +52,7 @@
   };
 
   D.SCREEN = { W: 1280, H: 720, minK: 2, maxK: 3 };   // v0.7.7.5: the canvas is drawn at a whole multiple between minK and maxK (1 only in an exactly 1280x720 window)
+  D.PHONE = { maxK: 1.7, steps: [1.3, 1], tipEvery: 8, pace: { frames: 45, windows: 2 }, world: 1, cost: { smap: 1024, samples: 2, front: false } };
   D.FIELD = {
     groundY: 600,          // feet line of ground enemies
     deckY: 470,            // feet line of the hero, companions, deck enemies (top of the tail car)
@@ -424,8 +425,8 @@ D.ART.gearMouth = { grenade: [26, -27], harpoonL: [49, -5] };
 
   D.ELITE = { scale: 1.4, hpMul: 4, reward: 15, count: { 5: 1, 10: 1, 20: 2, 25: 2 } };
   D.BOSSES = {
-    shark: { name: '거대 지렁이', hp: 1400, w: 160, h: 56, alt: 210, xMin: 640, xMax: 1160, speed: 150,
-             chaseSpeed: 150, chaseT: 3.0, markMin: 100, markMax: 260,
+    shark: { name: '거대 지렁이', hp: 600, w: 160, h: 56, alt: 210, xMin: 640, xMax: 1160, speed: 150,
+             chaseSpeed: 150, chaseT: 2.2, markMin: 100, markMax: 260,
              lift: 40,   // v0.9a: it comes up this far behind the walking rows (px above groundY), so more of the body shows over the swarm
              diveWarn: 1.0, eruptT: 0.6, ramSpeed: 460, stuckT: 1.6, digT: 0.8,
              diveEvery: 6.5, diveSpeed: 460, diveDmg: 9, reward: 30, waveMul: 0.45 },
@@ -909,6 +910,7 @@ D.ART.gearMouth = { grenade: [26, -27], harpoonL: [49, -5] };
     railJoint: [0.10, 0, 90, 0, 0.005, 0.03, 3, 1, 0, 0, 0, 0, 0, 1.2],      // v0.7.5: a wheel crosses a rail seam (tiny tick)
     trainStop: [0.22, 0.05, 70, 0.01, 0.06, 0.3, 4, 1, -2, 0, 0, 0, 0, 3],   // v0.7.5: the train stops at the station (brake thud)
   };
+  D.SFX_TAKES = 4;   // ready-made versions of each sound
   D.SFX_VOLUME = 0.35;
   D.SFX_MIN_GAP = 0.035;   // s, the same sound is not played twice within this gap
 
@@ -925,7 +927,7 @@ D.ART.gearMouth = { grenade: [26, -27], harpoonL: [49, -5] };
   const WHEELS = [[0, 1], [0.34, 0.65], [2, 0.8], [2.34, 0.55]];
 
   D.MUSIC = {
-    volume: 0.15,       // master gain at the default setting: the music sits about 9 dB under the average effect
+    volume: 0.25,       // master gain at the default setting: the music sits about 9 dB under a busy battle (12-26: 0.15 measured 14 dB under)
     levelNow: 7,
     voices: 24,         // notes that may sound at once
     fade: 1.2,          // s, one song into the next

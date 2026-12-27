@@ -1,19 +1,19 @@
 import { Pane } from '../vendor/tweakpane/tweakpane-4.0.5.min.js';
-import { A, loadArt, frameOf, drawSheet, drawSingle, drawTip, drawArm } from './art.js?v=0.7.7.7';
+import { A, loadArt, frameOf, frameCopy, drawSheet, drawSingle, drawTip, drawArm } from './art.js?v=0.7.7.8';
 import { markDots, dotsOf, widthOf, heightOf, put, putPart, cssPic } from './dots.js';   // pictures with more than one dot a screen point (D.ART.dense)
 import { attackPose, stepAt, seqLen } from './foeanim.js?v=e7';   // dev-brief-5: attack / death timing of the new enemy art
-import * as FXF from './fx-foe.js';   // quality pass A: how enemies look when hit, packed, against the car, dying
-import { createGearFx, GEAR_PARTS } from './gearfx.js?v=0.7.7.7';   // v0.10: how the gear looks and moves on the car (looks only)
-import * as BG from './bg25d.js?v=0.7.7.7';   // v0.7.3: the 2.5D ground (looks only; ?bg=flat = the v0.7.2 flat background)
-import * as HD from './hd3d.js?v=0.8.6';
+import * as FXF from './fx-foe.js?v=0.10w';   // quality pass A: how enemies look when hit, packed, against the car, dying
+import { createGearFx, GEAR_PARTS } from './gearfx.js?v=0.7.7.8';   // v0.10: how the gear looks and moves on the car (looks only)
+import * as BG from './bg25d.js?v=0.7.7.8';   // v0.7.3: the 2.5D ground (looks only; ?bg=flat = the v0.7.2 flat background)
+import * as HD from './hd3d.js?v=0.8.7';
 import { drawStationGuest, stationDress, drawStationPerson, seenFor } from './stationguest.js?v=0.8.6';
-import { loadSmall, person, hasGun, geo, upperDy, walkFrame, gazeStep, reloadFrame, kickOffset, poseFor, glide, draw as drawSmall } from './small.js?v=0.10r';   // the new layered small sprites (assets/small)
+import { loadSmall, person, hasGun, geo, upperDy, walkFrame, gazeStep, reloadFrame, kickOffset, poseFor, glide, draw as drawSmall } from './small.js?v=0.10w';   // the new layered small sprites (assets/small)
 import { loadSeats, drawSeats } from './titleseats.js?v=3';   // the first screen's resting poses
-import * as UI from './ui.js?v=0.10r';   // dev/ui: the pixel frames and the labels of the reworked screens (ui.css)
-import { createBossFx, BOSSFX } from './bossfx.js?v=0.10r';   // boss entrance / death / elite tag (looks only)
+import * as UI from './ui.js?v=0.10w';   // dev/ui: the pixel frames and the labels of the reworked screens (ui.css)
+import { createBossFx, BOSSFX } from './bossfx.js?v=0.10w';   // boss entrance / death / elite tag (looks only)
 import * as HW from './hubwalk.js';   // the hub's people: walking, foot shadows, the light of the place
-import { sheetFront } from './hd3dhub.js';
-import { createPresent, createPace } from './present.js';   // the one shrink onto the screen, sharper than the browser's
+import { sheetFront } from './hd3dhub.js?v=0.10w';
+import { createPresent, createPace } from './present.js?v=0.10w';   // the one shrink onto the screen, sharper than the browser's
 
 const D = window.I4DATA;
 const C = window.I4CORE;
@@ -42,20 +42,26 @@ let pixelK = 1;
 const present = createPresent(cv, document.getElementById('cvOut'));
 
 let exactK = false;
+const asPhone = /[?&]phone=([01])/.exec(window.location.search);
+const PHONE = asPhone ? asPhone[1] === '1' : !!window.matchMedia && window.matchMedia('(pointer: coarse)').matches === true;
 let paceK = 0, fullK = 0, pace = null;
 function paceStep(ms) {
-  if (QS.get('pace') === '0' || fullK < 2) return;
-  if (!pace) pace = createPace(fullK);
+  if (QS.get('pace') === '0' || (PHONE ? fullK <= 1 : fullK < 2)) return;
+  if (!pace) pace = PHONE ? createPace(fullK, Object.assign({ steps: D.PHONE.steps }, D.PHONE.pace)) : createPace(fullK);
   const k = pace.push(ms);
   if (k) { paceK = k >= fullK ? 0 : k; fit(); }
 }
+let fitDpr = 0;   // the ratio the last fit used: it can change without a resize event
 function fit() {
-  const dpr = window.devicePixelRatio || 1, v = C.fitView(window.innerWidth * dpr, window.innerHeight * dpr, W, H, D.SCREEN.minK, D.SCREEN.maxK);
+  const dpr = fitDpr = window.devicePixelRatio || 1, v = C.fitView(window.innerWidth * dpr, window.innerHeight * dpr, W, H, D.SCREEN.minK, D.SCREEN.maxK);
   stage.style.left = v.x / dpr + 'px'; stage.style.top = v.y / dpr + 'px';
   stage.style.transform = 'scale(' + v.s / dpr + ')';
   pixelK = v.k;
   if (exactK && v.s <= D.SCREEN.maxK) pixelK = v.s;   // the first screen
-  fullK = v.k; if (paceK) pixelK = Math.min(pixelK, paceK);
+  fullK = v.k;
+  if (PHONE) fullK = pixelK = Math.max(1, Math.min(v.s, D.PHONE.maxK));
+  if (paceK) pixelK = Math.min(pixelK, paceK);
+  if (PHONE) HD.tune(Object.assign({ world: D.PHONE.world / pixelK }, D.PHONE.cost));
   const cw = Math.round(W * pixelK), ch = Math.round(H * pixelK);
   for (const c of [cv, cvTop]) if (c.width !== cw || c.height !== ch) { c.width = cw; c.height = ch; }
   present.size(v.w, v.h, QS.get('q') === 'low');
@@ -106,7 +112,13 @@ function bossSilhouette(name) {   // a black copy of a boss picture, built once
   const im = name === 'worm' ? (BG.slots().bosses.worm || {}).img : BG.partImg(name);
   if (!im) return null;   // not loaded yet: try again next frame
   const c = document.createElement('canvas'); c.width = im.width; c.height = im.height;
-  const x = c.getContext('2d'); x.drawImage(im, 0, 0); x.globalCompositeOperation = 'source-in'; x.fillStyle = '#07090c'; x.fillRect(0, 0, c.width, c.height);
+  const x = c.getContext('2d');
+  const meta = name === 'worm' ? BG.slots().bosses.worm.meta : null;
+  if (meta && meta.sil) {
+    const [cw] = meta.cell; c.width = cw * meta.sil.length;
+    meta.sil.forEach((f, i) => x.drawImage(im, f * cw, 0, cw, im.height, i * cw, 0, cw, im.height));
+  } else x.drawImage(im, 0, 0);
+  x.globalCompositeOperation = 'source-in'; x.fillStyle = '#07090c'; x.fillRect(0, 0, c.width, c.height);
   return (silCache[name] = c);
 }
 function nextStopName(day) {
@@ -127,7 +139,7 @@ const input = { moveX: 0, aimX: 900, aimY: 380, fire: false, reload: false };
 const mouse = { x: 900, y: 380 };
 
 const gearFx = createGearFx({
-  D: D, A: A, ctx: function () { return ctx; }, battle: function () { return battle; },
+  D: D, A: A, coarse: PHONE, ctx: function () { return ctx; }, battle: function () { return battle; },
   flashMul: function () { return flashMul(); },
   burst: function (x, y, n, color, speed, life, grav, size) { burst(x, y, n, color, speed, life, grav, size); },
   spot: function (id) { const i = slotOfGear(id); return i < 0 ? null : gearSpotOf(id, i); },
@@ -167,7 +179,42 @@ function initAudio() {
     zz = m;
     m.ZZFX.volume = sfxVolume();
     if (m.ZZFX.x && m.ZZFX.x.state === 'suspended') m.ZZFX.x.resume();
+    sfxAhead();
   }).catch(function () { zzLoading = false; });
+}
+const sfxTakes = new Map();   // name -> { bufs, next }
+let sfxTakesVol = -1;
+function sfxTake(name) {
+  const z = zz.ZZFX;
+  if (z.volume !== sfxTakesVol) { sfxTakes.clear(); sfxTakesVol = z.volume; }
+  let t = sfxTakes.get(name);
+  if (!t) sfxTakes.set(name, t = { bufs: [], next: 0 });
+  if (t.bufs.length >= D.SFX_TAKES) return t.bufs[t.next++ % t.bufs.length];
+  const s = z.buildSamples.apply(z, D.SFX[name]), b = z.x.createBuffer(1, s.length, z.sampleRate);
+  b.getChannelData(0).set(s);
+  t.bufs.push(b);
+  return b;
+}
+function playTake(name) {
+  const z = zz.ZZFX, src = z.x.createBufferSource();
+  src.buffer = sfxTake(name);
+  src.connect(z.x.destination);
+  src.start();
+}
+function sfxAhead() {
+  if (typeof window.requestIdleCallback !== 'function') return;
+  const names = Object.keys(D.SFX);
+  const go = function (idle) {
+    try {
+      while (idle.timeRemaining() > 6) {
+        const n = names.find(function (k) { const t = sfxTakes.get(k); return zz.ZZFX.volume !== sfxTakesVol || !t || t.bufs.length < D.SFX_TAKES; });
+        if (!n || !settings.volume) return;
+        sfxTake(n);
+      }
+    } catch (e) { return; }   // audio is optional
+    window.requestIdleCallback(go);
+  };
+  window.requestIdleCallback(go);
 }
 function sfx(name) {
   Music.heard(D, name);   // the music steps back for a big bang
@@ -177,7 +224,7 @@ function sfx(name) {
   const now = performance.now() / 1000;
   if (now - (lastPlay[name] || -9) < D.SFX_MIN_GAP) return;
   lastPlay[name] = now;
-  try { zz.zzfx.apply(null, p); } catch (e) { /* audio is optional */ }
+  try { playTake(name); } catch (e) { /* audio is optional */ }
 }
 const GUN_SOUND = { pistol: 'shoot', shotgun: 'shotgun', rifle: 'rifle', harpoon: 'harpoon' };
 const COMP_SOUND = { sniper: 'sniperShot', gunner: 'compShot' };
@@ -599,7 +646,7 @@ function drawHDTitle() {
     return true;
   }
   const t3 = train3dOn('title');
-  const board = hdCanvas('titletrain', cv.width, cv.height, new DOMMatrix([pixelK, 0, 0, pixelK, vx * pixelK, vy * pixelK]), () => {
+  const board = hdBoard('titletrain', cv.width, cv.height, new DOMMatrix([pixelK, 0, 0, pixelK, vx * pixelK, vy * pixelK]), () => {
     const art = titleTrain(t, t3), s = TH.scale, wb = titleWheelBottom();
     for (const x of TH.sparkAt) { const p = titlePt(x, wb); const gr = ctx.createRadialGradient(p[0], p[1], 2, p[0], p[1], 74); gr.addColorStop(0, 'rgba(24,12,10,0.42)'); gr.addColorStop(1, 'rgba(24,12,10,0)'); ctx.save(); ctx.translate(p[0], p[1]); ctx.scale(1, 0.16); ctx.translate(-p[0], -p[1]); ctx.fillStyle = gr; ctx.fillRect(p[0] - 80, p[1] - 80, 160, 160); ctx.restore(); }
     titleTrainDown(art, TH.left - TH.artPad * s, TH.railY - (wb - TH.artTop) * s, s);
@@ -3258,7 +3305,10 @@ function tipFor() {
   const d = el.closest('[data-tip]');
   return d ? d.getAttribute('data-tip') : '';
 }
+let tipWait = 0;
 function tipShow() {   // once a frame: the screen under a still mouse can change too
+  if (PHONE && tipWait-- > 0) return;
+  tipWait = D.PHONE.tipEvery;
   const s = tipFor();
   if (s !== tipText) { tipText = s; tipBox.textContent = s; tipBox.style.display = s ? 'block' : 'none'; }
   if (!s) return;
@@ -4383,6 +4433,7 @@ function frame(now) {
   const dt = Math.min(0.1, Math.max(0, (now - lastT) / 1000));
   if (scene === 'battle' && !overlay && !document.hidden && Cheat.state.speed === 1) paceStep(now - lastT);
   lastT = now;
+  if ((window.devicePixelRatio || 1) !== fitDpr) fit();
   if (now - valleyAt > 1000) { valleyAt = now; prewarmValleys(); }
   const reps = (scene === 'battle' && !overlay && !cheatBusy) ? Cheat.state.speed : 1;   // v0.7.5: fast forward = several updates per picture
   for (let i = 0; i < reps; i++) update(dt);
@@ -5414,7 +5465,7 @@ function drawPlantHero() {   // v0.7: the hero stands on the empty tail car
 }
 function hdPlantLayers(m, g) {   // 3D planting: the tree row stands on the ground behind the track and slides with it
   const gy = PLANT_FOOT, z = g.rowZ(gy), s = g.s(z), gap = BG.plantGap() * D.BG.plant.s, slid = (trainX - plantX0) * s;
-  const layer = (name, lz, fn) => ({ canvas: hdCanvas(name, cv.width, cv.height, m, fn), z: lz, shadow: true, fx: false });
+  const layer = (name, lz, fn) => ({ canvas: hdBoard(name, cv.width, cv.height, m, fn), z: lz, shadow: true, fx: false });
   const trees = (noTag) => {
     if (!finalResult || !finalResult.tree) return;
     ctx.save(); ctx.translate(0, gy - BG.plantY());
@@ -5450,7 +5501,7 @@ function hdEndLayers(m, g, dk) {
     const B = HUBA.ppl.bicola;   // someone else from the valley comes out at the far end of the deck
     if (B) { const bx2 = x + 300; ctx.save(); ctx.translate(bx2, fy); ctx.scale(GREET.k * 0.94, GREET.k * 0.94); ctx.translate(-bx2, -fy); drawStation(B, bx2, fy, -1, t + 2.3); ctx.restore(); }
   };
-  return [{ canvas: hdCanvas('greeter', cv.width, cv.height, m, draw), z, shadow: true, fx: false, behind: true, solid: true }];
+  return [{ canvas: hdBoard('greeter', cv.width, cv.height, m, draw), z, shadow: true, fx: false, behind: true, solid: true }];
 }
 function drawBackground() {
   if (bgOn()) { drawBackground25(); return; }
@@ -6487,27 +6538,35 @@ function drawImgAt(img, flash, sx, sy, sw, sh, dx, dy, dw, dh) {
   if (fa > 0) { ctx.globalAlpha *= fa; ctx.drawImage(whiteOf(img), sx, sy, sw, sh, Math.round(dx), Math.round(dy), dw, dh); ctx.globalAlpha /= fa; }
 }
 const onBridge = () => !!(D.BG && D.BG.zones[zoneKey()] && D.BG.zones[zoneKey()].bridge);
-const PLANK = [[24, 28, 18, 12], [52, 62, 42, 25], [84, 106, 74, 44], [103, 132, 94, 54], [145, 178, 138, 86], [255, 232, 204, 150]];   // source lightness -> wood rgb
-let plankSheet = null;   // { src, canvas }: the worm sheet with its soil recoloured, built once
-function wormPlankImg(W0) {
-  if (plankSheet && plankSheet.src === W0.img) return plankSheet.canvas;
+const WORM_SOIL = {   // ramp: source lightness -> rgb
+  plank: { ramp: [[24, 28, 18, 12], [52, 62, 42, 25], [84, 106, 74, 44], [103, 132, 94, 54], [145, 178, 138, 86], [255, 232, 204, 150]],
+    heap: BOSSFX.planks, line: 'rgba(132,94,54,0.95)' },
+  sand: { ramp: [[24, 44, 28, 20], [52, 88, 58, 36], [84, 138, 96, 56], [103, 166, 120, 72], [145, 206, 162, 102], [255, 246, 220, 166]],
+    heap: BOSSFX.sand, line: 'rgba(140,100,60,0.95)' },
+};
+const wormSoil = () => (onBridge() ? 'plank' : zoneKey() === 'sand' ? 'sand' : null);   // null: the picture's own dark soil
+const soilSheets = {};   // soil -> { src, canvas }: the worm sheet with its soil recoloured, built once
+function wormSoilImg(W0, soil) {
+  const had = soilSheets[soil], ramp = WORM_SOIL[soil].ramp;
+  if (had && had.src === W0.img) return had.canvas;
   const a = W0.meta.acts, [cw, ch] = W0.meta.cell, c = document.createElement('canvas');
   c.width = W0.img.width; c.height = W0.img.height;
   const x = c.getContext('2d'); x.drawImage(W0.img, 0, 0);
-  const wood = (rx, ry, w, h) => {
+  const tint = (rx, ry, w, h) => {
     const im = x.getImageData(rx, ry, w, h), px = im.data;
     for (let i = 0; i < px.length; i += 4) {
       if (!px[i + 3]) continue;
       const l = 0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2];
-      let k = 1; while (k < PLANK.length - 1 && l > PLANK[k][0]) k++;
-      const p = PLANK[k - 1], q = PLANK[k], u = clamp((l - p[0]) / (q[0] - p[0]), 0, 1);
+      let k = 1; while (k < ramp.length - 1 && l > ramp[k][0]) k++;
+      const p = ramp[k - 1], q = ramp[k], u = clamp((l - p[0]) / (q[0] - p[0]), 0, 1);
       for (let j = 0; j < 3; j++) px[i + j] = p[j + 1] + (q[j + 1] - p[j + 1]) * u;
     }
     x.putImageData(im, rx, ry);
   };
-  wood(a.ridge[0] * cw, 0, a.ridge[1] * cw, ch);                    // the travelling mound, whole
-  wood(a.erupt[0] * cw, ch - 27, a.erupt[1] * cw, 27);              // the rubble round the body as it comes up or goes down
-  plankSheet = { src: W0.img, canvas: c };
+  tint(a.ridge[0] * cw, 0, a.ridge[1] * cw, ch);                    // the travelling mound, whole
+  tint(a.erupt[0] * cw, ch - 27, a.erupt[1] * cw, 27);              // the rubble round the body as it comes up or goes down
+  if (W0.meta.flow) tint(W0.meta.flow.mound * cw, 0, 2 * cw, ch);   // the moving mound's rocks and loose pieces
+  soilSheets[soil] = { src: W0.img, canvas: c };
   return c;
 }
 const wormGy = (o) => F.groundY - (o.lift || 0) + (onBridge() ? 16 : 0);
@@ -6516,33 +6575,70 @@ function wormFrame(b, o) {
   const a = W0.meta.acts, d = D.BOSSES.shark, t = b.time, st = o.state;
   const up = bossFx.rear();   // first show: it rears up and stays while the name band comes in
   if (st === 'chase' && up > 0) return a.erupt[0] + Math.min(a.erupt[1] - 1, Math.floor(up * a.erupt[1]));
-  if (st === 'chase' || st === 'warn') return a.ridge[0] + (Math.floor(t * 6) % a.ridge[1]);
+  if (st === 'chase' || st === 'warn') return a.ridge[0] + (W0.meta.flow ? 0 : Math.floor(t * 6) % a.ridge[1]);   // with "flow" the code moves the dirt
   if (st === 'erupt') return a.erupt[0] + Math.min(a.erupt[1] - 1, Math.floor((1 - Math.max(0, o.t) / d.eruptT) * a.erupt[1]));
-  if (st === 'ram') return a.ram[0] + (Math.floor(t * W0.meta.fps) % a.ram[1]);
-  if (st === 'stuck') return a.stuck[0] + (Math.floor(t * W0.meta.fps) % a.stuck[1]);
+  const rate = (k) => (W0.meta.actFps && W0.meta.actFps[k]) || W0.meta.fps;
+  if (st === 'ram') return a.ram[0] + (Math.floor(t * rate('ram')) % a.ram[1]);
+  if (st === 'stuck') return a.stuck[0] + (Math.floor(t * rate('stuck')) % a.stuck[1]);
   if (st === 'dig') return a.erupt[0] + (a.erupt[1] - 1) - Math.min(a.erupt[1] - 1, Math.floor((1 - Math.max(0, o.t) / d.digT) * a.erupt[1]));   // re-burrow = erupt reversed
   return null;
 }
 function drawWormArt(b, o) {
   const fi = wormFrame(b, o); if (fi == null) return false;
-  wormBody(BG.slots().bosses.worm, fi, o.x, wormGy(o), o.flash > 0, 0, 1);
+  const W0 = BG.slots().bosses.worm;
+  const travelling = W0.meta.flow && fi === W0.meta.acts.ridge[0];
+  wormBody(W0, fi, o.x, wormGy(o), o.flash > 0, 0, 1, travelling ? b.time : null);
   return true;
 }
-function wormBody(W0, fi, x, gy, flash, sunk, alpha) {
+let flowPics = null;   // { pic, rim, dust }: three cell-sized canvases the mound is put together on at every paint
+function wormFlowPics(W0, img, t) {
+  const f = W0.meta.flow, [cw, ch] = W0.meta.cell, ground = ch - 3;
+  if (!flowPics) {
+    const mk = () => { const c = document.createElement('canvas'); c.width = cw; c.height = ch; return c; };
+    flowPics = { pic: mk(), rim: mk(), dust: mk() };
+  }
+  const x = flowPics.pic.getContext('2d'), dx = flowPics.dust.getContext('2d');
+  x.clearRect(0, 0, cw, ch); dx.clearRect(0, 0, cw, ch);
+  const piece = (r, cx, cy, to = x) => to.drawImage(img, f.parts * cw + r[0], r[1], r[2], r[3], Math.round(cx - r[2] / 2), Math.round(cy - r[3] / 2), r[2], r[3]);
+  for (let i = 0; i < 9; i++) {   // dust, behind the rocks and without their rim: born near the front, drifts back, swells, then thins out
+    const u = (t * 0.9 + i / 9 + 0.07 * hash01(i * 7)) % 1, r = f.puffs[u < 0.2 || u > 0.93 ? 0 : u < 0.55 || u > 0.8 ? 1 : 2];
+    dx.globalAlpha = 0.85 * Math.min(1, u / 0.12) * Math.min(1, (1 - u) / 0.6);
+    piece(r, 92 + u * 150, ground - 11 - 17 * Math.sin(u * Math.PI * 0.75) - 9 * hash01(i * 13), dx);
+  }
+  dx.globalAlpha = 1;
+  x.drawImage(img, f.mound * cw, 0, cw, ch, 0, 0, cw, ch);
+  for (let sx = 0; sx < cw; sx += 5) {   // the heave, higher at the front
+    const up = Math.round(Math.max(0, Math.sin((sx / 60 - t * 2.4) * Math.PI * 2)) * (3.6 - 2 * sx / cw));
+    if (up) x.drawImage(img, f.mound * cw + sx, 0, 5, ch, sx, -up, 5, ch);
+  }
+  for (let i = 0; i < 7; i++) {   // thrown clods, each throw with its own height and length
+    const at = t * 1.5 + i / 7, n = Math.floor(at), u = at - n;
+    const from = 36 + 30 * hash01(n * 13 + i), far = 90 + 80 * hash01(n * 7 + i * 3), high = 22 + 26 * hash01(n * 31 + i * 17);
+    piece(f.clods[(i + n) % f.clods.length], from + far * u, ground - 22 + 16 * u - 4 * high * u * (1 - u));
+  }
+  const y = flowPics.rim.getContext('2d');
+  y.globalCompositeOperation = 'source-over'; y.clearRect(0, 0, cw, ch); y.drawImage(flowPics.pic, 0, 0);
+  y.globalCompositeOperation = 'source-in'; y.fillStyle = BOSSFX.rimColor; y.fillRect(0, 0, cw, ch);
+  return flowPics;
+}
+function wormBody(W0, fi, x, gy, flash, sunk, alpha, flowT) {
   const [cw, ch] = W0.meta.cell, [ax, ay] = W0.meta.anchor, k = D.BG.art.wormK || 1;
-  const img = onBridge() ? wormPlankImg(W0) : W0.img, dx = x - ax * k, dy = gy + 3 - ay * k + sunk;
+  const soil = wormSoil(), img = soil ? wormSoilImg(W0, soil) : W0.img, dx = x - ax * k, dy = gy + 3 - ay * k + sunk;
+  const flow = flowT != null ? wormFlowPics(W0, img, flowT) : null;
+  const src = flow ? flow.pic : img, sx = flow ? 0 : fi * cw;
   ctx.save();
   ctx.globalAlpha *= alpha;
   ctx.save();
   ctx.beginPath(); ctx.rect(-40, -80, W + 80, gy + 80 + 3); ctx.clip();
-  const rimImg = bossFx.rim(whiteOf(img)), a0 = ctx.globalAlpha;
+  const rimImg = flow ? flow.rim : bossFx.rim(whiteOf(img)), a0 = ctx.globalAlpha;
+  if (flow) drawImgAt(flow.dust, false, 0, 0, cw, ch, dx, dy, cw * k, ch * k);
   ctx.globalAlpha = a0 * BOSSFX.rimA;
-  for (const o of [[0, -3], [-3, 0], [3, 0]]) drawImgAt(rimImg, false, fi * cw, 0, cw, ch, dx + o[0], dy + o[1], cw * k, ch * k);
+  for (const o of [[0, -3], [-3, 0], [3, 0]]) drawImgAt(rimImg, false, sx, 0, cw, ch, dx + o[0], dy + o[1], cw * k, ch * k);
   ctx.globalAlpha = a0;
-  drawImgAt(img, flash, fi * cw, 0, cw, ch, dx, dy, cw * k, ch * k);
+  drawImgAt(src, flash && !flow, sx, 0, cw, ch, dx, dy, cw * k, ch * k);   // the hit flash is cached per picture, the mound changes; it is not hit underground
   ctx.restore();
   const sp = bossFx.span(img, fi, cw, ch);
-  bossFx.dirt(ctx, dx + sp[0] * k, dx + sp[1] * k, gy + 2);
+  bossFx.dirt(ctx, dx + sp[0] * k, dx + sp[1] * k, gy + 2, soil ? WORM_SOIL[soil].heap : null);
   ctx.restore();
 }
 function drawWormDying(b, o, u) {
@@ -6562,7 +6658,7 @@ function drawWorm(b, o) {
   const hide = st === 'chase' || st === 'warn' || (st === 'dig' && !o.exposed);
   const carEnd = GEO.carR + 16;
   if (st === 'chase' || st === 'warn' || st === 'dig') {
-    ctx.fillStyle = onBridge() ? 'rgba(132,94,54,0.95)' : 'rgba(88,72,56,0.95)';
+    ctx.fillStyle = wormSoil() ? WORM_SOIL[wormSoil()].line : 'rgba(88,72,56,0.95)';
     const x0 = Math.max(o.x, carEnd);
     for (let x = carEnd + ((x0 - carEnd) % 24); x < x0; x += 24) {
       const k = Math.floor(x / 24);
@@ -6893,14 +6989,17 @@ function drawEnemy(b, e) {
   const lift = snapPx((deck ? crewBob() : 0) + hop) + spread.dy + FXF.bob(e, b.time, shakeMul());
   const push = FXF.knock(e, b.time);   // quality pass A: shoved a little by the shot (looks only)
   const bite = FXF.lunge(e, D.ENEMIES[e.type], FXF.LINE.pile[e.type] ? spread : C.crowdOffset(e));   // quality pass A: rear up and hit the back plate (looks only; one in a line strikes from its place)
-  const tx = spread.dx + push + (bite ? bite.dx : 0), ty = lift + (bite ? bite.dy : 0);
+  let tx = spread.dx + push + (bite ? bite.dx : 0), ty = lift + (bite ? bite.dy : 0);
+  const leap = FXF.climbHop(e, b.time, e.x + tx, e.y + ty);   // from the ground up to the deck in a short arc (looks only)
+  if (leap) { tx += leap.dx; ty += leap.dy; }
+  const turn = bite && bite.a ? bite : leap && leap.a ? leap : null;
   if (!deck && FXF.RIG[e.type]) {   // quality pass A: wheel dust stays on the ground while the body jolts
     ctx.save(); ctx.translate(spread.dx, spread.dy); FXF.drawDust(ctx, e, b.time, wreckVx(e.y), b.zone); ctx.restore();
   }
   if (e.kind === 'ground' && e.st === 'walk' && !e.under) FXF.drawShadow(ctx, e.x + tx, e.y + spread.dy + 1, e.w, 1 - rowIdx(e) * 0.14);
   ctx.translate(tx, ty);
-  if (bite && bite.a) { ctx.translate(bite.px, bite.py); ctx.rotate(bite.a); ctx.translate(-bite.px, -bite.py); }
-  if (deck) {
+  if (turn) { ctx.translate(turn.px, turn.py); ctx.rotate(turn.a); ctx.translate(-turn.px, -turn.py); }
+  if (deck && !leap) {
     if (hd.boards) stampOval(e.x, e.y, e.w * 0.8, 5, 'rgba(255,90,60,0.22)', false);
     else { ctx.fillStyle = 'rgba(255,90,60,0.22)'; ctx.beginPath(); ctx.ellipse(e.x, e.y, e.w * 0.8, 5, 0, 0, Math.PI * 2); ctx.fill(); }
   }
@@ -6909,13 +7008,13 @@ function drawEnemy(b, e) {
     if (hd.boards && enemyArt(e)) deckGlowA = a;   // the sprite takes the cached glow (drawEnemyArt)
     ctx.shadowColor = 'rgba(255,60,40,' + a.toFixed(2) + ')'; ctx.shadowBlur = 7;
   }
-  drawEnemyBody(b, e);
+  drawEnemyBody(b, e, turn ? turn.a : 0);
   const seen = enemyPose.get(e);
   if (seen) {
     seen.dx = tx + (seen.ox || 0); seen.dy = ty + (seen.oy || 0);
-    if (bite && bite.a) {   // the same turn told as "anchor moved + picture turned", for the redraw over the dark
-      const rx = e.x + (seen.ox || 0) - bite.px, ry = e.y + (seen.oy || 0) - bite.py, c = Math.cos(bite.a), s = Math.sin(bite.a);
-      seen.dx = bite.px + rx * c - ry * s - e.x + tx; seen.dy = bite.py + rx * s + ry * c - e.y + ty; seen.ang += bite.a;
+    if (turn) {   // the same turn told as "anchor moved + picture turned", for the redraw over the dark
+      const rx = e.x + (seen.ox || 0) - turn.px, ry = e.y + (seen.oy || 0) - turn.py, c = Math.cos(turn.a), s = Math.sin(turn.a);
+      seen.dx = turn.px + rx * c - ry * s - e.x + tx; seen.dy = turn.py + rx * s + ry * c - e.y + ty; seen.ang += turn.a;
     }
   }
   if (deck) { ctx.shadowBlur = 0; ctx.shadowColor = 'rgba(0,0,0,0)'; deckGlowA = 0; }
@@ -6981,24 +7080,34 @@ function lineUp(b) {
     if (flyers.some((f) => FXF.covers(f, e.x + q.dx * nearRear(e), e.w))) q.dim = FXF.LINE.under;
   }
 }
-function footFrame(b, e, sh) {
+function footStep(b, e, dust, pitch) {
   let r = footPh.get(e);
-  if (!r) { r = { ph: (e.id * 0.137) % 1, t: b.time, n: 0 }; footPh.set(e, r); }
+  if (!r) { r = { ph: (e.id * 0.137) % 1, d: (e.id * 7) % 25, t: b.time, n: 0 }; footPh.set(e, r); }
   const dt = b.time - r.t; r.t = b.time;
   if (dt > 0 && dt < 0.2) {
     const rel = Math.max(0, BG.groundSpeed()) * BG.sAtY(e.y) + Math.abs(e.vx || 0);
     r.ph += dt * rel / D.BG.foot.stride;
+    if (pitch) r.d += Math.min(dt * rel / (e.scale > 1 ? e.scale : 1), pitch * 0.38);
     const n = Math.floor(r.ph * 2);   // two foot contacts per cycle
-    if (n !== r.n) { r.n = n; if (BG.groundSpeed() > D.BG.foot.dustMinV && e.x > 0 && e.x < W) BG.footDust(e.x - 6 + (n & 1) * 12, e.y, rowIdx(e)); }
+    if (n !== r.n) { r.n = n; if (dust && BG.groundSpeed() > D.BG.foot.dustMinV && e.x > 0 && e.x < W) BG.footDust(e.x - 6 + (n & 1) * 12, e.y, rowIdx(e)); }
   }
-  return Math.floor(r.ph * sh.frames) % sh.frames;
+  return r;
+}
+function footFrame(b, e, sh) { return Math.floor(footStep(b, e, true).ph * sh.frames) % sh.frames; }
+function rollCell(b, e, roll, pose, dust) {
+  const block = roll.poses[pose];
+  if (!block) return pose;
+  const k = Math.floor(footStep(b, e, dust, roll.period).d / (roll.period / roll.n)) % roll.n;
+  return block[0] + k + (block[1] > 1 ? roll.n * (Math.floor((b.time + e.id * 0.7) * roll.lampFps) & 1) : 0);
 }
 function drawEnemyArt(b, e, sh, flash) {
   const t = b.time, air = e.kind === 'air';
   const act = enemyAct(e), step = act ? attackPose(t, e, D.ENEMIES[e.type], act.meta) : null;
   const anim = air || enemyMoving(e) || e.mode === 'attack';
   const synced = anim && bgOn() && e.kind === 'ground' && e.st === 'walk' && e.mode === 'walk';
-  const fr = step ? step[0] : synced ? footFrame(b, e, sh) : anim ? Math.floor((t + e.id * 0.137) * sh.fps) % sh.frames : 0;
+  const meta = (step ? act : sh).meta, roll = meta && meta.roll;
+  const fr = roll ? rollCell(b, e, roll, step ? step[0] : 0, synced)
+    : step ? step[0] : synced ? footFrame(b, e, sh) : anim ? Math.floor((t + e.id * 0.137) * sh.fps) % sh.frames : 0;
   let ang = 0;
   if (e.type === 'swift' && !step) {
     const sp = Math.hypot(e.vx || 0, e.vy || 0);
@@ -7042,7 +7151,7 @@ function drawEnemyArt(b, e, sh, flash) {
   const wa = FXF.whiteAlpha(e, t) * flashMul();   // quality pass A: only a breath of white, the mark carries the hit
   if (wa > 0 && pic.white) {
     ctx.save(); ctx.shadowBlur = 0; ctx.globalAlpha *= wa;
-    drawSheet(ctx, { img: pic.white, cw: pic.cw, ch: pic.ch, ax: pic.ax, ay: pic.ay }, fr, sx, sy, { scale: o.scale });
+    drawSheet(ctx, { img: frameCopy(pic, 'white', fr), cw: pic.cw, ch: pic.ch, ax: pic.ax, ay: pic.ay }, 0, sx, sy, { scale: o.scale });
     ctx.restore();
   }
   if (cut) ctx.restore();
@@ -7052,7 +7161,7 @@ function drawEnemyArt(b, e, sh, flash) {
   if (ang) ctx.restore();
   if (air && e.mode === 'hover') for (let i = 0; i < (e.bombsLeft || 0); i++) rect(Math.round(e.x - 8 + i * 7), Math.round(e.y + e.h / 2 + 3), 4, 4, '#2a2a2a');
 }
-function drawEnemyBody(b, e) {
+function drawEnemyBody(b, e, tilt) {
   const t = b.time;
   const flash = e.flash > 0;
   const esh = enemyArt(e);
@@ -7099,6 +7208,10 @@ function drawEnemyBody(b, e) {
   if (!st) hpSeen.set(e, st = { hp: e.maxHp, at: -9 });
   if (e.hp < st.hp) st.at = b.time;
   st.hp = e.hp;
+  if (tilt) {   // the body is drawn turned: the bar and the mark over it stay level, clear of the raised side
+    const cy = picTop(e);
+    ctx.save(); ctx.translate(e.x, cy); ctx.rotate(-tilt); ctx.translate(-e.x, -cy - Math.round(e.w * 0.35 * Math.abs(Math.sin(tilt))));
+  }
   if (C.hpBarOn(e, b.time - st.at)) {
     const top = picTop(e) - 11;   // the 5 px bar ends 6 px above the picture
     hpBar(e.x - e.w / 2 - 2, top, e.w + 4, e.hp / e.maxHp, e.elite);
@@ -7108,6 +7221,7 @@ function drawEnemyBody(b, e) {
     bar(e.x + r[0], e.y + r[2] - 8, r[1] - r[0], 5, e.chainHp / e.chainMax, '#ffd27a');
   }
   if (e.elite) drawEliteMark(b, e);
+  if (tilt) ctx.restore();
 }
 
 const plateSt = new WeakMap(), plateVar = new WeakMap();
@@ -7529,14 +7643,19 @@ function drawOilStrip(b, p) {
 function drawPuddles(b) {
   for (const p of (b.puddles || [])) { if (!p.dead) drawOilStrip(b, p); }
 }
+function seenBody(b, e) {
+  const c = B.centerOf(e), o = { x: c.x, y: c.y, rw: (e.w || 30) / 2, rh: (e.h || 30) / 2 };
+  if (e !== b.boss) { const s = spreadOf(e); o.x += s.dx; o.y += s.dy; return o; }
+  const low = bossKind(e) === 'shark' ? wormGy(e) - 20 : Infinity;
+  if (o.y > low) { o.rh = Math.max(16, o.rh - (o.y - low) * 0.5); o.y = low; }
+  return o;
+}
 function drawStatusMarks(b) {
   const list = b.enemies.slice();
   if (b.boss && !b.boss.dead) list.push(b.boss);
   for (const e of list) {
     if (e.dead) continue;
-    const c = B.centerOf(e), spread = e === b.boss ? { dx: 0, dy: 0 } : spreadOf(e);
-    c.x += spread.dx; c.y += spread.dy;
-    const rw = (e.w || 30) / 2, rh = (e.h || 30) / 2;
+    const c = seenBody(b, e), rw = c.rw, rh = c.rh;
     if (e.burn && e.burn.t > 0) {
       for (let i = 0; i < 3; i++) {   // smaller copies of the oil flame, no taller than 14px, riding up the body
         const ph = b.time * 8 + i * 1.9 + (e.id || 0);
@@ -7544,7 +7663,7 @@ function drawStatusMarks(b) {
         drawFlame(fx0, fy0 + 6, 10 + (i % 2) * 4, 8, b.time, i + (e.id || 0), 1);
       }
       drawEmbers(c.x, c.y - rh * 0.3, rw * 1.2, rh + 10, b.time, e.id || 0, 2, 0.9);
-      if (!enemyArt(e)) { ctx.globalAlpha = 0.18; ctx.fillStyle = FIRE_COLOR; ctx.fillRect(c.x - rw, c.y - rh, rw * 2, rh * 2); ctx.globalAlpha = 1; }
+      if (e !== b.boss && !enemyArt(e)) { ctx.globalAlpha = 0.18; ctx.fillStyle = FIRE_COLOR; ctx.fillRect(c.x - rw, c.y - rh, rw * 2, rh * 2); ctx.globalAlpha = 1; }
     }
   }
 }
@@ -7554,9 +7673,9 @@ function drawLampMarks(b) {
   if (b.boss && !b.boss.dead) list.push(b.boss);
   for (const e of list) {
     if (e.dead || !e.mark || !(e.mark.t > 0)) continue;
-    const c = B.centerOf(e), spread = e === b.boss ? { dx: 0, dy: 0 } : spreadOf(e);
+    const c = seenBody(b, e);
     if (list.some(function (o) { return o !== e && !o.dead && o.mark && o.mark.t > e.mark.t + 0.05; })) ctx.globalAlpha = clamp(e.mark.t / 5, 0.15, 0.6);
-    gearFx.drawMark(c.x + spread.dx, c.y + spread.dy, (e.w || 30) / 2, (e.h || 30) / 2, b.time, '#ffe39a');
+    gearFx.drawMark(c.x, c.y, c.rw, c.rh, b.time, '#ffe39a');
     ctx.globalAlpha = 1;
   }
 }
@@ -7569,8 +7688,7 @@ function drawSlowMarks(b) {
   const ringed = [];
   for (const e of list) {
     if (e.dead) continue;
-    const c = B.centerOf(e), spread = e === b.boss ? { dx: 0, dy: 0 } : spreadOf(e);
-    const x = c.x + spread.dx, y = c.y + spread.dy + (e.h || 30) / 2, r = (e.w || 30) * 0.45;
+    const c = seenBody(b, e), x = c.x, y = c.y + c.rh, r = (e.w || 30) * 0.45;
     if (ringed.some(function (q) { return Math.abs(q.x - x) < q.r + r && Math.abs(q.y - y) < 30; })) continue;   // a herd shares rings
     ringed.push({ x: x, y: y, r: r });
     ctx.beginPath();
@@ -8180,7 +8298,11 @@ function drawZoneJoin(hd3) {
   }
   ctx.restore();
 }
-function draw() { drawPicture(); present.show(); }
+let topInk = true, topShown = true;   // the upper canvas: drawn on in this frame / in the page. An empty one still costs the browser a full screen of mixing
+function draw() {
+  drawPicture(); present.show();
+  if (topInk !== topShown) { topShown = topInk; cvTop.style.display = topShown ? 'block' : 'none'; }
+}
 function drawPicture() {
   const wantExact = scene === 'title' && titleHDReady();
   if (wantExact !== exactK) { exactK = wantExact; fit(); }
@@ -8188,7 +8310,7 @@ function drawPicture() {
   ctx.imageSmoothingEnabled = false;   // v0.7.2: pictures are drawn 1:1 (a canvas resize resets this flag)
   hudTips.length = 0;
   ctx.clearRect(0, 0, W, H);
-  topCtx.setTransform(pixelK, 0, 0, pixelK, 0, 0); topCtx.clearRect(0, 0, W, H);
+  if (topInk) { topCtx.setTransform(pixelK, 0, 0, pixelK, 0, 0); topCtx.clearRect(0, 0, W, H); topInk = false; }
   updateHudDom();
   if (scene === 'final') syncFinalWho();
   if (overlay === 'route' && routeView) { drawRoute(); return; }   // 0.10n: the map covers the station (and the title on the very first run)
@@ -8234,6 +8356,7 @@ function drawPicture() {
     drawLowVignette(battle);
     if (!arriving() && !talk && overlay !== 'lose') drawHud(battle);   // 12-26: the lost screen stands on a clean scene
     const above = !talk && bannerT > 0 && bannerKind === 'day' ? topCtx : mainCtx;   // v0.7.7.7b: the day band and the face cover the tag tickets
+    if (above === topCtx) { topInk = true; topCtx.setTransform(pixelK, 0, 0, pixelK, 0, 0); }
     const lost = battle.result === 'lose', bossBand = bannerKind === 'boss' && bannerT > 0;   // v0.9a (25): nothing over the lose screen, no face over the boss band
     if (!lost) { ctx = above; drawBanner(); ctx = mainCtx; }
     if (!talk && !lost && !bossBand && !dayBandUp()) drawFaceCut();   // v0.7.7.2 (13): no battle speech bubble over a dialogue box
@@ -8279,12 +8402,13 @@ function hdCanvas(name, w, h, m, fn) {   // run normal draw code into its own la
   l.inked = false;
   ctx = l.x; hd.boards = true;
   try { BG.paintWith(l.x, D.BG.hz, fn); } finally { ctx = main; hd.boards = false; }   // bg25d draws with its own ctx (the hero's wind rows), so swap that too
-  l.key = l.inked ? null : 'empty';   // same key as the last upload: hd3d's upload() keeps the picture the card has
+  l.key = l.inked ? null : 'empty';
   return l;
 }
+const hdBoard = (i, w, h, m, fn) => HD.sendBoard(i, hdCanvas('board', w, h, m, fn));
 let hdSlots = 9;   // only grows, so the canvas is not reallocated when a row of enemies comes and goes
 function hdAtlas(list, m) {
-  if (cv.width > 1280) return list.map((it, i) => ({ canvas: hdCanvas('board' + i, cv.width, cv.height, m, it.fn), z: it.z, shadow: it.shadow, fx: it.fx, own: it.own, glow: it.glow, rim: it.rim }));
+  if (cv.width > 1280) return list.map((it, i) => ({ canvas: hdBoard(i, cv.width, cv.height, m, it.fn), z: it.z, shadow: it.shadow, fx: it.fx, own: it.own, glow: it.glow, rim: it.rim }));
   const w = cv.width, h = cv.height, pw = w + 2, ph = h + 2;   // 2 px of empty gutter so no board samples its neighbour
   hdSlots = Math.max(hdSlots, list.length);
   const cols = Math.min(hdSlots, Math.floor(HD.maxTex() / pw), Math.ceil(Math.sqrt(hdSlots * ph / pw))), rows = Math.ceil(hdSlots / cols);
@@ -8317,7 +8441,8 @@ function hdLayers(b, m, g) {   // the same draw order as drawWorld
   if (raid) add(g.zRail, true, () => drawBoss(b));
   if (b.comps.length) { add(zC, true, () => moved(crewY, () => drawComps(b))); person(); }   // an empty layer is not worth a canvas and an upload
   const rising = !swept && wormRising(b);
-  if (b.boss && !swept && !raid && !rising) add(g.rowZ(rowY[1]), true, () => drawBoss(b));   // the worm lives among the walking rows
+  const zW = b.boss && !raid ? g.rowZ(wormGy(b.boss) + 3) : 0;
+  if (b.boss && !swept && !raid && !rising) add(zW, true, () => drawBoss(b));
   lineUp(b);
   for (let r = 2; r >= 0; r--) {
     if (r === 1 && !calm) add(g.rowZ(rowY[1]), false, () => drawSandBehind(b));
@@ -8330,7 +8455,7 @@ function hdLayers(b, m, g) {   // the same draw order as drawWorld
     en.filter(hang).sort((p, q) => rankOf(q) - rankOf(p) || spreadOf(p).dy - spreadOf(q).dy || p.id - q.id).forEach((e) => drawEnemy(b, e));
     en.filter((e) => !walker(e) && !hang(e)).sort((p, q) => rankOf(q) - rankOf(p)).forEach((e) => drawEnemy(b, e));
   });
-  if (rising) add(g.rowZ(rowY[0]), true, () => drawBoss(b));
+  if (rising) add(zW, true, () => drawBoss(b));
   if (!calm) add(zP, false, () => { drawArriveGhosts(); drawStatusMarks(b); drawVeils(b); drawMags(); });
   add(zC, true, () => moved(crewY, () => drawHero(b))); person();
   if (fx.spr.some((q) => q.man) || fx.cases.some((c) => c.man) || (!calm && b.bullets.some(manShot))) add(zC, false, () => { if (!calm) drawManShots(b); drawManFx(); }, false, true);   // own light (no tint), still under the gear
@@ -8403,6 +8528,32 @@ function nightArt(hz) {
   nightParts = { hz, stars, moon, clouds };
   return nightParts;
 }
+const RIDGE_W = 256, RIDGE_KEEP = 24, ridgePieces = new Map();
+function ridgePiece(i, hz, par, base, amp, col, litCol, edge, deep) {
+  const key = hz + ',' + par + ',' + i;
+  let c = ridgePieces.get(key);
+  if (c) return c;
+  if (ridgePieces.size >= RIDGE_KEEP) { const k = ridgePieces.keys().next().value; c = ridgePieces.get(k); ridgePieces.delete(k); }   // the oldest one is painted over
+  else { c = document.createElement('canvas'); }
+  c.width = RIDGE_W; c.height = hz + 2;   // (setting the size also empties it)
+  const g = c.getContext('2d'), box = (x, y, w, h, fill) => { g.fillStyle = fill; g.fillRect(x, y, w, h); }, from = i * RIDGE_W;
+  let prev = nightRidge(from - 204, 0, par, base, amp), slope = 0;   // slope: columns gone down since the last crest
+  for (let x = -200; x < RIDGE_W; x += 4) {
+    const top = nightRidge(from + x, 0, par, base, amp);
+    slope = top > prev ? slope + 1 : top < prev ? 0 : slope;
+    prev = top;
+    if (x < 0) continue;
+    box(x, top, 4, hz + 2 - top, col);
+    if (slope) {   // a wedge of light that widens down the slope, broken into dots at its lower edge
+      const d = Math.round(Math.min(deep, 2 + slope * 0.9) / 2) * 2;
+      box(x, top, 4, d, litCol);
+      if ((x >> 2) & 1) box(x, top + d + 2, 2, 2, litCol);
+      box(x, top, 4, 2, edge);
+    }
+  }
+  ridgePieces.set(key, c);
+  return c;
+}
 function hdNightSky(hz, off, t) {
   nightOff = off;
   const gr = ctx.createLinearGradient(0, 0, 0, hz);
@@ -8422,20 +8573,7 @@ function hdNightSky(hz, off, t) {
   ctx.drawImage(art.clouds, cx, 20); ctx.drawImage(art.clouds, cx - W, 20);
   for (const [par, base, amp, col, litCol, edge, deep] of [[0.35, hz - 34, 62, '#232a49', '#36416a', '#56659a', 22], [0.7, hz - 6, 44, '#141829', '#222b49', '#3c4a78', 14]]) {
     const o = Math.floor(off * par);
-    let prev = nightRidge(-(o % 4) - 8, o, par, base, amp), slope = 0;   // slope: columns gone down since the last crest
-    for (let x = -(o % 4) - 200; x < W; x += 4) {
-      const top = nightRidge(x, o, par, base, amp), k = Math.floor((x - o) / 4);
-      slope = top > prev ? slope + 1 : top < prev ? 0 : slope;
-      prev = top;
-      if (x < -4) continue;
-      rect(x, top, 4, hz + 2 - top, col);
-      if (slope) {   // a wedge of light that widens down the slope, broken into dots at its lower edge
-        const d = Math.round(Math.min(deep, 2 + slope * 0.9) / 2) * 2;
-        rect(x, top, 4, d, litCol);
-        if (k & 1) rect(x, top + d + 2, 2, 2, litCol);
-        rect(x, top, 4, 2, edge);
-      }
-    }
+    for (let i = Math.floor(-o / RIDGE_W); i * RIDGE_W + o < W; i++) ctx.drawImage(ridgePiece(i, hz, par, base, amp, col, litCol, edge, deep), i * RIDGE_W + o, 0);
     const mist = ctx.createLinearGradient(0, hz - (par > 0.5 ? 26 : 52), 0, hz + 2);
     mist.addColorStop(0, 'rgba(92,108,160,0)'); mist.addColorStop(1, par > 0.5 ? 'rgba(92,108,160,0.42)' : 'rgba(92,108,160,0.30)');
     ctx.fillStyle = mist; ctx.fillRect(0, hz - 52, W, 54);
@@ -8456,6 +8594,13 @@ function nightSkyKey(zl, zid, hz, off, t, noSun) {
   for (let i = 0; i < 14; i++) k.push(wrapAt(hash01(i * 3 + 401) * W + off * 0.06), Math.sin(t * 1.7 + i * 2.3) > -0.3 ? 1 : 0);
   return k.join();
 }
+let skyRowC = null;
+function skyRow(src, y) {
+  if (!skyRowC) { const c = document.createElement('canvas'); c.width = W; c.height = 1; skyRowC = c.getContext('2d'); }
+  skyRowC.clearRect(0, 0, W, 1);
+  skyRowC.drawImage(src, 0, y, W, 1, 0, 0, W, 1);
+  return skyRowC.canvas;
+}
 function hdSky(zid, noSun, tall = 0) {   // the current sky and far mountains, painted for this eye height (tall: rows painted above the screen)
   const z = D.ZONES[zid], L = RUN_LOOK.layer, hz = hd.hz, t = battle ? battle.time : 0;
   const cam = trainX - BG.lag(), off = cam * L.far * D.BG.art.farParallax;
@@ -8475,7 +8620,7 @@ function hdSky(zid, noSun, tall = 0) {   // the current sky and far mountains, p
     else if (BG.skyArtOn(zid)) { BG.drawSkyArt(zid); if (sk.dust) hdDustSky(sk.dust, hz, t); if (sk.bands !== false && !BG.drawSkyBands(zid, off, D.ZTINT[zid] || '#ffffff', zid === 'star', Object.assign({}, D.SKYBANDS, HD_SKY, { noOrb: skyNoSun }))) BG.drawSkyDrift(zid, cam, t); ctx.globalAlpha = sk.farAlpha || 1; BG.drawFarArt(zid, off, 24); ctx.globalAlpha = 1; if (sk.glow && !skyNoSun) hdSunGlow(hz); }
     const zoneArt = window.I4ZONE && !tall && !noSun && run && scene !== 'title' && !hdValley();
     if (zoneArt) window.I4ZONE.sky(ctx, W, hz, zid, zoneNth(zid), t);
-    ctx.drawImage(ctx.canvas, 0, hz - 3 + tall, W, 1, 0, hz - 1, W, 16);
+    ctx.drawImage(skyRow(ctx.canvas, hz - 3 + tall), 0, 0, W, 1, 0, hz - 1, W, 16);
     const far = zl.haze2 || hdFar[hdKey(zid)];
     if (far) {   // the feet of the far hills melt into the same colour as the far end of the ground
       const c = far.map((v) => Math.round(v * 255)).join(','), gr = ctx.createLinearGradient(0, hz - 46, 0, hz + 2);
@@ -8774,6 +8919,7 @@ window.I4GAME = {
   paint: function () { draw(); },
   input: input,
   mouse: mouse,
+  HD: HD, fit: fit, present: present,
   view: function (on, hz, k, light) { if (on != null) hd.on = !!on; if (hz) hd.hz = hz; if (k != null) hd.shadowK = k; if (light != null) for (const n in hd.fx) hd.fx[n] = !!light; draw();return { on: hd.on, hz: hd.hz, info: hd.ready ? HD.info() : null }; },
 };
 
@@ -8790,8 +8936,22 @@ function bootWatch() {   // the bar follows the files as they arrive
   try { po.observe({ type: 'resource', buffered: true }); } catch (e) { return null; }
   return po;
 }
+function zonesSoon() {
+  const out = [scene === 'title' && titleBg, 'vault'];
+  if (!run || run.ended) return out.concat(C.zoneOf(null, 1)).filter(Boolean);
+  out.push(C.zoneOf(run, run.day));
+  const left = D.SEG_DAYS - 1 - (run.day - 1) % D.SEG_DAYS;
+  if (run.day >= D.DAYS_TOTAL - 1) out.push('warm');
+  else if (left < 2) out.push(...C.routeCandidates(run, C.segOf(run.day) + 1));
+  return [...new Set(out.filter(Boolean))];
+}
 function prewarmValleys() {
   if (!hd.on || !HD.prewarmValley) return;
+  if (PHONE) {
+    const zones = zonesSoon();
+    HD.wantFloors(zones.flatMap((z) => (z === 'warm' ? [0, 0.25] : [0]).map((k) => [z, BG.groundArt(z), z === 'warm' ? Math.min(1, springNow() + k) : 0, z === 'warm' ? HD.greenLevel(treeNow()) : 4])));
+    if (!zones.includes('warm')) return;
+  }
   const lv = HD.greenLevel(treeNow()), s = springNow(), dawn = hdDawn(), dry = [1, 0.7, 0.4, 0, 0];
   for (const l of [lv, Math.min(4, lv + 1)]) {
     for (const k of [s, Math.min(1, s + 0.25)]) { HD.prewarmValley({ lv: l, dry: dry[l] * (1 - 0.7 * k), dawn }); HD.prewarmGround('warm', BG.groundArt('warm'), k, l); }
@@ -8799,7 +8959,8 @@ function prewarmValleys() {
   }
 }
 async function prewarmZones() {
-  if (hd.on && HD.prewarmGround) {
+  if (PHONE) prewarmValleys();
+  else if (hd.on && HD.prewarmGround) {
     try {
       for (const zid of ['home', 'sand', 'storm', 'star', 'vault']) HD.prewarmGround(zid, BG.groundArt(zid), 0);
       for (const spring of [1, 0, 0.75, 0.5, 0.25]) HD.prewarmGround('warm', BG.groundArt('warm'), spring, HD.greenLevel(treeNow()));   // the valley floor greens day by day
@@ -8809,6 +8970,7 @@ async function prewarmZones() {
   for (let i = 0; i < zids.length; i++) {
     try {
       BG.ensureZone(zids[i], D.ZONES[zids[i]]); BG.propLanes(zids[i]);
+      if (!hd.on) BG.groundRows(zids[i]);
       warmZone(zids[i], i === 0);
     } catch (e) { console.warn('[boot] region ' + zids[i] + ' is made later: ' + e); }
     await bootBar(0.75 + 0.25 * (i + 1) / zids.length);

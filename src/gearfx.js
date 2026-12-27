@@ -18,14 +18,15 @@ function disc(c, x, y, r, col) {   // a blocky disc
 }
 function noise(a, b) { const s = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return s - Math.floor(s); }
 import { planBoom, drawBoom, prewarm, KINDS } from './fxboom.js';
-import { drawLump } from './fxsheet.js';
-import { drawStream } from './fxflame.js';
+import { drawLump } from './fxsheet.js?v=0.10w';
+import { drawStream, warmStream } from './fxflame.js?v=0.10w';
 import { dotsOf, widthOf, heightOf, put, putPart } from './dots.js';
 export function markHalf(rw, rh) { return Math.max(14, Math.min(40, Math.round(Math.max(rw, rh)) + 4)); }
 
 export function createGearFx(h) {
   const D = h.D, A = h.A, cache = new Map();
   prewarm(D.FIELD.groundY);
+  warmStream();
   let ctx = null;   // game.js switches its draw target (layers on the 3D path), so it is read again at every draw call
   let booms = [], boomN = 0, clock = 0, flame = null, lampA = 0, rope = null, trails = new Map(), sparkT = 0, armA = 0, welding = false;
   let puffs = [], knocks = [];
@@ -341,7 +342,7 @@ export function createGearFx(h) {
       }
       ctx.restore();
     }
-    drawStream(ctx, { m: m, c: { x: c1x, y: c1y }, e: E, clock: clock, grow: grow, fade: fade, W: D.SCREEN.W, H: D.SCREEN.H, noise: noise, vnoise: vnoise });
+    drawStream(ctx, { m: m, c: { x: c1x, y: c1y }, e: E, clock: clock, grow: grow, fade: fade, coarse: h.coarse, W: D.SCREEN.W, H: D.SCREEN.H, noise: noise, vnoise: vnoise });
     for (let i = 0; i < 16; i++) {   // sparks: short streaks thrown along the jet, falling away from it
       const sp = 1.4 + noise(i, 5), u = (noise(i, 3) + clock * sp) % 1, k = noise(i, Math.floor(clock * sp + noise(i, 3))) - 0.5;
       if (u > grow) continue;
@@ -763,7 +764,7 @@ export function createGearFx(h) {
       if (col) { ctx.fillStyle = col; ctx.fillRect(px, py, PX, PX); }
     }
   }
-  const MP = 0.5, MRUN = 8;
+  const MP = h.coarse ? 1 : 0.5, MRUN = 8;
   function fsnap(v) { return Math.round(v / MP) * MP; }
   function dots(x, y, ang, u0, u1, vh, pick) {
     const ca = Math.cos(ang), sa = Math.sin(ang), xs = [x + ca * u0 + sa * vh, x + ca * u0 - sa * vh, x + ca * u1 + sa * vh, x + ca * u1 - sa * vh], ys = [y + sa * u0 - ca * vh, y + sa * u0 + ca * vh, y + sa * u1 - ca * vh, y + sa * u1 + ca * vh];

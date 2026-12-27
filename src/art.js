@@ -24,24 +24,37 @@ function hasAll(o, keys) {
   for (const k of keys) if (o[k] == null) return false;
   return true;
 }
-function tint(img, color) {
+function tint(img, x, w, h, color) {
   const c = document.createElement('canvas');
-  c.width = img.width; c.height = img.height;
+  c.width = w; c.height = h;
   const g = c.getContext('2d');
-  g.drawImage(img, 0, 0);
+  g.drawImage(img, x, 0, w, h, 0, 0, w, h);
   g.globalCompositeOperation = 'source-in';
-  g.fillStyle = color; g.fillRect(0, 0, c.width, c.height);
+  g.fillStyle = color; g.fillRect(0, 0, w, h);
   return c;
 }
 
-export function heat(img) {
+function heat(img, x, w, h) {
   const c = document.createElement('canvas');
-  c.width = img.width; c.height = img.height;
+  c.width = w; c.height = h;
   const g = c.getContext('2d');
-  g.drawImage(img, 0, 0);
-  g.globalCompositeOperation = 'color'; g.fillStyle = '#ff7a24'; g.fillRect(0, 0, c.width, c.height);
-  g.globalCompositeOperation = 'overlay'; g.fillStyle = 'rgba(255,138,44,0.55)'; g.fillRect(0, 0, c.width, c.height);
-  g.globalCompositeOperation = 'destination-in'; g.drawImage(img, 0, 0);
+  g.drawImage(img, x, 0, w, h, 0, 0, w, h);
+  g.globalCompositeOperation = 'color'; g.fillStyle = '#ff7a24'; g.fillRect(0, 0, w, h);
+  g.globalCompositeOperation = 'overlay'; g.fillStyle = 'rgba(255,138,44,0.55)'; g.fillRect(0, 0, w, h);
+  g.globalCompositeOperation = 'destination-in'; g.drawImage(img, x, 0, w, h, 0, 0, w, h);
+  return c;
+}
+
+const COPY_DOTS = 8e6, copies = [];
+let copyDots = 0;
+export function frameCopy(it, kind, k) {
+  const all = it.copies || (it.copies = { white: new Map(), fire: new Map() });
+  let c = all[kind].get(k);
+  if (c) return c;
+  const x = k * it.cw;
+  c = kind === 'fire' ? heat(it.img, x, it.cw, it.ch) : tint(it.img, x, it.cw, it.ch, '#ffffff');
+  all[kind].set(k, c); copies.push([all[kind], k, it.cw * it.ch]); copyDots += it.cw * it.ch;
+  while (copyDots > COPY_DOTS && copies.length > 1) { const o = copies.shift(); o[0].delete(o[1]); copyDots -= o[2]; }
   return c;
 }
 
@@ -60,7 +73,7 @@ async function loadItem(D, kind, name) {
   const it = { img: img, meta: meta, kind: kind };
   if (kind === 'sheet') {
     it.frames = meta.frames; it.cw = meta.cell[0]; it.ch = meta.cell[1]; it.ax = meta.anchor[0]; it.ay = meta.anchor[1]; it.fps = meta.fps; it.d = meta.density || 1;
-    if (name.indexOf('enemies/') === 0) { it.white = tint(img, '#ffffff'); it.fire = heat(img); }
+    if (name.indexOf('enemies/') === 0) { it.white = true; it.fire = true; }   // may flash, may burn
   } else if (kind === 'single') {
     it.w = meta.size[0]; it.h = meta.size[1]; it.ax = meta.anchor[0]; it.ay = meta.anchor[1];
     it.tip = meta.tip || null; it.tail = meta.tail || null;
@@ -76,7 +89,7 @@ async function loadItem(D, kind, name) {
   } else if (kind === 'pose') {   // v0.7.6: a pose sheet: frames x cell, anchor, a shoulder per frame, named act ranges [start, count]
     it.frames = meta.frames; it.cw = meta.cell[0]; it.ch = meta.cell[1]; it.ax = meta.anchor[0]; it.ay = meta.anchor[1]; it.fps = meta.fps || 12;
     it.shoulder = meta.shoulder; it.acts = meta.acts; it.items = meta.items || null;
-    it.white = tint(img, '#ffffff');
+    it.white = true;
   }
   A.it[name] = it;
   A.count++;
@@ -120,7 +133,7 @@ export async function loadArt(D, enabled) {
 export function frameOf(it, t, fps) { return Math.floor(t * (fps || it.fps)) % it.frames; }
 
 export function drawSheet(ctx, it, k, x, y, o) {
-  const src = it.img, wh = o && o.flash && it.white ? it.white : null;   // v0.7.7.1: the hit flash is white at D.FEEL.hitFlashAlpha laid over the picture, not a solid white copy
+  const src = it.img, hot = o && o.fire && it.fire ? frameCopy(it, 'fire', k) : null, wh = o && o.flash && it.white ? frameCopy(it, 'white', k) : null;   // v0.7.7.1: the hit flash is white at D.FEEL.hitFlashAlpha laid over the picture, not a solid white copy
   const sc = o && o.scale ? o.scale : 1, fa = window.I4DATA.FEEL.hitFlashAlpha;
   const d = it.d || 1, ax = it.ax / d, ay = it.ay / d, w = it.cw / d, h = it.ch / d;   // a sheet baked at d dots per px
   const px = Math.round(x), py = Math.round(y);
@@ -128,8 +141,8 @@ export function drawSheet(ctx, it, k, x, y, o) {
   if (base !== was) ctx.globalAlpha = base;
   if (sc === 1 && !(o && o.flip)) {
     ctx.drawImage(src, k * it.cw, 0, it.cw, it.ch, px - ax, py - ay, w, h);
-    if (wh) { ctx.globalAlpha = base * fa; ctx.drawImage(wh, k * it.cw, 0, it.cw, it.ch, px - ax, py - ay, w, h); ctx.globalAlpha = base; }
-    if (o && o.fire && it.fire) { ctx.globalAlpha = base * o.fire; ctx.drawImage(it.fire, k * it.cw, 0, it.cw, it.ch, px - ax, py - ay, w, h); ctx.globalAlpha = base; }
+    if (wh) { ctx.globalAlpha = base * fa; ctx.drawImage(wh, px - ax, py - ay, w, h); ctx.globalAlpha = base; }
+    if (hot) { ctx.globalAlpha = base * o.fire; ctx.drawImage(hot, px - ax, py - ay, w, h); ctx.globalAlpha = base; }
     if (base !== was) ctx.globalAlpha = was;
     return;
   }
@@ -137,8 +150,8 @@ export function drawSheet(ctx, it, k, x, y, o) {
   ctx.translate(px, py);
   ctx.scale((o.flip ? -1 : 1) * sc, sc);
   ctx.drawImage(src, k * it.cw, 0, it.cw, it.ch, -ax, -ay, w, h);
-  if (wh) { ctx.globalAlpha = base * fa; ctx.drawImage(wh, k * it.cw, 0, it.cw, it.ch, -ax, -ay, w, h); ctx.globalAlpha = base; }
-  if (o.fire && it.fire) { ctx.globalAlpha = base * o.fire; ctx.drawImage(it.fire, k * it.cw, 0, it.cw, it.ch, -ax, -ay, w, h); ctx.globalAlpha = base; }
+  if (wh) { ctx.globalAlpha = base * fa; ctx.drawImage(wh, -ax, -ay, w, h); ctx.globalAlpha = base; }
+  if (hot) { ctx.globalAlpha = base * o.fire; ctx.drawImage(hot, -ax, -ay, w, h); ctx.globalAlpha = base; }
   ctx.restore();
   if (base !== was) ctx.globalAlpha = was;
 }

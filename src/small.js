@@ -6,27 +6,36 @@ const FOLDERS = { aparine: 'aparine', hordea: 'hordea', ignea: 'ignea', puncta: 
 
 function img(url) { return new Promise(function (res) { const im = new Image(); im.onload = function () { res(im); }; im.onerror = function () { res(null); }; im.src = url; }); }
 function json(url) { return fetch(url).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; }); }
-function paint(im, color) {   // the hit flash: the same sheet painted one colour
-  const c = document.createElement('canvas'); c.width = im.width; c.height = im.height;
-  const g = c.getContext('2d'); g.drawImage(im, 0, 0);
-  g.globalCompositeOperation = 'source-in'; g.fillStyle = color; g.fillRect(0, 0, c.width, c.height);
-  return c;
+const DYES = { whites: '#fff', reds: '#ff3b2f' };
+function dyed(p, dye, e) {
+  const had = p.dyed[dye].get(e);
+  if (had) return had;
+  const key = [e.sheet, e.x, e.y, e.w, e.h].join('|');
+  if (!p[dye][key]) {
+    const c = document.createElement('canvas'); c.width = e.w; c.height = e.h;
+    const g = c.getContext('2d'); g.drawImage(p.sheets[e.sheet], e.x, e.y, e.w, e.h, 0, 0, e.w, e.h);
+    g.globalCompositeOperation = 'source-in'; g.fillStyle = DYES[dye]; g.fillRect(0, 0, e.w, e.h);
+    p[dye][key] = c;
+  }
+  const out = Object.assign({}, e, { sheet: key, x: 0, y: 0 });
+  p.dyed[dye].set(e, out);
+  return out;
 }
 
 async function loadOne(base, folder, name, v) {
   const dir = base + folder + '/';
   const data = await json(dir + name + '.json' + v);
   if (!data || data.format !== 'seedtrain-layered-v2') return null;
-  const sheets = {}, whites = {}, reds = {};
+  const sheets = {};
   const rel = await json(dir + 'reload.json' + v);
   const names = Object.keys(data.sheets).concat(rel ? Object.keys(rel.sheets) : []);
   const got = await Promise.all(names.map(function (n) { return img(dir + n + v); }));
   for (let i = 0; i < names.length; i++) {
     if (!got[i]) return null;   // a missing sheet: this person keeps the old pictures
-    sheets[names[i]] = got[i]; whites[names[i]] = paint(got[i], '#fff'); reds[names[i]] = paint(got[i], '#ff3b2f');
+    sheets[names[i]] = got[i];
   }
   const degs = Object.keys(data.angles).map(Number).sort(function (a, b) { return a - b; });
-  return { data: data, reload: rel, sheets: sheets, whites: whites, reds: reds, min: degs[0], max: degs[degs.length - 1], step: data.angle.step };
+  return { data: data, reload: rel, sheets: sheets, whites: {}, reds: {}, dyed: { whites: new WeakMap(), reds: new WeakMap() }, min: degs[0], max: degs[degs.length - 1], step: data.angle.step };
 }
 
 export async function loadSmall(base, v) {
@@ -238,7 +247,7 @@ export function draw(ctx, p, o) {
   const at = pick(p, rl ? p.reload.angle : deg);
   const gaze = o.gaze === 'hurt' ? 'hurt' : rl ? (rl.gaze || p.reload.gaze) : (o.gaze || data.poses[pose].gaze);   // the hit face also shows during a reload
   const angle = data.angles[String(at.a)], held = data.guns[o.gun].angles[String(at.a)];
-  const sway = String(o.sway == null ? fr.sway : o.sway), looks = data.gaze.layers, sheets = o.flash ? p.whites : o.hurt ? p.reds : p.sheets;
+  const sway = String(o.sway == null ? fr.sway : o.sway), looks = data.gaze.layers, dye = o.flash ? 'whites' : o.hurt ? 'reds' : 'sheets', sheets = p[dye];
   const s = shot(o.gun, rl ? 0 : o.recoil), rec = s.rec, give = s.give;
   const up = rl ? at : pick(p, deg - s.kick);                          // the angle of the arms and the gun
   const angleUp = data.angles[String(up.a)], heldUp = data.guns[o.gun].angles[String(up.a)];
@@ -265,6 +274,7 @@ export function draw(ctx, p, o) {
       if (e && !e.sheet) e = e[sway];
     } else e = data[name] && data[name][sway];
     if (!e) continue;
+    if (p.dyed && p.dyed[dye]) e = dyed(p, dye, e);
     const follow = data.follows[name], upper = follow === 'upper_dy';
     const dy = ((follow && off[follow]) || 0) + (upper && o.lift || 0) + (upper && HEADY[name] && nod || 0) + (name !== 'legs' && o.sink || 0);
     const bow = bend && (GUN_LAYERS[name] || follow === 'upper_dy');   // v0.9a: a bow turns everything above the hip

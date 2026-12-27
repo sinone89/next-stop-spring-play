@@ -10,6 +10,8 @@ export const BOSSFX = {
   eliteT: 2.2, eliteMax: 12,        // elite tag: s it stays once the enemy is on screen; hard cap (the slowest one needs 8 s to walk in)
   rimColor: '#f0b48c', rimA: 0.6,
   dirt: ['#3a2a33', '#4f3842', '#6b4c56'],
+  planks: ['#3a2a1d', '#57432d', '#7d6445'],   // the same heap where the ground is a wooden deck
+  sand: ['#5c4029', '#8a643d', '#b48852'],     // and in the desert
 };
 
 const hash = function (n) { const s = Math.sin(n * 127.1) * 43758.5453; return s - Math.floor(s); };
@@ -79,8 +81,8 @@ export function createBossFx(h) {
     }
     return v;
   }
-  function dirt(c, x0, x1, y) {
-    const col = BOSSFX.dirt, snap = function (v) { return Math.round(v / 2) * 2; };
+  function dirt(c, x0, x1, y, tones) {   // tones: another ground's three colours, dark to light (broken planks on the bridge)
+    const col = tones || BOSSFX.dirt, snap = function (v) { return Math.round(v / 2) * 2; };
     const mid = (x0 + x1) / 2, half = (x1 - x0) / 2 + 20;
     for (let pass = 0; pass < 3; pass++) {
       c.fillStyle = col[pass];

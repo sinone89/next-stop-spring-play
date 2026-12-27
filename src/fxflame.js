@@ -2,7 +2,7 @@ const TONES = ['#8c2a1c', '#d4421b', '#f36f1e', '#ffad30', '#ffdc5e', '#fff8dc']
 const pack = (hex) => (255 << 24 | parseInt(hex.slice(5, 7), 16) << 16 | parseInt(hex.slice(3, 5), 16) << 8 | parseInt(hex.slice(1, 3), 16)) >>> 0;
 const INK = [0].concat(TONES.map(pack));
 
-let tex = null;
+let tex = null, texMax = 0;
 function bake() {
   const hash = (i, j) => { const s = Math.sin(i * 127.1 + j * 311.7) * 43758.5453; return s - Math.floor(s); };
   const oct = (x, y, cell) => {
@@ -14,16 +14,19 @@ function bake() {
   };
   tex = new Float32Array(65536);
   for (let y = 0; y < 256; y++) for (let x = 0; x < 256; x++) tex[y << 8 | x] = oct(x, y, 16) * 0.68 + oct(x, y, 8) * 0.32 - 0.5;
+  for (let i = 0; i < 65536; i++) if (tex[i] > texMax) texMax = tex[i];
 }
 
 let pad = null, img = null, ink = null, tone = new Uint8Array(0), warm = new Float32Array(0);
 let lut = Array.from({ length: 4 }, () => new Float32Array(0));
+let lo = new Int32Array(0), hi = new Int32Array(0);   // per row: from which dot to which dot the balls reach
+let K = 2;   // dots per screen unit: 2, or 1 when the screen itself is drawn at one (a finer picture could not be seen there)
 
 function fill(buf, w, h, x0, y0, pts, k) {
   const rows = new Map();
   for (let i = 0; i < pts.length; i++) {
     const a = pts[i], b = pts[(i + 1) % pts.length];
-    const ax = (a[0] - x0) * 2, ay = (a[1] - y0) * 2, bx = (b[0] - x0) * 2, by = (b[1] - y0) * 2;
+    const ax = (a[0] - x0) * K, ay = (a[1] - y0) * K, bx = (b[0] - x0) * K, by = (b[1] - y0) * K;
     if (ay === by) continue;
     const top = Math.min(ay, by), bot = Math.max(ay, by);
     for (let y = Math.max(0, Math.ceil(top - 0.5)); y <= Math.min(h - 1, Math.ceil(bot - 0.5) - 1); y++) {
@@ -58,8 +61,10 @@ function curl(x, y, r, from) {
   return outer.concat(inner.reverse());
 }
 
+export function warmStream() { if (!tex) bake(); }   // before the first jet, not during it
 export function drawStream(ctx, S) {
-  if (!tex) bake();
+  warmStream();
+  K = S.coarse || Math.abs(ctx.getTransform().a) < 1.5 ? 1 : 2;
   const m = S.m, c = S.c, E = S.e, clock = S.clock, noise = S.noise, vnoise = S.vnoise, fade = S.fade;
   const L = Math.max(24, Math.hypot(E.x - m.x, E.y - m.y)), ex = (E.x - m.x) / L, ey = (E.y - m.y) / L;
   const bend = -(c.x - m.x) * ey + (c.y - m.y) * ex;   // how far the middle of the jet sags off the straight line
@@ -127,24 +132,30 @@ export function drawStream(ctx, S) {
   for (const b of balls) { take(b[0] - b[2] * 1.3, b[1] - b[2] * 1.3); take(b[0] + b[2] * 1.3, b[1] + b[2] * 1.3); }
   for (const s of shapes) for (const p of s[1]) take(p[0], p[1]);
   x0 = Math.floor(Math.max(-64, x0)); y0 = Math.floor(Math.max(-64, y0)); x1 = Math.ceil(Math.min(S.W + 64, x1)); y1 = Math.ceil(Math.min(S.H + 64, y1));
-  const w = (x1 - x0) * 2, h = (y1 - y0) * 2;
+  const w = (x1 - x0) * K, h = (y1 - y0) * K, G = 2 / K;
   if (!(w > 0 && h > 0)) return;
   if (tone.length < w * h) { tone = new Uint8Array(Math.ceil(w * h * 1.25)); warm = new Float32Array(tone.length); }
   tone.fill(0, 0, w * h); warm.fill(0, 0, w * h);
+  if (lo.length < h) { lo = new Int32Array(h + 64); hi = new Int32Array(h + 64); }
+  lo.fill(w, 0, h); hi.fill(0, 0, h);
 
   const flow = clock * 260, drift = flow | 0;
   for (let k = 0; k < balls.length; k++) {
-    const bx = (balls[k][0] - x0) * 2, by = (balls[k][1] - y0) * 2, r = balls[k][2] * 2, far = r * 1.3;
-    const top = Math.max(0, Math.floor(by - far)), bot = Math.min(h, Math.ceil(by + far), Math.ceil((floor + 6 - y0) * 2));
+    const bx = (balls[k][0] - x0) * K, by = (balls[k][1] - y0) * K, r = balls[k][2] * K, far = r * 1.3, rr = r * r;
+    const top = Math.max(0, Math.floor(by - far)), bot = Math.min(h, Math.ceil(by + far), Math.ceil((floor + 6 - y0) * K));
     for (let j = top; j < bot; j++) {
-      const oy = j + 0.5 - by, row = (((j + y0 * 2) * 0.9 + k * 31) & 255) << 8;
-      const low = Math.max(0, y0 + (j + 0.5) / 2 - floor + 14) / 13;
-      for (let i = Math.max(0, Math.floor(bx - far)), end = Math.min(w, Math.ceil(bx + far)); i < end; i++) {
-        const ox = i + 0.5 - bx, d = (ox * ox + oy * oy) / (r * r);
-        if (d > 1.7) continue;
-        const heat = (1 - d + tex[row | (((i + x0 * 2 - drift) * 0.9) & 255)] * 0.8) * 0.84 - low;
+      const oy = j + 0.5 - by, row = (((j * G + y0 * 2) * 0.9 + k * 31) & 255) << 8;
+      const low = Math.max(0, y0 + (j + 0.5) / K - floor + 14) / 13;
+      const room = (1 + texMax * 0.8 - low / 0.84) * rr - oy * oy;   // past this no dot of the row can be warm
+      if (room <= 0) continue;
+      const half = Math.min(far, Math.sqrt(room)), i0 = Math.max(0, Math.floor(bx - half - 0.5)), end = Math.min(w, Math.ceil(bx + half + 0.5));
+      if (i0 >= end) continue;
+      if (i0 < lo[j]) lo[j] = i0;
+      if (end > hi[j]) hi[j] = end;
+      for (let i = i0, p = j * w + i0; i < end; i++, p++) {
+        const ox = i + 0.5 - bx, heat = (1 - (ox * ox + oy * oy) / rr + tex[row | (((i * G + x0 * 2 - drift) * 0.9) & 255)] * 0.8) * 0.84 - low;
         if (heat <= 0) continue;
-        const p = j * w + i, was = warm[p];
+        const was = warm[p];
         warm[p] = was > heat ? was + heat * 0.2 : heat + was * 0.2;
       }
     }
@@ -159,24 +170,29 @@ export function drawStream(ctx, S) {
     Wp[n] = W * (1 + 0.22 * u * (Math.abs(Math.sin(a + 1.9)) - 0.45));   // rolling bulges along both edges
     Wn[n] = W * (1 + 0.34 * u * (Math.abs(Math.sin(a)) - 0.4));
   }
-  const step = 0.5 * ex, stop = len - R * 0.6;   // s grows by step from one dot to the next along a row
+  let most = 0;
+  for (let n = 0; n < N; n++) { if (Wp[n] > most) most = Wp[n]; if (Wn[n] > most) most = Wn[n]; }
+  const jetR = most * 1.75 + Math.abs(bend) * 0.5 + 1;   // the farthest a dot of the jet can be from its straight line
+  const step = ex / K, slip = ey / K, stop = len - R * 0.6;   // s grows by step from one dot to the next along a row
   for (let j = 0; j < h; j++) {
-    const yy = y0 + (j + 0.5) / 2;
+    const yy = y0 + (j + 0.5) / K;
     if (yy > floor + 6) break;
     const oy = yy - m.y, low = Math.max(0, yy - floor + 14) / 13;
     let from = 0, to = w;
     if (Math.abs(ey) > 0.02) {
-      const a = (oy * ex - margin) / ey + m.x, b = (oy * ex + margin) / ey + m.x;
-      from = Math.max(0, Math.floor((Math.min(a, b) - x0) * 2)); to = Math.min(w, Math.ceil((Math.max(a, b) - x0) * 2));
-    }
-    const ox = x0 + (from + 0.5) / 2 - m.x;
-    let s = ox * ex + oy * ey - step, t0 = oy * ex - ox * ey + 0.5 * ey;
+      const a = (oy * ex - jetR) / ey + m.x, b = (oy * ex + jetR) / ey + m.x;
+      from = Math.max(0, Math.floor((Math.min(a, b) - x0) * K) - 1); to = Math.min(w, Math.ceil((Math.max(a, b) - x0) * K) + 1);
+    } else if (Math.abs(oy * ex) > jetR + 0.02 * reach) to = 0;
+    if (to <= from) { from = lo[j]; to = hi[j]; }
+    else { if (lo[j] < from) from = lo[j]; if (hi[j] > to) to = hi[j]; }
+    const ox = x0 + (from + 0.5) / K - m.x;
+    let s = ox * ex + oy * ey - step, t0 = oy * ex - ox * ey + slip;
     for (let i = from, p = j * w + from; i < to; i++, p++) {
-      s += step; t0 -= 0.5 * ey;
+      s += step; t0 -= slip;
       if (s < -4 || s > reach) continue;
       const n = (s + 4) * 4 | 0, u = U[n];
       let t = t0 - B[n];
-      const W = t < 0 ? Wn[n] : Wp[n], near = t < W * 2.3 && t > -W * 2.3, ball = warm[p];
+      const W = t < 0 ? Wn[n] : Wp[n], near = t < W * 1.75 && t > -W * 1.75, ball = warm[p];
       if (!near && !ball) continue;
       const n1 = tex[((t * 2.1 + 40 * u) & 255) << 8 | (((s - flow) * 0.55) & 255)], n2 = tex[((t * 1.5 + 97) & 255) << 8 | (((s - flow * 0.6) * 1.3) & 255)];
       t += n2 * W * 0.3 * u;
@@ -190,8 +206,8 @@ export function drawStream(ctx, S) {
       }
       let heat = jet > ball ? jet + ball * 0.25 : ball + jet * 0.25;
       if (heat <= 0) continue;
-      const side = t > W ? 1 : t < -W ? -1 : t / W, most = 1.06 - u * 0.2;
-      const q = 1 - (heat > most ? most : heat) - side * 0.16 * u + n1 * 0.22 * u;
+      const side = t > W ? 1 : t < -W ? -1 : t / W, top = 1.06 - u * 0.2;
+      const q = 1 - (heat > top ? top : heat) - side * 0.16 * u + n1 * 0.22 * u;
       const late = u > 0.7 ? u - 0.7 : 0;
       let k = q < 0.25 - u * 0.52 ? 6 : q < 0.46 - u * 0.36 ? 5 : q < 0.6 - late ? 4 : q < 0.8 - late * 0.6 ? 3 : q < 0.93 ? 2 : 1;
       if (k > 2 && k < 6 && u > 0.22) {
@@ -213,6 +229,6 @@ export function drawStream(ctx, S) {
   pc.putImageData(img, 0, 0, 0, 0, w, h);
   ctx.save();
   ctx.imageSmoothingEnabled = false; ctx.globalAlpha = Math.min(1, fade * 2.5);
-  ctx.drawImage(pad, 0, 0, w, h, x0, y0, w / 2, h / 2);
+  ctx.drawImage(pad, 0, 0, w, h, x0, y0, w / K, h / K);
   ctx.restore();
 }

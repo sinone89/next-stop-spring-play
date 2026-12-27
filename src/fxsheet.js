@@ -34,7 +34,8 @@ export function takePicture(key, picture) { if (!pictures.has(key)) pictures.set
 function keep(key, picture) { pictures.set(key, picture); if (share) share(key, picture); return picture; }
 const LARGE = { f0: 86, f1: 150, f2: 216, f3: 216, f4: 216, f5: 216, crack1: 180, crack2: 180, smoke0: 180, smoke1: 180, smoke2: 124, dust: 86, heart: 180 };
 export function bakeLarge() {
-  for (const R of RADII) if (R >= 42) for (let v = 0; v < VARIANTS; v++) {
+  for (const R of RADII) for (let v = 0; v < VARIANTS; v++) {
+    if (R < 42) { for (const kind of ['smoke0', 'smoke1']) lumpPicture(kind, v, R, false); continue; }   // the smoke over the flame jet
     if (R >= 150) flashPicture(v, R);
     for (const kind in LARGE) if (R <= LARGE[kind]) { lumpPicture(kind, v, R, false); if (LINE[kind]) lumpPicture(kind, v, R, true); }
   }

@@ -69,7 +69,8 @@
     if (dark) list.push({ color: RIM.color, alpha: RIM.alpha, out: 1 });
     return list;
   }
-  let pad = null;
+  const PADS = 10, pads = [];
+  let turn = 0;
   const newPad = () => document.createElement('canvas');
   function onPad(ctx, paint, x, y, make) {   // the whole person on the spare canvas; returns where it goes on the screen
     const m = ctx.getTransform(), xs = [], ys = [];
@@ -79,7 +80,8 @@
     const left = Math.floor(Math.min.apply(null, xs)), top = Math.floor(Math.min.apply(null, ys));
     const w = Math.ceil(Math.max.apply(null, xs)) - left, h = Math.ceil(Math.max.apply(null, ys)) - top;
     if (!(w > 0 && h > 0)) return null;
-    if (!pad) pad = (make || newPad)();
+    turn = (turn + 1) % PADS;
+    const pad = pads[turn] || (pads[turn] = (make || newPad)());
     if (pad.width < w) pad.width = w;
     if (pad.height < h) pad.height = h;
     const g = pad.getContext('2d');
@@ -87,33 +89,28 @@
     g.setTransform(m.a, m.b, m.c, m.d, m.e - left, m.f - top);
     paint(g);
     g.setTransform(1, 0, 0, 1, 0, 0);
-    return { g: g, left: left, top: top, w: w, h: h, unit: Math.hypot(m.a, m.b) || 1 };
+    return { pad: pad, g: g, left: left, top: top, w: w, h: h, unit: Math.hypot(m.a, m.b) || 1 };
   }
   function wash(ctx, paint, x, y, alpha, make) {
     const q = onPad(ctx, paint, x, y, make);
     if (!q) return;
     ctx.save();
     ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.imageSmoothingEnabled = false; ctx.globalAlpha *= alpha;
-    ctx.drawImage(pad, 0, 0, q.w, q.h, q.left, q.top, q.w, q.h);
+    ctx.drawImage(q.pad, 0, 0, q.w, q.h, q.left, q.top, q.w, q.h);
     ctx.restore();
   }
   function edge(ctx, paint, x, y, dark, front, make) {
-    const list = edges(dark, front);
-    if (!list.length) return;
-    const q = onPad(ctx, paint, x, y, make);
-    if (!q) return;
-    const g = q.g, left = q.left, top = q.top, w = q.w, h = q.h, unit = q.unit;
-    g.globalCompositeOperation = 'source-in';
-    ctx.save();
-    ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.imageSmoothingEnabled = false;
-    const base = ctx.globalAlpha;
-    for (const s of list) {
-      g.fillStyle = s.color; g.fillRect(0, 0, pad.width, pad.height);   // source-in: only the outline's shape takes the colour
-      const n = Math.max(1, Math.round(s.out * unit));
-      ctx.globalAlpha = base * s.alpha;
-      for (const d of SIDES) ctx.drawImage(pad, 0, 0, w, h, left + d[0] * n, top + d[1] * n, w, h);
+    for (const s of edges(dark, front)) {   // each colour paints the person again on a canvas of its own: far cheaper than colouring one twice
+      const q = onPad(ctx, paint, x, y, make);
+      if (!q) return;
+      const n = Math.max(1, Math.round(s.out * q.unit));
+      q.g.globalCompositeOperation = 'source-in';
+      q.g.fillStyle = s.color; q.g.fillRect(0, 0, q.pad.width, q.pad.height);   // source-in: only the outline's shape takes the colour
+      ctx.save();
+      ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.imageSmoothingEnabled = false; ctx.globalAlpha *= s.alpha;
+      for (const d of SIDES) ctx.drawImage(q.pad, 0, 0, q.w, q.h, q.left + d[0] * n, q.top + d[1] * n, q.w, q.h);
+      ctx.restore();
     }
-    ctx.restore();
   }
 
   const HEARD = { smile: 'smile', soft: 'soft', surprise: 'surprise', worry: 'worry', gritted: 'worry' };

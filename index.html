@@ -2,7 +2,7 @@
 <html lang="ko" data-share="1">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1, viewport-fit=cover">
 <title>다음 역은, 봄</title>
 <meta name="robots" content="noindex, nofollow">
 <meta name="description" content="씨앗을 실은 열차를 지키며 달리는 슈팅 디펜스">
@@ -23,7 +23,10 @@
 
   html, body { margin: 0; height: 100%; background: #0b0e12; overflow: hidden; }
   body { font-family: 'Galmuri11', sans-serif; color: #ece9df; user-select: none; -webkit-user-select: none; }
-  #stage { position: absolute; left: 0; top: 0; width: 1280px; height: 720px; transform-origin: 0 0; }
+  /* fixed, not absolute: a phone widens its page to hold an absolute 1280 px box and the picture then runs off the screen */
+  #stage { position: fixed; left: 0; top: 0; width: 1280px; height: 720px; transform-origin: 0 0; touch-action: none; -webkit-touch-callout: none; }
+  /* a phone held upright: the picture is a narrow band, so one line under it says to turn the phone */
+  @media (orientation: portrait) and (pointer: coarse) { body::after { content: '화면을 가로로 돌리면 크게 보여요'; position: fixed; left: 0; right: 0; top: calc(50% + 28.125vw + 28px); text-align: center; font-size: 16px; color: #b8bfc9; } }
   #cv { position: absolute; left: 0; top: 0; width: 1280px; height: 720px; display: block; background: #1b222c; }
   #cv.aim { cursor: none; }
   /* the picture as it is shown when the window shrinks it (src/present.js): same box, device pixels 1:1 */
@@ -335,7 +338,7 @@
   #tagtip .on { color: #7be3b0; }
   #tagtip .off { color: #8b91a5; }
 </style>
-<link rel="stylesheet" href="src/ui.css?v=0.10r">
+<link rel="stylesheet" href="src/ui.css?v=0.10w">
 </head>
 <body>
 <div id="boot">
@@ -352,21 +355,21 @@
   <div id="tagtip"></div>
 </div>
 <div id="tune"></div>
-<script src="src/data.js?v=0.10r"></script>
-<script src="src/core.js?v=0.10r"></script>
-<script src="src/battle.js?v=0.10r"></script>
-<script src="src/cheat.js?v=0.10r"></script>
-<script src="src/stage3.js?v=0.10r"></script>
-<script src="src/practice.js?v=0.10r"></script>
-<script src="src/routemap.js?v=0.10r"></script>
-<script src="src/music.js?v=0.10r"></script>
-<script type="module" src="src/game.js?v=0.10r"></script>
-<script src="src/fx-night.js?v=0.10r"></script>
-<script src="src/fx-road.js?v=0.10r"></script>
-<script src="src/fx-zone.js?v=0.10r"></script>
-<script src="src/fx-people.js?v=0.10r"></script>
-<script src="src/radio.js?v=0.10r"></script>
-<script src="src/nightnote.js?v=0.10r"></script>
+<script src="src/data.js?v=0.10w"></script>
+<script src="src/core.js?v=0.10w"></script>
+<script src="src/battle.js?v=0.10w"></script>
+<script src="src/cheat.js?v=0.10w"></script>
+<script src="src/stage3.js?v=0.10w"></script>
+<script src="src/practice.js?v=0.10w"></script>
+<script src="src/routemap.js?v=0.10w"></script>
+<script src="src/music.js?v=0.10w"></script>
+<script type="module" src="src/game.js?v=0.10w"></script>
+<script src="src/fx-night.js?v=0.10w"></script>
+<script src="src/fx-road.js?v=0.10w"></script>
+<script src="src/fx-zone.js?v=0.10w"></script>
+<script src="src/fx-people.js?v=0.10w"></script>
+<script src="src/radio.js?v=0.10w"></script>
+<script src="src/nightnote.js?v=0.10w"></script>
 <div id="phone" style="display:none;position:fixed;inset:0;z-index:99;background:#0b0e12;color:#e8e4d8;font:16px/1.7 'Noto Sans KR',sans-serif;text-align:center;padding:30vh 24px 0">PC 브라우저에서 마우스와 키보드로 즐기는 게임입니다.<br>휴대폰에서는 제대로 조작할 수 없어요.<br><br><button style="font:inherit;padding:8px 18px" onclick="this.parentNode.remove()">그래도 열어 보기</button></div>
 <script>if (matchMedia('(hover: none) and (pointer: coarse)').matches) document.getElementById('phone').style.display = 'block';</script>
 </body>

@@ -769,12 +769,17 @@ export function ensureZone(zid, z) {
     for (const [sid, name] of Object.entries(AR.stationSheet)) if (SLOT.stacks[name]) sheets[sid] = bakeSheet(SLOT.stacks[name], 0.04, 0, A.lane * AR.stackK);
     zz.st = { platform: pm, signs, sheets }; }
   const dk = SLOT.dk[zid], img = dk && dk.ground;
-  zz.tex = wideMips(img && img.width === 1024 && img.height === 512 ? img : makeGroundTex(g, line));
+  zz.makeTex = () => wideMips(img && img.width === 1024 && img.height === 512 ? img : makeGroundTex(g, line));   // see groundRows
   HAZE = pH; PHAZE = pP;
-  if (!TEXB) TEXB = wideMips(makeBallastTex());   // the track-bed texture, made with the first region and not at the first battle picture
   ZN[zid] = zz; return zz;
 }
-export function setZone(zid, z) { cur = ensureZone(zid, z); HAZE = cur.haze; PHAZE = cur.phaze; if (!TEXB) TEXB = wideMips(makeBallastTex()); return cur; }
+export function setZone(zid, z) { cur = ensureZone(zid, z); HAZE = cur.haze; PHAZE = cur.phaze; return cur; }
+export function groundRows(zid) {
+  const zz = zid ? ZN[zid] : cur, pH = HAZE, pP = PHAZE;
+  if (!TEXB) TEXB = wideMips(makeBallastTex());
+  if (!zz.tex) { HAZE = zz.haze; PHAZE = zz.phaze; zz.tex = zz.makeTex(); HAZE = pH; PHAZE = pP; }
+  return zz.tex;
+}
 export const haze = () => (cur ? cur.haze : HAZE);
 export const horizon = () => V.hz;
 
@@ -857,7 +862,7 @@ function drawFloor(camX) {
     ctx.fillStyle = g; ctx.fillRect(0, yStart, W, bEnd - yStart); st.DC++;
     y0 = bEnd;
   }
-  const TEXG = zz.tex, step2 = yAt(0.8);
+  const TEXG = zz.tex || groundRows(), step2 = yAt(0.8);
   for (let y = y0; y < H; y++) {
     const sy = sAt(y + 0.5), s = sy;
     const ballast = !zz.bridge && sy >= B.ballast[0] && sy <= B.ballast[1];

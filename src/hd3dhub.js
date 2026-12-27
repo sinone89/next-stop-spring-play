@@ -381,12 +381,13 @@ function gang(g, it, z0, tools) {
 export function buildHub(g, hub, tools) {
   const z0 = g.zPeople - 10, meshes = new Map();   // in front of the platform's face and its trim
   const texs = new Map(), tx = (c) => { let t = texs.get(c); if (!t) { t = tools.imgTex(c); texs.set(c, t); } return t; };
+  const sent = (car, c) => { const t = tx(c); if (c !== sheetFront(car.img)) c.width = c.height = 0; return t; };
   const lit = hub.night ? 'night' : 'vault', off = lit + 'Off', last = hub.list.length - 1;
   const shade = [], spill = [], belly = [];
   hub.list.forEach((car, i) => {
     const spec = roomSpec(car.art, car.deep), W = car.w || car.img.width;
     let m, on, dark;
-    if (spec) { m = room(g, car, spec, z0, tools); on = tx(sheet(car, spec, tools, lit, car.art)); dark = tx(sheet(car, spec, tools, off, car.art)); }
+    if (spec) { m = room(g, car, spec, z0, tools); on = sent(car, sheet(car, spec, tools, lit, car.art)); dark = sent(car, sheet(car, spec, tools, off, car.art)); }
     else { m = car.deck != null ? tail(g, car, z0, tools) : flat(g, car.img, car.x0, car.y0, z0, tools, car.w, car.h); on = dark = tx(car.img); }
     meshes.set(car.id, { m: tools.mesh(m), tex: on, off: dark });
     const xa = car.x0 - (i ? hub.gap / 2 + 1 : -6), xb = car.x0 + W + (i < last ? hub.gap / 2 + 1 : -6), span = Math.round(xb - xa);

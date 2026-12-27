@@ -17,7 +17,7 @@ import * as ART from './hd3dart.js?v=0.8.6';
 import * as ST from './hd3dstation.js?v=0.8.6';
 import * as TNM from './hd3dtunnelmesh.js?v=0.8.6';
 import * as VA from './hd3dvault.js?v=gfx2';
-import * as HUBC from './hd3dhub.js';
+import * as HUBC from './hd3dhub.js?v=0.10w';
 import * as WM from './hd3dwarm.js?v=0.8.6';
 const hash = (a, b) => { let h = (a * 374761393 + b * 668265263) | 0; h = (h ^ (h >>> 13)) * 1274126177; return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
 const norm = (v) => { const l = Math.hypot(...v) || 1; return v.map((x) => x / l); };
@@ -95,7 +95,7 @@ void doorCut() {       // the inside ground starts at the door on a slant toward
 }
 bool inside(vec3 q) { return q.x > 0.002 && q.x < 0.998 && q.y > 0.002 && q.y < 0.998; }
 float pcf(sampler2DShadow m, vec3 q) {
-  float t = 1.0 / 2048.0, s = 0.0; vec2 j0 = vec2(0.0);
+  float t = 1.0 / float(textureSize(m, 0).x), s = 0.0; vec2 j0 = vec2(0.0);
   if (max(u_dusk, u_sand) > 0.5 && (u_ground || (v_nrm.y < -0.9 && v_world.y > 520.0))) {   // soft, dot-dithered shadow edges on the ground
     vec2 c = floor(vec2(v_world.x, v_world.z) / 3.0);
     j0 = (fract(sin(vec2(dot(c, vec2(12.9898, 78.233)), dot(c, vec2(39.346, 11.135)))) * 43758.5453) - 0.5) * 5.0 * t; t *= 6.0;
@@ -242,7 +242,22 @@ class Builder {
 
 let gl = null, cvs = null, prog = null, sprog = null, U = null, SU = null;
 let shadowFb = null, shadowTex = null, anisoExt = null;
-const SMAP = 2048;
+const cost = { smap: 2048, samples: 4, world: 1, front: true };
+export function tune(o) {
+  const was = cost.smap; Object.assign(cost, o);
+  if (gl && cost.smap !== was) { for (const t of [shadowTex, shadowTex2]) gl.deleteTexture(t); for (const f of [shadowFb, shadowFb2]) gl.deleteFramebuffer(f); [shadowTex, shadowFb] = depthMap(); [shadowTex2, shadowFb2] = depthMap(); }
+  return cost;
+}
+function depthMap() {
+  const tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.DEPTH_COMPONENT24, cost.smap, cost.smap, 0, gl.DEPTH_COMPONENT, gl.UNSIGNED_INT, null);
+  for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE],
+    [gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE], [gl.TEXTURE_COMPARE_FUNC, gl.LEQUAL]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+  const fb = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, tex, 0);
+  gl.drawBuffers([gl.NONE]); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  return [tex, fb];
+}
 const texCache = new Map(), modelCache = new WeakMap(), layerCache = new Map();
 let shadowFb2 = null, shadowTex2 = null, bankFrontTex = null, groundAvg = [120, 105, 95];
 let smallTex = null, white = null, built = { key: '' }, laneSet = 4, propsKey = '', propLanes = null, grassTex = null, bankTex = null, plankTex = null, groundTex = null, groundSrc = null, groundAsh = 0;
@@ -252,12 +267,38 @@ let lost = false;
 const PVS = `#version 300 es
 void main() { gl_Position = vec4(float((gl_VertexID << 1) & 2) * 2.0 - 1.0, float(gl_VertexID & 2) * 2.0 - 1.0, 0.0, 1.0); }`;
 
+const BVS = `#version 300 es
+layout(location=0) in vec3 a_pos; layout(location=2) in vec2 a_uv;
+uniform vec3 u_view; uniform float u_d, u_hz; out vec2 v_uv;
+void main() {
+  v_uv = a_uv;
+  float w = (u_d + a_pos.z) / u_d, a = u_view.x;
+  float cx = (a_pos.x - 640.0) / 640.0, cy = w - (u_hz * w + a_pos.y - u_hz) / 360.0;
+  gl_Position = vec4(a * cx + (a - 1.0 + u_view.y / 640.0) * w, a * cy + (1.0 - a - u_view.z / 360.0) * w, 0.0, w);
+}`;
+const BFS = `#version 300 es
+precision highp float;
+in vec2 v_uv; uniform sampler2D u_tex; uniform bool u_lit; uniform vec3 u_tint; uniform vec2 u_texel; uniform float u_dusk; uniform vec4 u_rim; out vec4 o;
+void main() {
+  vec4 c = textureLod(u_tex, v_uv, 0.0); if (c.a < 0.01) discard;
+  if (u_lit) {
+    c.rgb *= u_tint;
+    float lu = dot(c.rgb, vec3(0.30, 0.55, 0.15));
+    c.rgb = mix(c.rgb, c.rgb * vec3(1.14, 1.03, 0.90), u_dusk);
+    c.rgb = mix(c.rgb, lu * vec3(1.24, 1.04, 0.88), 0.14 * u_dusk);
+    if (c.a > 0.9) {
+      if (textureLod(u_tex, v_uv - u_texel, 0.0).a < 0.3) c.rgb += u_rim.a > 0.5 ? u_rim.rgb : mix(vec3(0.20, 0.12, 0.05), vec3(0.46, 0.27, 0.10), u_dusk);
+      else if (u_dusk > 0.5 && textureLod(u_tex, v_uv + u_texel * vec2(0.8, 1.0), 0.0).a < 0.3) c.rgb *= 0.55;
+    }
+  }
+  o = c;
+}`;
 const PFS = `#version 300 es
 precision highp float;
-uniform sampler2D u_c, u_dz; uniform vec2 u_size, u_zmap; uniform float u_d, u_k, u_time, u_dof, u_dust; uniform vec3 u_dofR;
+uniform sampler2D u_c, u_dz; uniform vec2 u_size, u_zmap; uniform float u_r, u_d, u_k, u_time, u_dof, u_dust; uniform vec3 u_dofR;
 uniform int u_front, u_nb; uniform vec4 u_bp[10]; uniform vec3 u_bc[10];
 out vec4 o;
-float zAt(vec2 p) { float dz = texelFetch(u_dz, ivec2(p), 0).r; return dz > 0.99999 ? -1.0e9 : (u_zmap.y / (2.0 * dz - 1.0 - u_zmap.x) - 1.0) * u_d; }
+float zAt(vec2 p) { float dz = texelFetch(u_dz, ivec2(p * u_r), 0).r; return dz > 0.99999 ? -1.0e9 : (u_zmap.y / (2.0 * dz - 1.0 - u_zmap.x) - 1.0) * u_d; }
 float hh(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 vec4 blur(vec2 p, float r, float z) {
   vec4 sum = texture(u_c, p / u_size) * 2.0; float w = 2.0;
@@ -290,11 +331,11 @@ void main() {
   o = vec4(c, 1.0);
 }`;
 
-let pprog = null, PU = null, rt = null;
+let pprog = null, PU = null, rt = null, bprog = null, BU = null;
 function targets(w, h) {   // a multisampled target for the world, resolved into textures the finishing pass reads
-  if (rt && rt.w === w && rt.h === h) return rt;
+  const n = Math.min(cost.samples, gl.getParameter(gl.MAX_SAMPLES));
+  if (rt && rt.w === w && rt.h === h && rt.n === n) return rt;
   if (rt) { for (const fb of [rt.ms, rt.one]) gl.deleteFramebuffer(fb); for (const rb of rt.rb) gl.deleteRenderbuffer(rb); gl.deleteTexture(rt.color); gl.deleteTexture(rt.depth); }
-  const n = Math.min(4, gl.getParameter(gl.MAX_SAMPLES));
   const rbuf = (fmt, at) => { const r = gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER, r); gl.renderbufferStorageMultisample(gl.RENDERBUFFER, n, fmt, w, h); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, at, gl.RENDERBUFFER, r); return r; };
   const tbuf = (fmt, at, filter) => {
     const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texStorage2D(gl.TEXTURE_2D, 1, fmt, w, h);
@@ -307,7 +348,7 @@ function targets(w, h) {   // a multisampled target for the world, resolved into
   const one = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, one);
   const color = tbuf(gl.RGBA8, gl.COLOR_ATTACHMENT0, gl.LINEAR), depth = tbuf(gl.DEPTH_COMPONENT24, gl.DEPTH_ATTACHMENT, gl.NEAREST);
   gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-  rt = { w, h, ms, one, rb, color, depth };
+  rt = { w, h, n, ms, one, rb, color, depth };
   return rt;
 }
 function finish(T, front) {   // resolve the multisampled target and draw it on the screen through the finishing shader
@@ -317,7 +358,7 @@ function finish(T, front) {   // resolve the multisampled target and draw it on 
   gl.useProgram(pprog); gl.bindVertexArray(null);
   gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, T.depth);
   gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, T.color);
-  gl.uniform1i(PU.u_c, 0); gl.uniform1i(PU.u_dz, 1); gl.uniform1i(PU.u_front, front ? 1 : 0); gl.uniform2f(PU.u_size, T.w, T.h);
+  gl.uniform1i(PU.u_c, 0); gl.uniform1i(PU.u_dz, 1); gl.uniform1i(PU.u_front, front ? 1 : 0); gl.uniform2f(PU.u_size, cvs.width, cvs.height); gl.uniform1f(PU.u_r, T.w / cvs.width); gl.viewport(0, 0, cvs.width, cvs.height);
   gl.disable(gl.DEPTH_TEST); gl.depthMask(false);
   if (front) { gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); } else gl.disable(gl.BLEND);
   gl.drawArrays(gl.TRIANGLES, 0, 3);
@@ -343,21 +384,11 @@ export function init() {
   if (lost) return false;
   try {
     cvs = document.createElement('canvas'); cvs.width = 1280; cvs.height = 720;
-    gl = cvs.getContext('webgl2', { antialias: true, alpha: false, premultipliedAlpha: true, preserveDrawingBuffer: true });
+    gl = cvs.getContext('webgl2', { antialias: false, alpha: false, premultipliedAlpha: true, preserveDrawingBuffer: true });
     if (!gl) { lost = true; return false; }
     cvs.addEventListener('webglcontextlost', (e) => { e.preventDefault(); lost = true; });
-    [prog, U] = compile(VS, FS); [sprog, SU] = compile(SVS, SFS); [pprog, PU] = compile(PVS, PFS);
+    [prog, U] = compile(VS, FS); [sprog, SU] = compile(SVS, SFS); [bprog, BU] = compile(BVS, BFS); [pprog, PU] = compile(PVS, PFS);
     anisoExt = gl.getExtension('EXT_texture_filter_anisotropic');
-    const depthMap = () => {
-      const tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, tex);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.DEPTH_COMPONENT24, SMAP, SMAP, 0, gl.DEPTH_COMPONENT, gl.UNSIGNED_INT, null);
-      for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE],
-        [gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE], [gl.TEXTURE_COMPARE_FUNC, gl.LEQUAL]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
-      const fb = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
-      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, tex, 0);
-      gl.drawBuffers([gl.NONE]); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-      return [tex, fb];
-    };
     [shadowTex, shadowFb] = depthMap(); [shadowTex2, shadowFb2] = depthMap();
     white = canvasTex(canvas(1, 1, (x) => { x.fillStyle = '#fff'; x.fillRect(0, 0, 1, 1); }));
     return true;
@@ -1392,7 +1423,15 @@ export function layer(name, w, h) {
   if (l.c.width !== w || l.c.height !== h) { l.c.width = w; l.c.height = h; l.key = null; }
   return l;
 }
+const boardSets = [];
+export function sendBoard(i, l) {
+  const b = boardSets[i] || (boardSets[i] = { tex: null });
+  b.c = l.c; b.key = l.key; b.up = false;
+  if (b.key !== 'empty') { upload(b); b.up = true; }
+  return b;
+}
 function upload(l) {
+  if (l.up) return l.tex;   // sendBoard has sent it
   gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
   if (l.tex && l.key && l.sent === l.key) return l.tex;   // a named picture the card already has (the tunnel night sky)
   l.sent = l.key;
@@ -1435,6 +1474,14 @@ function set3(loc, v) {
   s[0] = v[0]; s[1] = v[1]; s[2] = v[2]; gl.uniform3fv(loc, v);
 }
 function set1(loc, v) { if (loc && sent.get(loc) !== v) { sent.set(loc, v); gl.uniform1i(loc, v); } }
+const WHOLE = [[0, 0], [1, 0], [1, 1], [0, 1]];
+function drawBoard(bd, lit) {
+  const m = dynQuad(bd.corners, bd.uv || WHOLE);
+  gl.uniform1i(BU.u_lit, lit ? 1 : 0); if (lit) gl.uniform3fv(BU.u_tint, bd.l.tint || ONE);
+  gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, bd.tex);
+  gl.bindVertexArray(m.vao); gl.drawArrays(gl.TRIANGLES, 0, m.n);
+  stats.draws++; stats.tris += m.n / 3;
+}
 let trainDim = null;   // set while the battle train is drawn: a zone whose light would wash the light side panels out
 function draw(P, m, o) {
   if (!m) return;
@@ -1478,6 +1525,8 @@ function avgOf(ZL, src, lv = 4) {
   return v;
 }
 const groundMade = new Map();
+const floorKeys = new Set();   // which of them are floors (8 MB each)
+function keepFloor(key, c) { groundMade.set(key, c); floorKeys.add(key); }
 const once = (key, make) => { let c = groundMade.get(key); if (!c) { c = make(); groundMade.set(key, c); } return c; };
 let painter = null;
 function groundJob(ZL, avg, ash, lv = 4) {
@@ -1488,7 +1537,7 @@ function groundJob(ZL, avg, ash, lv = 4) {
 function groundPaint(ZL, avg, ash, lv) {
   const j = groundJob(ZL, avg, ash, lv);
   let c = groundMade.get(j.key);
-  if (!c) { c = (ART[j.fn] || WM[j.fn])(...j.args); groundMade.set(j.key, c); }   // not there yet: painted here and now
+  if (!c) { c = (ART[j.fn] || WM[j.fn])(...j.args); keepFloor(j.key, c); }   // not there yet: painted here and now
   return c;
 }
 function painterOf() {
@@ -1496,11 +1545,11 @@ function painterOf() {
   painter = false;
   if (typeof Worker !== 'function' || typeof OffscreenCanvas !== 'function') return painter;
   try {
-    painter = new Worker('src/floorpaint.js?v=0.10r', { type: 'module' });
+    painter = new Worker('src/floorpaint.js?v=0.10w', { type: 'module' });
     painter.onmessage = (e) => {
       const { key, out } = e.data;
       if (key.startsWith('valley|')) { valleyMade.set(key, out); return; }   // bitmaps: drawn as they are
-      if (!groundMade.has(key)) groundMade.set(key, canvas(out.width, out.height, (x) => x.drawImage(out, 0, 0)));
+      if (!groundMade.has(key)) keepFloor(key, canvas(out.width, out.height, (x) => x.drawImage(out, 0, 0)));
       out.close();
     };
     painter.onerror = () => { painter = false; };
@@ -1512,8 +1561,12 @@ export function prewarmGround(zid, art, spring, lv = 4) {
   const ZL = zoneLook(zid), src = ZL.ground ? ZL : art;
   if (!src || !painterOf()) return;
   const j = groundJob(ZL, avgOf(ZL, src, lv), ashOf(ZL, spring), lv);
-  if (groundMade.has(j.key) || groundAsked.has(j.key)) return;
-  groundAsked.add(j.key); painterOf().postMessage(j);
+  if (!groundMade.has(j.key) && !groundAsked.has(j.key)) { groundAsked.add(j.key); painterOf().postMessage(j); }
+  return j.key;
+}
+export function wantFloors(list) {
+  const keep = new Set(list.map((f) => prewarmGround(...f)));
+  for (const k of floorKeys) if (!keep.has(k)) { floorKeys.delete(k); groundMade.delete(k); groundAsked.delete(k); }
 }
 const valleyAsked = new Set();
 export function prewarmValley(p) {
@@ -1565,6 +1618,7 @@ export function render(F) {
   hallK = d0 && exitCut && exitCut.key === d0.key ? exitCut.k : null;
   allHall = !!F.night || !!(d0 && d0.rest && hallK === null);   // a night halt or a resumed day at rest: the hall all round
   if (cvs.width !== F.w || cvs.height !== F.h) { cvs.width = F.w; cvs.height = F.h; }
+  const ww = Math.round(F.w * cost.world), wh = Math.round(F.h * cost.world);   // the world's own size
   stats.draws = 0; stats.tris = 0;
   gl.bindVertexArray(null);
   if ((F.vault || F.station) && ST.artPending()) {   // the station pieces are still being read: a dark frame, never the drawing without them
@@ -1606,7 +1660,7 @@ export function render(F) {
   if (jn) tun().warm(jn);
   stats.camX = F.camX; stats.outdoor = tn ? tun().outdoors(g, tn, run) : null;
   const joinWall = (P, view) => {
-    gl.enable(gl.SCISSOR_TEST); gl.scissor(Math.max(0, Math.round(F.join.edge * F.w / 1280)), 0, F.w, F.h);
+    gl.enable(gl.SCISSOR_TEST); gl.scissor(Math.max(0, Math.round(F.join.edge * ww / 1280)), 0, ww, wh);
     gl.clear(gl.DEPTH_BUFFER_BIT);   // whatever stood there is behind the wall now
     for (const B of jrun) {
       tun().drawBay(P, jn, B, view, false, now);
@@ -1614,8 +1668,8 @@ export function render(F) {
     if (!gravel) gravel = { ground: canvasTex(ART.ground(TUNNEL_EARTH, 'tunnel'),{ repeat: true, mip: true }), bank: canvasTex(ART.ballast(TUNNEL_EARTH), { repeat: true, mip: true }) };
     const dim = [0.56, 0.56, 0.68], slide = [wrap(F.camX, 2048) - 2048, 0, 0];
     if (doorAt) {   // the floor and the track change at the foot of the door, not on a straight line down the pillar
-      const k = F.w / 1280, cx = F.w / 2;
-      gl.uniform4f(P.u_door, cx, doorAt.x * k - cx, F.h - doorAt.y * k, F.h - doorAt.hz * k);
+      const k = ww / 1280, cx = ww / 2;
+      gl.uniform4f(P.u_door, cx, doorAt.x * k - cx, wh - doorAt.y * k, wh - doorAt.hz * k);
     }
     for (const m of [built.ground, built.shoulder]) draw(P, m, { view, tex: gravel.ground, ground: gScroll, tint: dim });
     draw(P, built.bankTop, { view, tex: bankTex, off: slide, tint: dim });
@@ -1679,7 +1733,7 @@ export function render(F) {
       }
       draw(P, built.small, { view: bgView, tex: smallTex, off: [wrap(F.camX, SMALL_P) - SMALL_P / 2, 0, 0] });
       if (!sh) draw(P, tn.far, { view: bgView });   // behind the wall inside the tunnel, so it can stay on
-      if (portalX !== null && !sh) { gl.enable(gl.SCISSOR_TEST); gl.scissor(0, 0, Math.max(0, Math.round(F.join.edge * F.w / 1280)), F.h); }
+      if (portalX !== null && !sh) { gl.enable(gl.SCISSOR_TEST); gl.scissor(0, 0, Math.max(0, Math.round(F.join.edge * ww / 1280)), wh); }
       for (const B of run) {
         if (portalX !== null && B.x >= portalX) continue;
         if (B.hall) tun().drawHall(P, tn, B, bgView, sh, (F.station || F.dock || {}).id); else tun().drawBay(P, tn, B, bgView, sh, now);
@@ -1772,7 +1826,7 @@ export function render(F) {
           const X = (sx - 640) * kR, ax = built.wheelAxle;
           const rot = [-F.trainX / T.hubR, ax[0], ax[1]];
           const clip = !sh && built.t3 && car === F.tail;
-          if (clip) { gl.enable(gl.SCISSOR_TEST); gl.scissor(0, 0, F.w, Math.round((720 - built.t3.y - 1) * F.h / 720)); }
+          if (clip) { gl.enable(gl.SCISSOR_TEST); gl.scissor(0, 0, ww, Math.round((720 - built.t3.y - 1) * wh / 720)); }
           plateDraw(built.wheel, { view: trView(dip), off: [X, 0, g.zFarRail - g.zRail], rot, tint: FAR });
           if (clip) gl.disable(gl.SCISSOR_TEST);
           plateDraw(built.wheel, { view: trView(dip), off: [X, 0, -1], rot, tint: ONE });
@@ -1846,7 +1900,7 @@ export function render(F) {
       d(c.t3.ends.side, c.t3.ends.sideTex);    });
   };
   const sent = new Map();   // boards may share one canvas: it goes up once
-  const boards = F.layers.map((l) => {
+  const boards = F.layers.filter((l) => l.canvas.key !== 'empty').map((l) => {
     const corners = [[0, 0], [1280, 0], [1280, 720], [0, 720]].map(([x, y]) => g.world((x - tx) / a, (y - ty) / a, l.z));
     if (!sent.has(l.canvas)) sent.set(l.canvas, upload(l.canvas));
     return { l, corners, tex: sent.get(l.canvas), uv: l.uv };
@@ -1862,14 +1916,14 @@ export function render(F) {
   gl.useProgram(sprog); gl.uniform1i(SU.u_tex, 0);
   gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(1.5, 2);
   for (const [fb, m] of [[shadowFb, LM], [shadowFb2, LM2]]) {
-    gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.viewport(0, 0, SMAP, SMAP); gl.clear(gl.DEPTH_BUFFER_BIT);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.viewport(0, 0, cost.smap, cost.smap); gl.clear(gl.DEPTH_BUFFER_BIT);
     gl.uniformMatrix4fv(SU.u_light, false, m);
     solid(SU);
     for (const bd of boards) if (bd.l.shadow) draw(SU, dynQuad(bd.corners, bd.uv || UV), { tex: bd.tex });
   }
   gl.disable(gl.POLYGON_OFFSET_FILL);
-  const RT = targets(F.w, F.h), on = F.fx || {};
-  gl.bindFramebuffer(gl.FRAMEBUFFER, RT.ms); gl.viewport(0, 0, F.w, F.h);
+  const RT = targets(ww, wh), on = F.fx || {};
+  gl.bindFramebuffer(gl.FRAMEBUFFER, RT.ms); gl.viewport(0, 0, ww, wh);
   const tinted = (c, k) => c.map((v, i) => v * (ZL.skyTop[i] + (ZL.skyLow[i] - ZL.skyTop[i]) * k));
   const haze = tinted(ZL.haze || F.haze, 1), haze2 = tinted(ZL.haze2 || F.haze2 || F.haze, 1);
   gl.clearColor(haze2[0], haze2[1], haze2[2], 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
@@ -1939,22 +1993,26 @@ export function render(F) {
   gl.useProgram(prog); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
   gl.disable(gl.DEPTH_TEST);
   const peak = Math.max(0.01, ...ZL.sun), rim = built.t3 ? ZL.sun.map((v) => v / peak * (0.10 + 0.32 * ZL.dusk)) : null;
+  gl.useProgram(bprog); gl.uniform1i(BU.u_tex, 0); gl.uniform3fv(BU.u_view, bgView); gl.uniform1f(BU.u_d, g.d); gl.uniform1f(BU.u_hz, g.hz); gl.uniform1f(BU.u_dusk, ZL.dusk);
+  gl.uniform2f(BU.u_texel, 1.4 / 1280 * (cell ? cell[1][0] - cell[0][0] : 1), 1.4 / 720 * (cell ? cell[2][1] - cell[0][1] : 1));
+  gl.uniform4f(BU.u_rim, 0, 0, 0, 0);
   for (const bd of boards) if (!bd.l.fx && !bd.l.behind) {
-    if (rim) gl.uniform4f(U.u_rim, rim[0], rim[1], rim[2], bd.l.rim ? 1 : 0);
-    draw(U, dynQuad(bd.corners, bd.uv || UV), { view: bgView, mode: bd.l.own ? 2 : 1, tex: bd.tex, tint: bd.l.tint });   // own: its own light (a person's muzzle flash), in board order
+    if (rim) gl.uniform4f(BU.u_rim, rim[0], rim[1], rim[2], bd.l.rim ? 1 : 0);
+    drawBoard(bd, !bd.l.own);   // own: its own light (a person's muzzle flash), in board order
   }
-  if (rim) gl.uniform4f(U.u_rim, 0, 0, 0, 0);  // foreground props stand in front of everything on the ground
-  const soft = on.dof !== false;
-  if (soft) { gl.bindFramebuffer(gl.FRAMEBUFFER, RT.ms); gl.clearColor(0, 0, 0, 0); }
+  gl.useProgram(prog);
+  const soft = on.dof !== false && cost.front;
+  if (soft) { gl.bindFramebuffer(gl.FRAMEBUFFER, RT.ms); gl.viewport(0, 0, ww, wh); gl.clearColor(0, 0, 0, 0); }
   gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, shadowTex);
   gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST); gl.depthMask(true);
   gl.clear(soft ? gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT : gl.DEPTH_BUFFER_BIT);
   for (const it of props) if (it.z < 0 && !(jn && a * g.scr(it.x, CAM.groundY, it.z)[0] + tx > F.join.edge - 60)) draw(U, modelMesh(it.model, ZL.rimRight), { view: bgView, off: [it.x, CAM.groundY, it.z], scl: [it.mir ? -it.k : it.k, it.k, it.k], tint: ZL.sand ? [1.05, 0.88, 0.7] : [0.55, 0.5, 0.55] });
-  if (soft) { finish(RT, true); gl.useProgram(prog); }
+  if (soft) finish(RT, true);
+  gl.useProgram(bprog);
   gl.disable(gl.DEPTH_TEST); gl.depthMask(false); gl.enable(gl.BLEND);
   for (const bd of boards) if (bd.l.fx) {   // glow (the lamp light) only adds: laid over, a faint light is lost on a bright sky
     gl.blendFunc(gl.ONE, bd.l.glow ? gl.ONE : gl.ONE_MINUS_SRC_ALPHA);
-    draw(U, dynQuad(bd.corners, bd.uv || UV), { view: bgView, mode: 2, tex: bd.tex });
+    drawBoard(bd, false);
   }
   gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
   gl.disable(gl.BLEND); gl.depthMask(true); gl.bindVertexArray(null);

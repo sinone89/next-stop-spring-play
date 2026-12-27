@@ -6,23 +6,27 @@ export function wanted(shown, drawn, low) { const r = ratioOf(shown, drawn); ret
 export function kernelFor(ratio) { const w = Math.max(PRESENT.minW, PRESENT.sharp / ratio); return { w: w, n: Math.ceil(2 * w) }; }
 
 export const PACE = { frames: 90, slowMs: 24, windows: 3, gain: 0.85, gapMs: 400 };
-export function createPace(k) {
-  let win = [], slow = 0, before = 0, done = false;
+export function createPace(k, opt) {
+  const P = Object.assign({}, PACE, opt), sizes = [k];
+  if (P.steps) sizes.push(...P.steps.filter((s) => s < k)); else for (let n = Math.ceil(k) - 1; n >= 1; n--) sizes.push(n);
+  let at = 0, win = [], slow = 0, before = 0, done = false;
   return {
     push(ms) {
-      if (done || !(ms > 0) || ms > PACE.gapMs) return 0;
-      if (win.push(ms) < PACE.frames) return 0;
-      const mid = win.sort((a, b) => a - b)[PACE.frames >> 1]; win = [];
+      if (done || !(ms > 0) || ms > P.gapMs) return 0;
+      if (win.push(ms) < P.frames) return 0;
+      const mid = win.sort((a, b) => a - b)[P.frames >> 1]; win = [];
       if (before) {
         slow++;
         if (slow < 2) return 0;   // the first window after a step holds the rebuild
-        const helped = mid < before * PACE.gain; before = 0; slow = 0;
-        if (!helped) { done = true; k++; return k; }
+        const helped = mid < before * P.gain; slow = 0;
+        if (!helped && P.steps && at < sizes.length - 1) return sizes[++at];
+        before = 0;
+        if (!helped) { done = true; at = P.steps ? 0 : at - 1; return sizes[at]; }
       }
-      if (mid <= PACE.slowMs) { slow = 0; return 0; }
-      if (++slow < PACE.windows || k <= 1) return 0;
-      before = mid; slow = 0; k--;
-      return k;
+      if (mid <= P.slowMs) { slow = 0; return 0; }
+      if (++slow < P.windows || at >= sizes.length - 1) return 0;
+      before = mid; slow = 0;
+      return sizes[++at];
     },
   };
 }

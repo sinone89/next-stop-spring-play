@@ -1,5 +1,4 @@
 
-import { heat } from './art.js';
 
 export const HIT = { knockT: 0.13, markT: 0.11, whiteGap: 0.16, whiteT: 0.035, whiteA: 0.13, bossWhiteA: 0.12, bossGap: 0.15, keep: 3, pull: 0.55 };
 const hits = new WeakMap();   // enemy or boss -> { at, list, n }
@@ -79,6 +78,23 @@ export function lunge(e, def, spread) {
   const tipped = top * REACH.headAt * Math.sin(max) + front * (1 - Math.cos(max));   // tipping pulls the head back: step in by as much
   return { k: k, dx: -(spread.dx + jitter + tipped + REACH.press) * k, dy: -hop * k, a: max * k, px: e.x + e.w * 0.35, py: e.y,
     bite: { x: face + 3, y: Math.round(Math.min(headY - hop - rise, REACH.contactY) + 6), since: def.hitInterval - e.atkT } };
+}
+export const CLIMB = { sec: 0.24, up: 26, tilt: 0.42 };
+const drawnAt = new WeakMap(), hops = new WeakMap();
+export function climbHop(e, t, x, y) {
+  if (e.kind !== 'ground') return null;
+  const was = drawnAt.get(e);
+  if (!was) drawnAt.set(e, { st: e.st, x: x, y: y });
+  else {
+    if (e.st === 'deck' && was.st !== 'deck') hops.set(e, { t: t, dx: was.x - x, dy: was.y - y });
+    was.st = e.st; was.x = x; was.y = y;
+  }
+  const h = hops.get(e);
+  if (!h) return null;
+  const p = (t - h.t) / CLIMB.sec;
+  if (e.st !== 'deck' || !(p >= 0 && p < 1)) { hops.delete(e); return null; }
+  const arc = Math.sin(Math.PI * p), low = e.w > e.h ? 1 : 0.3;   // the tall ones lean less
+  return { dx: h.dx * (1 - p), dy: h.dy * (1 - p) * (1 - p) - CLIMB.up * arc, a: CLIMB.tilt * low * arc, px: e.x, py: e.y - e.h * 0.4 };
 }
 export function drawBite(ctx, bite, mul) {
   const s = bite.since;
@@ -443,13 +459,6 @@ export function lumpPixels(data, W, H, cw, ch) {
   return out;
 }
 const cleaned = new WeakMap();   // sheet -> the same sheet without the lumps (built once)
-function solid(img, color) {
-  const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
-  const g = c.getContext('2d');
-  g.drawImage(img, 0, 0);
-  g.globalCompositeOperation = 'source-in'; g.fillStyle = color; g.fillRect(0, 0, c.width, c.height);
-  return c;
-}
 export function cleanSheet(it, type) {
   if (!it || !RIG[type] || typeof document === 'undefined') return it;
   let out = cleaned.get(it);
@@ -462,7 +471,7 @@ export function cleanSheet(it, type) {
     const d = g.getImageData(0, 0, c.width, c.height);
     for (const i of lumpPixels(d.data, c.width, c.height, it.cw, it.ch)) d.data[i * 4 + 3] = 0;
     g.putImageData(d, 0, 0);
-    out = Object.assign({}, it, { img: c, white: it.white ? solid(c, '#ffffff') : null, fire: it.fire ? heat(c) : null });
+    out = Object.assign({}, it, { img: c, copies: null });   // its own flash and burning copies
   } catch (err) { /* keep the painted sheet */ }
   cleaned.set(it, out);
   return out;
