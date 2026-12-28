@@ -43,7 +43,7 @@
       pulled: new Uint8Array(spawns.length), pulledAhead: 0, pullScan: 0, bonus: 0, nextPull: 0,
       bonusRng: C.makeRng(C.hashSeed(state.seed, 'bonus', state.day)),
       bonusEnd: Math.max(D.WAVES.firstSpawn + 2, layout.span - D.WAVES.endMargin),
-      hpMulTough: cfg.hpMulTough * C.dayHpMul(state) * hpAllFor(day), hpMulSwarm: cfg.hpMulSwarm * C.dayHpMul(state) * hpAllFor(day),
+      hpMulTough: cfg.hpMulTough * C.dayHpMul(state) * hpAllFor(day) * D.DIFF.toughHp, hpMulSwarm: cfg.hpMulSwarm * C.dayHpMul(state) * hpAllFor(day) * D.DIFF.swarmHp,
       countMul: C.dayCountMul(state, day), treeRoad: C.inTreeRoad(state, day), keyMul: C.keyDmgMul(state, day),
       trip: { sec: layout.sec, t: 0, frac: 0, blocked: false, arrived: false, arriveT: 0 },
       waves: layout.waves, waveWarned: {}, waveStarted: {}, fellAway: 0, bossPending: cfg.boss || null, aliveMax: 0, aliveSum: 0, aliveN: 0,

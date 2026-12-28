@@ -2,7 +2,7 @@
   'use strict';
   const D = {};
 
-  D.VER_TAG = '0.10z';                     // v0.7: the one place to bump per release; index.html's ?v= tags must match (a test checks it)
+  D.VER_TAG = '0.11';                     // v0.7: the one place to bump per release; index.html's ?v= tags must match (a test checks it)
   D.VERSION = 'v' + D.VER_TAG;
 
   D.SAVE_VERSION = 4;   // v0.8b: village.stats / village.unlocked (version 3 saves are migrated once, see core.migrateSaves)
@@ -95,6 +95,7 @@
     hpPerDay: 0.46,        // v0.6: kept for compatibility (old tools); the battle uses the two role values below
     hpPerDaySwarm: 0.253,  // v0.6: a swarm enemy's hp grows slowly (many bodies, each one weak)
     hpPerDayTough: 0.46,   // v0.6: a tough enemy's hp grows as before
+    swarmHp: 0.3, toughHp: 0.85,
     windowBase: 66, windowPerDay: 1.0, windowMax: 96,
     clusterBase: 0.15, clusterPerDay: 0.007, clusterMax: 0.35,
     gapJitter: 0.3,
@@ -105,14 +106,14 @@
 
   D.TRIP = { baseSec: 60, perDay: 0.6, maxSec: 75, eliteExtra: 10, kmPerSec: 0.1, bossStopFrac: 0.92, bossAppearFrac: 0.30, arriveSlowSec: 1.2 };
   D.SWARM = {
-    counts: [[1, 140], [3, 200], [4, 235], [5, 338], [10, 438], [20, 500], [29, 563]],   // 12-24: x1.25 from day 5 (day 4 keeps its old 235). v0.6.1: 60/260/300 -> 140/350/450, the added share is mostly rats
+    counts: [[1, 280], [3, 400], [4, 470], [5, 676], [10, 876], [20, 1000], [29, 1126]],   // 12-28: all x2 (weak swarms, D.DIFF.swarmHp). 12-24: x1.25 from day 5. v0.6.1: 60/260/300 -> 140/350/450, the added share is mostly rats
     toughShareBase: 0.07, toughSharePerDay: 0.0075,     // tough (flyer, beetle) share of the day's count
     groups: { rat: [6, 10], swift: [4, 7], grunt: [2, 4], runner: [2, 4], ant: [6, 10], locust: [2, 4], digworm: [1, 1], cart: [3, 5], bike: [2, 3], patrol: [5, 8] },   // swarm enemies come in groups (min, max)
     memberGap: [0.08, 0.12],                            // s between the members of a group
     weights: { rat: 3, grunt: 8, runner: 4, swift: 1.0, flyer: 2.5, beetle: 2, ant: 6, locust: 5, digworm: 3, cart: 6, bike: 4, glider: 2.5, truck: 1.2, patrol: 6, lamp: 0.7, shield: 1.2 },   // per group / per single pick (groups differ in size, so the head count share differs)
-    aliveCap: 60,                                       // spawning is held while this many enemies are alive
-    aliveNormal: [20, 35], aliveWave: [40, 60],         // design targets for the bot report (not enforced)
-    floor: { from: 0.5, day1: 8, day10: 15, day20: 18, zoneX: 1030, maxMul: 4, gap: 0.3, lead: 3.5, minSpeed: 80, drip1: 1.2, drip20: 0.6, warm: 3, warmMinX: 1150, lateFrom: 5, lateMul: 1.25 },
+    aliveCap: 100,                                      // spawning is held while this many enemies are alive
+    aliveNormal: [35, 55], aliveWave: [70, 100],        // design targets for the bot report (not enforced)
+    floor: { from: 0.5, day1: 16, day10: 30, day20: 36, zoneX: 1030, maxMul: 4, gap: 0.3, lead: 3.5, minSpeed: 80, drip1: 1.2, drip20: 0.6, warm: 3, warmMinX: 1150, lateFrom: 5, lateMul: 1.25 },
   };
   D.WAVES = {
     firstSpawn: 0.5, endMargin: 3,                      // v0.6.1: first spawn at 0.5 s (was 1.0); no spawn in the last 3 s before the bar is full (they would only fall away)
@@ -376,17 +377,17 @@ D.ART.gearMouth = { grenade: [26, -27], harpoonL: [49, -5] };
     rat:    { name: '쥐 떼',   kind: 'ground', role: 'swarm', hp: 14, speed: 92,  w: 55, h: 26, top: 28, reach: 28, wallDmg: 5, hitInterval: 0.8, reward: 0, cost: 0.4, pushMul: 1.8, climbDelay: 0.8 },
     grunt:  { name: '들개 떼', kind: 'ground', role: 'swarm', hp: 38, speed: 48,  w: 101, h: 53, top: 63, reach: 74, wallDmg: 14, hitInterval: 1.0, reward: 0, cost: 1, pushMul: 1.0, climbDelay: 1.0 },
     runner: { name: '멧돼지', kind: 'ground', role: 'swarm', hp: 26, speed: 118, w: 91, h: 56, top: 62, reach: 51, wallDmg: 7, hitInterval: 0.5, reward: 0, cost: 1, pushMul: 1.6, climbDelay: 0.6 },
-    flyer:  { name: '감시 드론', kind: 'air',    role: 'tough', hp: 18, speed: 80,  w: 74, h: 76, top: 35, reward: 2, cost: 2, pushMul: 0.6,
+    flyer:  { name: '감시 드론', kind: 'air',    role: 'tough', hp: 14, speed: 80,  w: 74, h: 76, top: 35, reward: 2, cost: 2, pushMul: 0.6,
               altMin: 180, altMax: 290, hoverMin: 400, hoverMax: 640,   // v0.9a: 176 = the drone and its HP bar stay below the distance bar at the top
               bombEvery: 2.2, firstBomb: 0.8, bombs: 3, bombDmg: 7, diveSpeed: 270, diveDmg: 12 },
-    beetle: { name: '딱정벌레', kind: 'ground', role: 'tough', hp: 67, speed: 28, w: 172, h: 97, top: 108, reach: 76, wallDmg: 14, hitInterval: 1.2, reward: 1, cost: 3, pushMul: 0.3,
+    beetle: { name: '딱정벌레', kind: 'ground', role: 'tough', hp: 54, speed: 28, w: 172, h: 97, top: 108, reach: 76, wallDmg: 14, hitInterval: 1.2, reward: 1, cost: 3, pushMul: 0.3,
               frontArmor: 0.5, climbDelay: null },   // climbDelay null = a beetle never climbs (it clings and keeps hitting the rear end)
     swift:  { name: '까마귀 떼', kind: 'air',    role: 'swarm', hp: 8, speed: 240, w: 82, h: 59, top: 26, reward: 0, cost: 1, pushMul: 0.8,
               altMin: 170, altMax: 300, hoverMin: 0, hoverMax: 0,   // swift never hover (hoverX is always 0)
               peckDmg: 10 },
     ant:     { name: '개미 떼', kind: 'ground', role: 'swarm', hp: 12, speed: 82, w: 56, h: 30, top: 32, reach: 15, wallDmg: 5, hitInterval: 0.8, reward: 0, cost: 0.4, pushMul: 1.8, climbDelay: 0.8 },   // like rat
     locust:  { name: '메뚜기 떼', kind: 'ground', role: 'swarm', hp: 24, speed: 122, w: 71, h: 34, top: 37, reach: 30, wallDmg: 7, hitInterval: 0.8, reward: 0, cost: 1, pushMul: 1.6, climbDelay: 0.6 },   // like runner
-    digworm: { name: '땅굴 벌레', kind: 'ground', role: 'swarm', hp: 42, speed: 55, w: 121, h: 41, top: 45, reach: 89, wallDmg: 14, hitInterval: 1.2, reward: 0, cost: 1, pushMul: 0.8, climbDelay: null,
+    digworm: { name: '땅굴 벌레', kind: 'ground', role: 'swarm', hp: 32, speed: 55, w: 121, h: 41, top: 45, reach: 89, wallDmg: 14, hitInterval: 1.2, reward: 0, cost: 1, pushMul: 0.8, climbDelay: null,
                burrow: { moundH: 18, emergeAt: 120, riseSec: 0.35 } },   // like grunt
     scorpion: { name: '큰 전갈', kind: 'ground', role: 'tough', big: true, hp: 80, speed: 24, w: 231, h: 159, top: 176, reach: 108, wallDmg: 24, hitInterval: 2.0, reward: 3, cost: 6, pushMul: 0.15,
                 climbDelay: null, frontArmor: 0.6, openOnAttack: true },   // like an elite beetle
@@ -402,9 +403,9 @@ D.ART.gearMouth = { grenade: [26, -27], harpoonL: [49, -5] };
                plate: { mul: 0.2, top: 0.24, wheel: 0.3 } },
     patrol: { name: '순찰 로봇', kind: 'ground', role: 'swarm', hp: 10, speed: 90, w: 58, h: 66, top: 72, reach: 34, wallDmg: 5, hitInterval: 0.8, reward: 0, cost: 0.4, pushMul: 1.8, climbDelay: 0.8,
               eyes: [[-18, -38]] },
-    lamp:   { name: '조명 로봇', kind: 'ground', role: 'tough', hp: 38, speed: 34, w: 142, h: 125, top: 138, reach: 103, wallDmg: 10, hitInterval: 1.4, reward: 1, cost: 2, pushMul: 0.5, climbDelay: null,
+    lamp:   { name: '조명 로봇', kind: 'ground', role: 'tough', hp: 28, speed: 34, w: 142, h: 125, top: 138, reach: 103, wallDmg: 10, hitInterval: 1.4, reward: 1, cost: 2, pushMul: 0.5, climbDelay: null,
               lamp: { mul: 1.15, from: 1180, lens: [-54, -102] }, eyes: [[43, -83]] },
-    shield: { name: '방패 로봇', kind: 'ground', role: 'tough', hp: 50, speed: 32, w: 146, h: 137, top: 152, reach: 102, wallDmg: 14, hitInterval: 1.4, reward: 1, cost: 3, pushMul: 0.25, climbDelay: null,
+    shield: { name: '방패 로봇', kind: 'ground', role: 'tough', hp: 36, speed: 32, w: 146, h: 137, top: 152, reach: 102, wallDmg: 14, hitInterval: 1.4, reward: 1, cost: 3, pushMul: 0.25, climbDelay: null,
               plate: { mul: 0.2, top: 0.3, wheel: 0 }, eyes: [[-19, -133]] },
     gate:   { name: '문지기 로봇', kind: 'ground', role: 'tough', big: true, hp: 56, speed: 30, w: 291, h: 210, top: 232, reach: 179, wallDmg: 22, hitInterval: 2.6, reward: 3, cost: 6, pushMul: 0.12, climbDelay: null,
               door: { mul: 0.2, every: 4.5, open: 1.6, before: 0.45, after: 0.34 }, eyes: [[-65, -222], [1, -226]] },
@@ -425,10 +426,10 @@ D.ART.gearMouth = { grenade: [26, -27], harpoonL: [49, -5] };
 
   D.ELITE = { scale: 1.4, hpMul: 4, reward: 15, count: { 5: 1, 10: 1, 20: 2, 25: 2 } };
   D.BOSSES = {
-    shark: { name: '거대 지렁이', hp: 600, w: 160, h: 56, alt: 210, xMin: 640, xMax: 1160, speed: 150,
-             chaseSpeed: 150, chaseT: 2.2, markMin: 100, markMax: 260,
+    shark: { name: '거대 지렁이', hp: 450, w: 160, h: 56, alt: 210, xMin: 640, xMax: 1160, speed: 150,
+             chaseSpeed: 150, chaseT: 1.2, markMin: 100, markMax: 260,
              lift: 40,   // v0.9a: it comes up this far behind the walking rows (px above groundY), so more of the body shows over the swarm
-             diveWarn: 1.0, eruptT: 0.6, ramSpeed: 460, stuckT: 1.6, digT: 0.8,
+             diveWarn: 0.7, eruptT: 0.6, ramSpeed: 460, stuckT: 2.6, digT: 0.8,
              diveEvery: 6.5, diveSpeed: 460, diveDmg: 9, reward: 30, waveMul: 0.45 },
     storm: { name: '약탈단 열차', hp: 1600, x: 1080, y: 464, w: 326, h: 108, xFar: 1080, xNear: 760, moveSpeed: 30, holdNear: 6, holdFar: 3,
              cars: [{ dx: -105, w: 115, h: 108, role: 'engine' }, { dx: 5, w: 105, h: 85, role: 'car' }, { dx: 110, w: 106, h: 85, role: 'car' }],
@@ -587,7 +588,7 @@ D.ART.gearMouth = { grenade: [26, -27], harpoonL: [49, -5] };
       eff: { regen: 3, fenceRegen: 30 },
       desc: '싸우는 동안 꼬리칸과 방어벽을 고친다' },
     { id: 'barrier',  name: '방어벽',  kind: 'support', tags: [],            rarity: 'common', interval: 6,    scale: 'faster',
-      eff: { hp: 800, w: 26, h: 70, max: 3 },
+      eff: { hp: 500, w: 26, h: 70, max: 2 },   // 12-28 (manager: far too strong): 800 x3 -> 500 x2
       desc: '방어벽을 {max}겹까지 세워 땅으로 오는 적이 꼬리칸에 붙지 못하게 막는다' },
   ];
   D.COMPANION_CARDS = [
