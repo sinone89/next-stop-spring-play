@@ -1,4 +1,4 @@
-const TONES = ['#8c2a1c', '#d4421b', '#f36f1e', '#ffad30', '#ffdc5e', '#fff8dc'];
+const TONES = ['#8c2a1c', '#d4421b', '#f36f1e', '#ffad30', '#ffdc5e', '#fff8dc', '#33221f', '#4a322b', '#6c574c', '#836d5f', '#5a1a16'];
 const pack = (hex) => (255 << 24 | parseInt(hex.slice(5, 7), 16) << 16 | parseInt(hex.slice(3, 5), 16) << 8 | parseInt(hex.slice(1, 3), 16)) >>> 0;
 const INK = [0].concat(TONES.map(pack));
 
@@ -61,6 +61,26 @@ function curl(x, y, r, from) {
   return outer.concat(inner.reverse());
 }
 
+function smokePuff(w, h, x0, y0, f, floor, clock) {
+  const G = 2 / K, bx = (f[0] - x0) * K, by = (f[1] - y0) * K, r = f[2] * K, rr = r * r, far = r * 1.2, age = f[3], seed = f[4] | 0;
+  const top = Math.max(0, Math.floor(by - far)), bot = Math.min(h, Math.ceil(by + far), Math.ceil((floor - y0) * K));
+  const left = Math.max(0, Math.floor(bx - far)), right = Math.min(w, Math.ceil(bx + far));
+  for (let j = top; j < bot; j++) {
+    const ly = j + 0.5 - by, row = ((ly * G * 1.7 + seed * 37 + 4096) & 255) << 8, row2 = ((ly * G * 2.6 + seed * 53 + 4096) & 255) << 8;
+    for (let i = left, p = j * w + left; i < right; i++, p++) {
+      if (tone[p]) continue;
+      const lx = i + 0.5 - bx;
+      const val = 1 - (lx * lx + ly * ly) / rr + tex[row | ((lx * G * 1.3 + seed * 91 + 4096) & 255)] * (0.55 + age * 1.1) - age * age * 0.85;
+      if (val <= 0) continue;
+      const shade = tex[row2 | ((lx * G * 1.5 + clock * 24 + 4096) & 255)] - ly / r * 0.2;
+      let k = age < 0.42 ? 7 : age < 0.72 ? 8 : 9;
+      if (shade > 0.13) k++;
+      if (age < 0.26 && ly > r * 0.25 && val < 0.55) k = 11;
+      tone[p] = k;
+    }
+  }
+}
+
 export function warmStream() { if (!tex) bake(); }   // before the first jet, not during it
 export function drawStream(ctx, S) {
   warmStream();
@@ -95,13 +115,20 @@ export function drawStream(ctx, S) {
     const x = p.x - ey * side * out, y = p.y + ex * side * out - ph * 5;
     balls.push([x, y, wide(u) * (0.66 + 0.24 * noise(k, 23)), side < 0 && u > 0.42 ? -0.4 - ph * 1.2 : null]);
   }
-  const flung = [];
-  if (S.grow > 0.55) for (let k = 0; k < 5; k++) {   // balls that break off the front, shrink and are gone
-    const ph = (clock * (2 + noise(k, 24) * 0.9) + noise(k, 25)) % 1, side = [0.75, -0.1, 0.45, 1.05, -0.45][k];
+  const smoke = [];
+  if (S.grow > 0.55) for (let k = 0; k < 5; k++) {   // balls that break off the front, shrink, and go out as a wisp of black smoke
+    const turn = clock * (2 + noise(k, 24) * 0.9) + noise(k, 25), ph = turn % 1, side = [0.75, -0.1, 0.45, 1.05, -0.45][k];
     const go = R * (0.75 + ph * 1.05), rise = R * (side + ph * ph * 0.9);
     const x = hx + dx * go, y = hy + dy * go - rise, r = R * (0.3 + 0.1 * noise(k, 26)) * (1 - ph * 0.8);
-    if (r > 2.4 && y + r < floor) { balls.push([x, y, r, null]); flung.push([x, y, r]); }
+    if (ph > 0.55) smoke.push([x + (ph - 0.55) * 10, y - (ph - 0.55) * 22, R * (0.2 + 0.2 * (ph - 0.55)), 0.38 + (ph - 0.55) * 1.3, k + (turn | 0) * 7]);
+    else if (r > 2.4 && y + r < floor) balls.push([x, y, r, null]);
   }
+  if (S.grow >= 0.7) for (let k = 0; k < 9; k++) {   // smoke rolling off the top of the head, swept back and coming apart as it climbs
+    const turn = clock * 1.3 + k / 9, ph = turn % 1;
+    const x = hx - R * 0.15 + (noise(k, 14) - 0.5) * R * (0.6 + ph * 0.7) + ph * 16 + Math.min(S.drift || 0, 260) * ph * ph * 0.3;
+    smoke.push([x, hy - R * 0.8 - ph * 50 + (noise(k, 12) - 0.5) * 8, 10 + ph * 11, ph, k * 11 + (turn | 0)]);
+  }
+  smoke.sort((p, q) => p[3] - q[3]);
   if (E.ground && S.grow >= 1) for (let k = 0; k < 3; k++) {   // fire spreading along the spot it hits
     const x = hx + (k - 1.2) * R * 0.85 + (vnoise(clock * 7 + k, k + 3) - 0.5) * 9;
     balls.push([x, floor - R * 0.5, R * (0.34 + 0.2 * vnoise(clock * 9 + k * 3.7, k)), null]);
@@ -118,7 +145,6 @@ export function drawStream(ctx, S) {
     shapes.push([1, drop(x, y, ax, ay, r + 0.8, r * 2.6 + 2)], [3, drop(x, y, ax, ay, r, r * 2.1)]);
     if (ph < 0.46) shapes.push([4, drop(x, y, ax, ay, r * 0.5, r * 1.1)]);
   }
-  for (const f of flung) shapes.push([2, drop(f[0], f[1], hx - f[0], hy - f[1], f[2] * 0.72, f[2] * 2.3)]);
   if (!cut) {
     const rx = m.x + ex * 3, ry = m.y + ey * 3;
     shapes.push([5, drop(rx, ry, ex, ey, 3.8, 11)], [6, drop(rx, ry, ex, ey, 2.6, 7)]);
@@ -131,7 +157,8 @@ export function drawStream(ctx, S) {
   for (let k = 0; k <= 4; k++) { const u = grow * k / 4, p = at(u * L), o = wide(u) * 1.5; take(p.x - o, p.y - o); take(p.x + o, p.y + o); }
   for (const b of balls) { take(b[0] - b[2] * 1.3, b[1] - b[2] * 1.3); take(b[0] + b[2] * 1.3, b[1] + b[2] * 1.3); }
   for (const s of shapes) for (const p of s[1]) take(p[0], p[1]);
-  x0 = Math.floor(Math.max(-64, x0)); y0 = Math.floor(Math.max(-64, y0)); x1 = Math.ceil(Math.min(S.W + 64, x1)); y1 = Math.ceil(Math.min(S.H + 64, y1));
+  for (const f of smoke) { take(f[0] - f[2] * 1.2, f[1] - f[2] * 1.2); take(f[0] + f[2] * 1.2, f[1] + f[2] * 1.2); }
+  x0 =Math.floor(Math.max(-64, x0)); y0 = Math.floor(Math.max(-64, y0)); x1 = Math.ceil(Math.min(S.W + 64, x1)); y1 = Math.ceil(Math.min(S.H + 64, y1));
   const w = (x1 - x0) * K, h = (y1 - y0) * K, G = 2 / K;
   if (!(w > 0 && h > 0)) return;
   if (tone.length < w * h) { tone = new Uint8Array(Math.ceil(w * h * 1.25)); warm = new Float32Array(tone.length); }
@@ -174,6 +201,7 @@ export function drawStream(ctx, S) {
   for (let n = 0; n < N; n++) { if (Wp[n] > most) most = Wp[n]; if (Wn[n] > most) most = Wn[n]; }
   const jetR = most * 1.75 + Math.abs(bend) * 0.5 + 1;   // the farthest a dot of the jet can be from its straight line
   const step = ex / K, slip = ey / K, stop = len - R * 0.6;   // s grows by step from one dot to the next along a row
+  const torn = len - R * 1.6, span = R * 2;   // from here on the fire comes apart
   for (let j = 0; j < h; j++) {
     const yy = y0 + (j + 0.5) / K;
     if (yy > floor + 6) break;
@@ -215,11 +243,21 @@ export function drawStream(ctx, S) {
         if (n3 > 0.2) k--;
         else if (n3 < -0.24 && k < 5) k++;
       }
+      if (k === 1 && s > 36 && tex[((t * 1.1 + 97) & 255) << 8 | (((s - flow) * 1.6) & 255)] > -0.02) k = 2;
+      if (s > torn) {
+        const g = Math.min(1, (s - torn) / span) * (side < 0 ? 1.25 : 0.85);
+        const n4 = tex[((t * 1.4 + 31) & 255) << 8 | (((s - flow * 0.7) * 1.3) & 255)], d = n4 - (0.34 - 0.42 * g);
+        if (d > 0.06) k = 0;
+        else if (d > 0) k = 1;
+        else if (d > -0.06 && k > 2) k = 2;
+        if (k && side < 0.15 && g + n4 * 0.9 > 0.6) k = k > 4 ? 3 : k === 4 ? 2 : k === 3 ? 11 : k === 2 ? 8 : 7;
+      }
       tone[p] = k;
     }
   }
   for (const b of balls) if (b[3] !== null && b[2] > 9) fill(tone, w, h, x0, y0, curl(b[0], b[1], b[2], b[3]), 0);
   for (const s of shapes) fill(tone, w, h, x0, y0, s[1], s[0]);
+  for (const f of smoke) smokePuff(w, h, x0, y0, f, floor, clock);
 
   if (!pad) pad = document.createElement('canvas');
   if (pad.width < w || pad.height < h) { pad.width = Math.max(pad.width, w); pad.height = Math.max(pad.height, h); }

@@ -171,6 +171,33 @@ export function kickOffset(p, gun, deg, recoil) {
   return { x: (now[0] - s.give - still[0]) * K, y: (now[1] - still[1]) * K };
 }
 
+export function muzzleAt(p, o) {
+  const data = p.data, pose = data.poses[o.pose] ? o.pose : 'stand';
+  const fr = frameRec(p, pose, o.frame || 0);
+  const rl = o.reload != null && p.reload && p.reload.guns[o.gun] ? p.reload.guns[o.gun][o.reload] : null;
+  const lean = o.lean != null ? o.lean : fr.bend || 0, deg = o.deg - lean, bend = (o.bend || 0) + lean;
+  const follow = data.follows.front, upper = follow === 'upper_dy';
+  const off = { upper_dy: o.upper != null ? o.upper : fr.upper_dy || 0, hip_dy: o.hip != null ? o.hip : fr.hip_dy || 0 };
+  const dy = ((follow && off[follow]) || 0) + (upper && o.lift || 0) + (o.sink || 0);
+  const s = shot(o.gun, rl ? 0 : o.recoil);
+  const at = pick(p, rl ? p.reload.angle : deg), up = rl ? at : pick(p, deg - s.kick);
+  const sh = data.angles[String(at.a)].shoulder, shUp = data.angles[String(up.a)].shoulder;
+  const blend = rl ? Math.max(0, 1 - (o.dropT == null ? BLEND_S : o.dropT) / BLEND_S, 1 - (o.left == null ? BLEND_S : o.left) / BLEND_S) : 0;
+  const swing = blend ? Math.max(-BLEND_MAX, Math.min(BLEND_MAX, deg - p.reload.angle)) * blend : 0;
+  const turnDeg = rl ? swing : up.ex, turn = turnDeg * Math.PI / 180, aim = up.a * Math.PI / 180;
+  const tan = o.tilt ? Math.tan(o.tilt * Math.PI / 180) : 0;
+  const mz = data.guns[o.gun].angles[String(up.a)].muzzle;
+  const sx = shUp[0], sy = shUp[1] + dy;
+  const vx = mz[0] - sx - Math.cos(aim) * s.rec, vy = mz[1] + dy - sy - Math.sin(aim) * s.rec;
+  let x = sx + vx * Math.cos(turn) - vy * Math.sin(turn) + sh[0] - shUp[0] + (tan ? shearAt(sh[1] + dy, tan) : 0) - (upper ? s.give : 0);
+  let y = sy + vx * Math.sin(turn) + vy * Math.cos(turn) + sh[1] - shUp[1];
+  if (bend && (follow === 'upper_dy' || GUN_LAYERS.front)) {
+    const b = bend * Math.PI / 180, rx = x, ry = y + HIP_UP;
+    x = rx * Math.cos(b) - ry * Math.sin(b); y = rx * Math.sin(b) + ry * Math.cos(b) - HIP_UP;
+  }
+  return { x: o.x + (o.face < 0 ? -K : K) * x, y: o.y + K * y, deg: up.a + turnDeg + bend };
+}
+
 export const EYE_LINE = { hordea: [34, 34], puncta: [34, 35], ignea: [40, 37], ignea_pistol: [46, 40], natans: [36, 33], aparine: [36, 33] };
 export const EYE_LINE_FROM = -4; // only when aiming up by more than this (degrees)
 export function eyeRows(w, h, deg, at) {

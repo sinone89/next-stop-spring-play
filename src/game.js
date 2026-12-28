@@ -2,24 +2,25 @@ import { Pane } from '../vendor/tweakpane/tweakpane-4.0.5.min.js';
 import { A, loadArt, frameOf, frameCopy, drawSheet, drawSingle, drawTip, drawArm } from './art.js?v=0.7.7.9';
 import { markDots, dotsOf, widthOf, heightOf, put, putPart, cssPic } from './dots.js';   // pictures with more than one dot a screen point (D.ART.dense)
 import { attackPose, stepAt, seqLen } from './foeanim.js?v=e7';   // dev-brief-5: attack / death timing of the new enemy art
-import * as FXF from './fx-foe.js?v=0.11d';   // quality pass A: how enemies look when hit, packed, against the car, dying
+import * as FXF from './fx-foe.js?v=0.11e';   // quality pass A: how enemies look when hit, packed, against the car, dying
 import { createGearFx, GEAR_PARTS } from './gearfx.js?v=0.7.7.13';   // v0.10: how the gear looks and moves on the car (looks only)
 import * as BG from './bg25d.js?v=0.7.7.9';   // v0.7.3: the 2.5D ground (looks only; ?bg=flat = the v0.7.2 flat background)
 import * as HD from './hd3d.js?v=0.8.12';
 import { drawStationGuest, stationDress, drawStationPerson, seenFor } from './stationguest.js?v=0.8.6';
-import { loadSmall, person, hasGun, geo, upperDy, walkFrame, gazeStep, reloadFrame, kickOffset, poseFor, glide, draw as drawSmall, inkRound } from './small.js?v=0.11d';   // the new layered small sprites (assets/small)
+import { loadSmall, person, hasGun, geo, upperDy, walkFrame, gazeStep, reloadFrame, kickOffset, poseFor, glide, muzzleAt, draw as drawSmall, inkRound } from './small.js?v=0.11e';   // the new layered small sprites (assets/small)
 import { loadSeats, drawSeats } from './titleseats.js?v=3';   // the first screen's resting poses
-import * as UI from './ui.js?v=0.11d';   // dev/ui: the pixel frames and the labels of the reworked screens (ui.css)
-import { createBossFx, BOSSFX } from './bossfx.js?v=0.11d';   // boss entrance / death / elite tag (looks only)
+import * as UI from './ui.js?v=0.11e';   // dev/ui: the pixel frames and the labels of the reworked screens (ui.css)
+import { createBossFx, BOSSFX } from './bossfx.js?v=0.11e';   // boss entrance / death / elite tag (looks only)
 import * as HW from './hubwalk.js';   // the hub's people: walking, foot shadows, the light of the place
-import { sheetFront } from './hd3dhub.js?v=0.11d';
-import { createPresent, createPace } from './present.js?v=0.11d';   // the one shrink onto the screen, sharper than the browser's
+import { sheetFront } from './hd3dhub.js?v=0.11e';
+import { createPresent, createPace } from './present.js?v=0.11e';   // the one shrink onto the screen, sharper than the browser's
 
 const D = window.I4DATA;
 const C = window.I4CORE;
 const B = window.I4BATTLE;
 const Cheat = window.I4CHEAT;   // v0.7.5: admin cheat window (F2)
 const Music = window.I4MUSIC || { unlock() {}, heard() {}, frame() {} };   // background music (src/music.js): told what is on screen once a frame, in frame(); the game runs without it
+const Sound = window.I4SOUND || { setup() {}, play() { return false; }, event() {}, frame() {}, press() {} };   // sound effects from files (src/sound.js); without it, or without a file, the code sounds below
 const F = D.FIELD;
 const W = D.SCREEN.W, H = D.SCREEN.H;
 const FEEL = D.FEEL;
@@ -129,14 +130,14 @@ let roomsBack = false;      // 12-24: the open room panel came from the 시설 l
 let yardDraft = null;       // yard slot editor: array of 'barricade' | 'turret' | null
 let routeView = null;       // 0.10n: the route map while it is open (overlay 'route'): { run, from: 'night' | 'eve', m, sel, painter, sheets, warming }
 const ROUTE_PICS = typeof Image === 'undefined' ? [] : ['z_home', 'z_sand', 'z_star', 'z_storm', 'b_worm', 'b_loco'].map(function (n) {
-  const img = new Image(); img.src = 'assets/route/' + n + '.png'; return img;
+  return picTries(new Image(), 'assets/route/' + n + '.png');
 });
 let nightMsg = '', nightOk = false;
 let eveMsg = '', eveOk = false;
 let titleMsg = '';
 let bannerT = 0, bannerText = '', bannerSub = '', bannerMax = 0, bannerKind = '', bannerDest = '', bannerBoss = '';
 const portrait = { img: null, ok: false };
-(function () { const im = new Image(); im.onload = function () { portrait.ok = true; }; im.src = 'assets/portraits/hordea.png'; portrait.img = im; })();
+(function () { const im = new Image(); im.onload = function () { portrait.ok = true; }; picTries(im, 'assets/portraits/hordea.png'); portrait.img = im; })();
 const silCache = {};
 function bossSilhouette(name) {   // a black copy of a boss picture, built once
   if (silCache[name] !== undefined) return silCache[name];
@@ -180,7 +181,7 @@ const gearFx = createGearFx({
   headState: function (id) { return headState(id); },
   spear: function (x, y, ang) { const it = artOf('proj/harpoon'); if (it) drawTip(ctx, it, x, y, ang); },
   kick: function (id) { return gearKickOf(id); },
-  bob: function () { return carBob(0); }, groundVx: function () { return groundVx(); }, sand: function (x) { return sandK(x, 0.85); },
+  bob: function () { return carBob(0); }, groundVx: function () { return groundVx(); }, sand: function (x) { return sandK(x, 1); },
   center: function (t) { return B.centerOf(t); },
   strongest: function () { let best = null; if (battle) for (const e of battle.enemies) if (e.hp > 0 && (!best || e.hp > best.hp)) best = e; return best; },
   mendSpot: function () { return mendSpot(); },
@@ -210,6 +211,7 @@ function initAudio() {
     zz = m;
     m.ZZFX.volume = sfxVolume();
     if (m.ZZFX.x && m.ZZFX.x.state === 'suspended') m.ZZFX.x.resume();
+    Sound.setup(D, m.ZZFX.x);   // the files play through the same audio context
     sfxAhead();
   }).catch(function () { zzLoading = false; });
 }
@@ -249,7 +251,8 @@ function sfxAhead() {
 }
 function sfx(name) {
   Music.heard(D, name);   // the music steps back for a big bang
-  if (!zz || Cheat.state.speed > 1 || !settings.volume) return;   // (fast forward is silent; volume 0 = off)
+  if (Cheat.state.speed > 1 || !settings.volume) return;   // (fast forward is silent; volume 0 = off)
+  if (Sound.play(name, settings.volume) || !zz) return;   // the file of this name; false = the code sound
   const p = D.SFX[name];
   if (!p) return;
   const now = performance.now() / 1000;
@@ -885,6 +888,7 @@ function hubEdgeColour(im, row, scale) {   // average colour of one picture row 
     return 'rgb(' + Math.round(r / n * scale) + ',' + Math.round(gg / n * scale) + ',' + Math.round(b / n * scale) + ')';
   } catch (e) { return null; }
 }
+function picTries(im, url) { let n = 0; im.onerror = function () { const wait = HUB_IMG_RETRY[n++]; if (wait !== undefined) setTimeout(function () { im.src = ''; im.src = url; }, wait); }; im.src = url; return im; }   // map and portrait pictures: a lost request is asked for again
 function hubImgOnce(url) { return new Promise(function (res) { const im = new Image(); im.onload = function () { res(im); }; im.onerror = function () { res(null); }; im.src = url; }); }   // a picture that may well not exist: no retries
 function hubSized(im, j) { return im ? { img: im, w: j && j.size ? j.size[0] : im.width, h: j && j.size ? j.size[1] : im.height } : null; }
 async function hubRoomExtra(room, base, j) {
@@ -1108,6 +1112,8 @@ function updateStreet(dt) {
   const nx = clamp(street.x + vel * dt, hubMinX(), hubMaxX()), moved = Math.abs(nx - street.x);
   if (nx !== street.x + vel * dt) vel = 0;   // the end of the train / platform (not "did not move": a frame of no length keeps her speed)
   heroWalk += moved; heroAnimT += moved / D.HUB.speed;
+  const from = street.walk0 || 0;   // one footfall sound per D.SOUND.stepPx walked
+  if (moved && Math.floor((heroWalk - from) / D.SOUND.stepPx) > Math.floor((heroWalk - moved - from) / D.SOUND.stepPx)) sfx('step');
   street.x = nx; street.vel = vel; street.running = Math.abs(vel) > D.HUB.speed * 1.25;
   if (was && !vel) street.stopT = feel.stopPose + feel.settlePose;
 }
@@ -1132,7 +1138,7 @@ function whoPortrait(who) {
   if (!p) {
     p = portraitOfWho[who] = { img: new Image(), ok: false };
     p.img.onload = function () { p.ok = true; };
-    p.img.src = 'assets/portraits/' + who + '.png';
+    picTries(p.img, 'assets/portraits/' + who + '.png');
   }
   return p;
 }
@@ -1154,7 +1160,7 @@ const bustInfo = {};                          // who -> { face: [x, y, w, h] ins
       for (const w of Object.keys((j && j.who) || {})) {
         const b = bustInfo[w] = { face: j.who[w].face, img: new Image(), ok: false };
         b.img.onload = function () { b.ok = true; };
-        b.img.src = 'assets/bust/' + w + '.png';
+        picTries(b.img, 'assets/bust/' + w + '.png');
       }
     }).catch(function () {});
   } catch (e) { /* no list: everyone keeps the portrait */ }
@@ -1209,6 +1215,7 @@ function endTalk() {
 }
 function talkPress() {
   if (!talk) return;
+  sfx('talk');
   if (I4S3.talkAdvance(talk.s) === 'end') endTalk();
 }
 function talkSkipAll() {
@@ -3348,6 +3355,7 @@ ui.addEventListener('click', function (e) {
   const b = e.target.closest('[data-act]');
   if (!b || b.disabled) return;
   b.blur();
+  Sound.press(b.dataset.act);   // a click, unless the button makes a sound of its own
   act(b.dataset.act, b.dataset.arg);
 });
 ui.addEventListener('input', function (e) { if (e.target.id === 'seedIn') seedText = e.target.value; });
@@ -3639,7 +3647,7 @@ function resetFx() {
   fx.parts.length = 0; fx.nums.length = 0; fx.flashes.length = 0; fx.rings.length = 0; fx.bolts.length = 0;
   fx.lobs.length = 0; fx.beams.length = 0; fx.cones.length = 0; fx.blasts.length = 0; fx.later.length = 0; fx.spr.length = 0; fx.muzzle = null; fx.aim = 0;
   gearFx.reset();
-  bossFx.reset();
+  bossFx.reset(); warmWorm();
   fx.shake = 0; fx.wallFlash = 0; fx.brace = 0; fx.braceDust = 0; fx.heroPush = 0; fx.heroFlash = 0; fx.stunText = 0; fx.skyFlash = 0; fx.warmFlash = 0; fx.tired = 0; fx.zoomCool = 0; fx.hitstop = 0; fx.hsCool = 0; fx.slow = 0; fx.zoom = null; fx.debris.length = 0; fx.corpses.length = 0; fx.fencePcs.length = 0; fx.oilScroll = 0;
   fx.cases.length = 0; fx.kick = {}; fx.head = {}; fx.mags = []; fx.reloadWas = false; fx.heroShotAt = -9; fx.compShotAt = {}; fx.gfx.horn = fx.gfx.marker = fx.gfx.scope = fx.gfx.barrier = 0;
   fx.dust = 0; fx.dustOff = 0; fx.dustWait = 0; fx.ghosts.length = 0; fx.blink = 0; fx.lurch = 0; fx.stopDone = false;
@@ -3690,25 +3698,33 @@ function addCorpse(ev) {
   if (plan) Object.assign(q, { type: ev.type, style: plan.style, t0: plan.t0, len: plan.len, w: ev.w ? ev.w / q.sc : def.w, h: ev.h ? ev.h / q.sc : def.h, seed: Math.abs(Math.round(ev.x)) % 97 });
   const was = lineById.get(ev.id);   // fix-2: the wreck starts where the picture stood in its line, no jump
   if (was) { q.x += was.dx; q.y += was.dy; lineById.delete(ev.id); }
+  if (q.style === 'fall') { FXF.fallBegin(q, D.FIELD.rowY[row] + 6, ev.id); q.dust = FXF.DUSTC[battle.zone]; }   // the glider has its own way down (fxfall.js)
+  else if (q.style) q.dust = FXF.DUSTC[battle && battle.zone] || FXF.DUSTC.other;
   fx.corpses.push(q);
   return true;
 }
 function updateCorpses(dt) {
   for (const q of fx.corpses) {
     q.t += dt;
+    if (q.style === 'fall') {
+      FXF.fallStep(q, dt, wreckVx(q.floor), q.t - q.t0);
+      if (q.fall.hit && q.row == null) q.row = q.land;
+      continue;
+    }
     if (q.air && q.y < q.floor) {
       q.vy += 900 * dt; q.y = Math.min(q.floor, q.y + q.vy * dt);
       if (q.y >= q.floor) q.row = q.land;
     }
     if (q.row != null || q.air) q.x += wreckVx(q.floor) * dt;
     if (q.style && fx.parts.length < FXF.DEATH.partCap) for (const p of FXF.deathEmit(q, dt, q.row != null || q.air ? wreckVx(q.floor) : 0)) fx.parts.push(p);
+    for (const b of FXF.paintedStep(q, stepAt(q.seq, q.t))) gearFx.boom(b.x, b.y, b.r, false, b.kind);
   }
   fx.corpses = fx.corpses.filter(function (q) { return q.t < q.len; });
 }
 function drawCorpses(r) {
   for (const q of fx.corpses) if (q.row === r) {
     const s = stepAt(q.seq, q.t);
-    if (q.style) FXF.drawDeath(ctx, q, s, drawSheet, flashMul());
+    if (q.style) FXF.drawDeath(ctx, q, s, drawSheet, flashMul(), drawFlame);
     else drawSheet(ctx, q.it, s[0], q.x + s[2] * q.sc, q.y + (q.air ? 0 : (s[3] || 0) * q.sc), { scale: q.sc, alpha: clamp((q.len - q.t) / 0.6, 0, 1) });
   }
 }
@@ -3879,7 +3895,7 @@ function headFlash(id) {
   return { x: p.x + Math.cos(a) * m[0] - Math.sin(a) * m[1] + k.x, y: p.y + Math.sin(a) * m[0] + Math.cos(a) * m[1] + k.y, a: a + (id === 'grenade' ? Math.atan2(m[1], m[0]) : 0) };
 }
 function addGearFlash(id, x, y, ang) {
-  const q = ownMuzzle(addSpr('fx/muzzle', x, y, ang, true), id === 'harpoonL' ? 'harpoon' : id === 'grenade' ? 'grenade' : 'turret');
+  const q = ownMuzzle(addSpr('fx/muzzle', x, y, ang, true), id === 'harpoonL' ? 'linegun' : id === 'grenade' ? 'grenade' : 'turret');
   if (q && headFlash(id)) q.head = id;
 }
 function ownMuzzle(q, kind) { if (q) { q.muzzle = kind; q.seed = Math.random() * 97 | 0; q.dur = gearFx.muzzleTime(kind); q.rate = 1; } return q; }
@@ -4041,6 +4057,34 @@ function visibleShotMuzzle(e) {
   }
   return compVisibleMuzzle(c);
 }
+function shooterOf(e) {
+  if (e.who === 'hero') return 'hero';
+  const list = e.who === 'turret' ? battle.turrets || [] : battle.comps;
+  return list.find(function (k) { return e.who === 'turret' ? k.slot === e.slot : k.type === e.who; }) || null;
+}
+function barrelTip(w) {
+  if (w === 'hero' || w.type) return drawnTip.get(w) || null;
+  const g = yardArtOf(), m = g && yardDrawX(w, g) != null ? yardArtMuzzle(w) : null;
+  return m ? { x: m.x, y: m.y, a: w._va == null ? HEAD_REST : w._va } : null;
+}
+function tagRounds(e, shown) {
+  const mine = battle.bullets.filter(function (bu) { return bu.owner === e.who && bu._ox == null && (e.who !== 'turret' || bu.slot === e.slot); });
+  let sx = 0, sy = 0;
+  for (const bu of mine) { sx += bu.vx; sy += bu.vy; }
+  const way = Math.atan2(sy, sx), by = shown || e.who === 'turret' ? shooterOf(e) : null;   // way = the middle of the spread
+  for (const bu of mine) { bu._ox = e.x; bu._oy = e.y; bu._way = way; bu._by = by; }
+}
+function roundSlide(bu) {   // how far the round still is from the rules' line, and how far its streak is still turned
+  if (bu._dx == null) {
+    const t = bu._by === 'hero' || bu._by.type ? null : bu._by, g = t && yardArtOf();
+    let m = barrelTip(bu._by);
+    if (!m && g && yardDrawX(t, g) == null) { const c = yardCountSpot(); m = { x: c.x, y: c.y, a: bu._way }; }   // a turret that is only counted
+    bu._dx = m ? m.x - bu._ox : 0; bu._dy = m ? m.y - bu._oy : 0;
+    bu._da = m ? clamp(Math.atan2(Math.sin(m.a - bu._way), Math.cos(m.a - bu._way)), -0.35, 0.35) : 0;
+  }
+  const k = Math.max(0, 1 - Math.hypot(bu.x - bu._ox, bu.y - bu._oy) / Math.max(D.TRACER.blend, 2 * Math.hypot(bu._dx, bu._dy)));
+  return { x: bu._dx * k, y: bu._dy * k, a: bu._da * k };
+}
 function gearBoxes(b) {   // v0.7.7.2 (16): the drawn side gear as screen boxes (the same spots and pictures drawGearArt uses, car bob included)
   const out = [];
   if (!b || !b.equip) return out;
@@ -4066,19 +4110,21 @@ function onEvents(evs) {
     for (const e of evs) if (e.t === 'kill') { kn++; kx += e.x; ky += e.y; }
     if (kn >= D.HITFEEL.zoomKills) startZoom(kx / kn, ky / kn); }
   for (const e of evs) {
+    Sound.event(e, battle);   // which sound a name stands for, and the sounds that have no name here (src/sound.js)
     switch (e.t) {
       case 'shot': {
         let noFlash = false;
-        { const vm = visibleShotMuzzle(e); if (vm) { e.x = vm.x; e.y = vm.y; } else if (vm === null) break;   // v0.7.6.1: the flash sits on the barrel tip as drawn (null = that shooter is hidden: no flash)
+        { const vm = visibleShotMuzzle(e); tagRounds(e, !!vm); if (vm) { e.x = vm.x; e.y = vm.y; } else if (vm === null) break;   // v0.7.6.1: the flash sits on the barrel tip as drawn (null = that shooter is hidden: no flash)
           if (vm && e.who !== 'hero') {   // a companion's barrel tip hidden behind another person (art is wider than the box): no flash through that body
             const P = D.ART.v761.person, others = personBoxes(battle).filter(function (bx, i) { return i === 0 || battle.comps[i - 1].type !== e.who; }).map(function (bx) { return { x0: bx.x0 - P.tipPad, x1: bx.x1 + P.tipPad, y0: bx.y0, y1: bx.y1 }; });
             noFlash = C.pointCovered(vm.x, vm.y, others); } }
         const man = e.who === 'hero' || battle.comps.some(function (k) { return k.type === e.who; });   // fix-3 E3: a person's flash and smoke are drawn at their depth (drawManFx), so the side gear covers them
         if (!noFlash) {
-          const q = ownMuzzle(addSpr('fx/muzzle', e.x, e.y, e.a), e.who === 'hero' ? e.gun || battle.hero.gun : e.who === 'sniper' ? 'sniper' : 'comp'), f = { x: e.x, y: e.y, a: e.a, life: 0.05, big: e.who === 'hero' ? (e.gun === 'shotgun' ? 1.6 : e.gun === 'rifle' ? 1.3 : e.gun === 'harpoon' ? 0.6 : 1) : e.who === 'sniper' ? 1.2 : 0.6, color: e.burning ? FIRE_COLOR : null };
+          const q = ownMuzzle(addSpr('fx/muzzle', e.x, e.y, e.a), e.who === 'hero' ? e.gun || battle.hero.gun : e.who), f = { x: e.x, y: e.y, a: e.a, life: 0.05, big: e.who === 'hero' ? (e.gun === 'shotgun' ? 1.6 : e.gun === 'rifle' ? 1.3 : e.gun === 'harpoon' ? 0.6 : 1) : e.who === 'sniper' ? 1.2 : 0.6, color: e.burning ? FIRE_COLOR : null };
           if (q) { q.burn = !!e.burning; q.man = man; }
           fx.flashes.push(f);
-          if (e.who === 'hero') { f.follow = e.gun || battle.hero.gun; if (q) q.follow = f.follow; }   // the hero can walk while it burns: followHeroFlash keeps it on the barrel
+          const hold = e.who === 'hero' ? e.gun || battle.hero.gun : shooterOf(e);
+          if (hold) { f.follow = hold; if (q) q.follow = hold; }
         }
         if (e.who === 'hero') {
           sfx(GUN_SOUND[e.gun] || 'shoot');
@@ -4125,7 +4171,8 @@ function onEvents(evs) {
         else if (e.id === 'fuelcan' || e.id === 'mine') sfx('crate');
         else if (e.id === 'barrier') sfx('place');
         else if (e.id === 'turret') {
-          ownMuzzle(addSpr('fx/muzzle', e.x, e.y, ang, false), 'turret'); sfx('compShot');
+          const q = ownMuzzle(addSpr('fx/muzzle', e.x, e.y, ang, false), 'turret'); sfx('compShot');
+          if (q && headFlash('turret')) q.head = 'turret';   // v0.11d: it stays on the head while the head swings the last bit
           const tp = headPivot('turret', true);
           if (tp && fx.cases.length < D.ART.casing.max) fx.cases.push({ x: tp.x - 6, y: tp.y - 6, vx: -40 - Math.random() * 50, vy: -110 - Math.random() * 60, t: 0, hit: 0, red: false, floor: tp.y + 22 });
         }
@@ -4141,7 +4188,7 @@ function onEvents(evs) {
         const life = big ? 0.5 : 0.32;   // the rules send this when the thing lands: show it at once
         fx.blasts.push({ x: e.x, y: e.y, r: e.r, life: life, total: life, color: col });   // the light of the place reads this list
         addShake(gearBoom ? (big ? 9 : 4) : Math.min(10, 2 + e.r / 30));
-        gearFx.boom(e.x, e.y, e.r, big, gearBoom ? null : e.src === 'cart' ? 'cart' : 'mini');
+        gearFx.boom(e.x, e.y, e.r, big, gearBoom ? (e.src === 'mine' ? 'mine' : null) : e.src === 'cart' ? 'cart' : 'mini');
         if (big) startZoom(e.x, e.y);   // 12-24: grenades and mines go off all the time, no zoom for them
         if (big) fx.warmFlash = 0.08;   // a short warm blink, the screen never greys out
         sfx(e.src === 'mine' ? 'mine' : 'bomb');
@@ -4234,8 +4281,7 @@ function onEvents(evs) {
         sfx('wallHit');
         break;
       case 'bomb':
-        fx.rings.push({ x: e.x, y: e.y, r: 6, max: 46, life: 0.3, total: 0.3, color: '#ff9a5c' });
-        burst(e.x, e.y, 12, '#ffa45c', 260, 0.5, 600, 3);
+        gearFx.boom(e.x, e.y, D.BOMB.warnR, false, 'shell', e.y);   // bursts on the deck like any blast, only small
         addShake(FEEL.shakeBomb);
         sfx('bomb');
         if (e.hitHero) fx.stunText = D.HERO.stunTime + 0.3;
@@ -4492,7 +4538,7 @@ function stepBattle(dt) {
   const at = mendSpot();
   if (at) {
     weldT += dt;
-    if (weldT >= 1.5) { weldT = 0; if (fx.nums.length < 80) fx.nums.push({ x: at.x, y: at.y - 8, v: '+', life: FEEL.dmgNumberLife, color: '#7fe38f', big: true }); }
+    if (weldT >= 1.5) { weldT = 0; sfx('weld'); if (fx.nums.length < 80) fx.nums.push({ x: at.x, y: at.y - 8, v: '+', life: FEEL.dmgNumberLife, color: '#7fe38f', big: true }); }
   } else weldT = 0;
 }
 function update(dt) {
@@ -4544,7 +4590,8 @@ function frame(now) {
   const reps = (scene === 'battle' && !overlay && !cheatBusy) ? Cheat.state.speed : 1;   // v0.7.5: fast forward = several updates per picture
   for (let i = 0; i < reps; i++) update(dt);
   if (cheatPanel) cheatPanel.refresh(run, scene);
-  Music.frame(D, { scene: scene, overlay: overlay, talk: !!talk, battle: battle, zone: zoneKey(), speed: Cheat.state.speed, final: finalResult && finalResult.final && finalResult.final.outcome }, settings.music);
+  Sound.frame({ scene: scene, overlay: overlay, battle: battle, speed: Cheat.state.speed }, settings.volume);
+  Music.frame(D, { scene: scene, overlay: overlay, talk: !!talk, battle: battle, zone: zoneKey(), next: run && !run.ended ? C.zoneOf(run, run.day) : 'home', speed: Cheat.state.speed, final: finalResult && finalResult.final && finalResult.final.outcome }, settings.music);
   draw();
   padSync();
   tipShow();
@@ -6267,6 +6314,12 @@ function calmStand(who, x, fy, face, seed, armed) {   // arrived at Green Valley
   ctx.restore();
   return true;
 }
+const drawnTip = new Map();   // who ('hero', a companion, a turret) -> the barrel tip where it was last painted
+function noteTip(who, p, o, lean) {
+  const m = muzzleAt(p, o);
+  if (lean) m.x += lean / D.HIT5.leanH * (m.y - o.y);   // the shove lean drawn round the person
+  drawnTip.set(who, { x: m.x, y: m.y, a: (o.face < 0 ? 180 - m.deg : m.deg) * DEG });
+}
 function drawHeroSmall(b, p, armed) {
   if (!armed && calmStand(walkerId(), b.hero.x, B.heroFeetY() + D.HERO.art.footDropCombat, b.hero.face === -1 ? -1 : 1, 0, function () { drawHeroSmall(b, p, true); })) return;
   const h = b.hero, now = b.time, a = B.heroArm(b), face = a.face;
@@ -6302,6 +6355,7 @@ function drawHeroSmall(b, p, armed) {
   const lean = (fx.heroPush > 0 ? face * D.HIT5.lean : 0) - (fx.brace > 0 ? D.HIT5.brace : 0);
   const body = bodyGlide(p, 'hero', o, now, heroWalk);
   o.upper = body.upper; o.hip = body.hip; o.lean = body.lean;
+  noteTip('hero', p, o, lean);
   PPL().shadow(ctx, o.x, o.y);
   if (lean) { ctx.save(); ctx.translate(o.x, o.y); ctx.transform(1, 0, lean / D.HIT5.leanH, 1, 0, 0); ctx.translate(-o.x, -o.y); }
   PPL().edge(ctx, function (g) { drawSmall(g, p, o); }, o.x, o.y, darkPlace(), b.comps.length > 0);
@@ -6350,6 +6404,7 @@ function drawCompSmall(c, sm, fy, armed) {
   }
   const body = bodyGlide(p, c.type, o, now, walked);
   o.upper = body.upper; o.hip = body.hip; o.lean = body.lean;
+  noteTip(c, p, o, 0);
   PPL().shadow(ctx, o.x, o.y);
   PPL().edge(ctx, function (g) { drawSmall(g, p, o); }, o.x, o.y, darkPlace(), battle.comps.some(function (q) { return q.x < c.x; }));
   drawSmall(ctx, p, o);
@@ -6656,6 +6711,12 @@ const WORM_SOIL = {   // ramp: source lightness -> rgb
 };
 const wormSoil = () => (onBridge() ? 'plank' : zoneKey() === 'sand' ? 'sand' : null);   // null: the picture's own dark soil
 const soilSheets = {};   // soil -> { src, canvas }: the worm sheet with its soil recoloured, built once
+function warmWorm() {
+  if (!battle || !run || D.BOSS_DAYS[run.day] !== 'shark') return;
+  const W0 = BG.slots().bosses.worm; if (!W0 || !W0.img) return;
+  const soil = wormSoil(), img = soil ? wormSoilImg(W0, soil) : W0.img, cell = W0.meta.cell;
+  bossFx.rim(whiteOf(img)); bossFx.span(img, 0, cell[0], cell[1]);
+}
 function wormSoilImg(W0, soil) {
   const had = soilSheets[soil], ramp = WORM_SOIL[soil].ramp;
   if (had && had.src === W0.img) return had.canvas;
@@ -7526,8 +7587,10 @@ function drawBullets(b, people) {
   const bH = artOf('proj/harpoon'), TR = D.TRACER;
   for (const bu of b.bullets) {
     if (manShot(bu) !== people) continue;
+    let px = bu.x, py = bu.y, way = Math.atan2(bu.vy, bu.vx);
+    if (bu._by) { const s = roundSlide(bu); px += s.x; py += s.y; way += s.a; }
     if (bu.harpoon && bH) {
-      let hx = bu.x;
+      let hx = px;
       if (bu.owner === 'eq:harpoonL') {   // 12-24 (13): the launcher's picture may stand aside: its shot leaves the drawn mouth and joins the rules' line
         if (bu._ox == null) {
           const gi = b.equip.findIndex(function (q) { return q && q.id === 'harpoonL'; });
@@ -7535,23 +7598,15 @@ function drawBullets(b, people) {
         }
         hx += bu._dx * Math.max(0, 1 - Math.hypot(bu.x - bu._ox, bu.y - bu._oy) / TR.blend);
       }
-      drawTip(ctx, bH, hx, bu.y, Math.atan2(bu.vy, bu.vx), null); continue;
+      drawTip(ctx, bH, hx, py, way, null); continue;
     }
-    if (A.on && bu.gun === 'harpoon' && bu.owner === 'hero') { gearFx.drawDart(bu.x, bu.y, Math.atan2(bu.vy, bu.vx), bu.burn ? FIRE_COLOR : bu.crit ? CRIT_COLOR : null); continue; }
+    if (A.on && bu.gun === 'harpoon' && bu.owner === 'hero') { gearFx.drawDart(px, py, way, bu.burn ? FIRE_COLOR : bu.crit ? CRIT_COLOR : null); continue; }
     if (A.on) {   // v0.7.5: bullets are drawn in code (art off = the old lines below)
-      const sp = Math.hypot(bu.vx, bu.vy) || 1, ux = bu.vx / sp, uy = bu.vy / sp;
-      let bx = bu.x, by = bu.y;
+      const ux = Math.cos(way), uy = Math.sin(way);
+      let bx = px, by = py;
       if (bu.owner === 'eq:turret') {   // the rules start it at the machine spot: slide it from the real gear muzzle onto its line over the first TR.blend px
         if (bu._ox == null) { const gm = gearMuzzlePos('turret'); bu._ox = bu.x; bu._oy = bu.y; bu._dx = gm ? gm.x - bu.x : 0; bu._dy = gm ? gm.y - bu.y : 0; }
         const kk = Math.max(0, 1 - Math.hypot(bu.x - bu._ox, bu.y - bu._oy) / TR.blend); bx += bu._dx * kk; by += bu._dy * kk;
-      }
-      if (bu.owner === 'turret' && bu.slot != null) {   // a moved (or only counted) station turret: the shot leaves the drawn place and joins its line
-        if (bu._ox == null) {
-          const t = (b.turrets || []).find(function (k) { return k.slot === bu.slot; }), yg = t && yardArtOf(), x = yg ? yardDrawX(t, yg) : undefined;
-          bu._ox = bu.x; bu._oy = bu.y; bu._dx = 0; bu._dy = 0;
-          if (x === null) { const c = yardCountSpot(); bu._dx = c.x - bu.x; bu._dy = c.y - bu.y; } else if (x !== undefined) bu._dx = x - t.x;
-        }
-        const kk = Math.max(0, 1 - Math.hypot(bu.x - bu._ox, bu.y - bu._oy) / Math.max(TR.blend, Math.abs(bu._dx) * 2)); bx += bu._dx * kk; by += bu._dy * kk;
       }
       const big = bu.owner === 'sniper' || bu.gun === 'rifle' || bu.owner === 'boss';
       const col = bu.burn ? FIRE_COLOR : bu.crit ? CRIT_COLOR : bu.owner === 'boss' ? '#ff9a7a' : ownerColor(bu.owner);
@@ -7808,11 +7863,15 @@ function drawSlowMarks(b) {
 }
 
 function followHeroFlash() {
-  let m = null;
+  let hero = null;
   for (const list of [fx.spr, fx.flashes]) for (const f of list) {
     if (!f.follow) continue;
-    if (!m) { const v = visibleShotMuzzle({ who: 'hero', gun: f.follow }); if (!v) return; m = { x: v.x, y: v.y, a: B.heroArm(battle).picAng }; }
-    f.x = m.x; f.y = m.y; f.a = m.a;
+    let m;
+    if (typeof f.follow === 'string') {
+      if (!hero) { const v = visibleShotMuzzle({ who: 'hero', gun: f.follow }); if (!v) continue; hero = drawnTip.get('hero') || { x: v.x, y: v.y, a: B.heroArm(battle).picAng }; }   // v0.11d: the barrel of the frame just painted
+      m = hero;
+    } else m = barrelTip(f.follow);
+    if (m) { f.x = m.x; f.y = m.y; f.a = m.a; }
   }
 }
 
@@ -9039,6 +9098,14 @@ function drawHDNight(cam) {
 }
 
 window.I4GAME = {
+  events: function (evs) { onEvents(evs); },   // for tests and captures: play battle events without the battle
+  muzzles: function () {   // for tests: the living muzzle flashes and where the barrel tips were last painted
+    const tip = function (who) { const t = drawnTip.get(who); return t ? { x: t.x, y: t.y, a: t.a } : null; };
+    return { flashes: fx.spr.filter(function (q) { return q.muzzle; }).map(function (q) { return { kind: q.muzzle, x: q.x, y: q.y, a: q.a, t: q.t }; }),
+      hero: tip('hero'), comps: battle ? battle.comps.map(function (c) { return { type: c.type, tip: tip(c) }; }) : [],
+      turrets: battle ? (battle.turrets || []).map(function (t) { return yardArtMuzzle(t); }) : [],
+      rounds: battle ? battle.bullets.filter(function (u) { return u._by && u._dx != null; }).map(function (u) { return { who: u.owner, x: u._ox + u._dx, y: u._oy + u._dy, a: u._way + u._da }; }) : [] };
+  },
   headAngle: function (id) { return Math.round(headState(id).a * 180 / Math.PI); },   // read-only, for checking that gun heads do not shake
   get scene() { return scene; },
   get overlay() { return overlay; },

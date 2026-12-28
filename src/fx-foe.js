@@ -1,3 +1,6 @@
+import * as FALLFX from './fxfall.js?v=0.11e';   // the shot-down glider
+export function fallBegin(q, groundY, id) { FALLFX.begin(q, groundY, id); }
+export function fallStep(q, dt, vx, u) { FALLFX.step(q, dt, vx, u); }
 
 
 export const HIT = { knockT: 0.13, markT: 0.11, whiteGap: 0.16, whiteT: 0.035, whiteA: 0.13, bossWhiteA: 0.12, bossGap: 0.15, keep: 3, pull: 0.55 };
@@ -140,31 +143,29 @@ export const DEATH = {
   style: {
     rat: 'ash', grunt: 'ash', runner: 'ash', beetle: 'ash', swift: 'ash', bear: 'ash',
     ant: 'sand', locust: 'sand', digworm: 'sand', scorpion: 'sand',
-    cart: 'wreck', bike: 'wreck', truck: 'wreck', hooktruck: 'wreck', glider: 'wreck',
+    cart: 'wreck', bike: 'wreck', truck: 'wreck', hooktruck: 'wreck', glider: 'fall',
     flyer: 'spark', patrol: 'spark', lamp: 'spark', shield: 'spark', gate: 'spark',
   },
-  run: { ash: 1.15, sand: 1.0, wreck: 1.8, spark: 1.7 },   // seconds after the style starts
+  run: { ash: 1.15, sand: 1.0, wreck: 1.8, spark: 1.7, fall: 2.6 },   // seconds after the style starts
   partCap: 380,   // no new death particles above this many on screen
   wreck: {
     cart: { tip: 0.9, hop: 18, back: 55, wheels: 2, wheel: 11, plates: 3, fire: 1 },
     bike: { tip: 1.25, hop: 26, back: 70, wheels: 1, wheel: 17, plates: 2, fire: 1 },
     truck: { tip: 0.13, hop: 7, back: 40, wheels: 2, wheel: 17, plates: 4, fire: 1.6 },
     hooktruck: { tip: 0.09, hop: 5, back: 34, wheels: 2, wheel: 24, plates: 4, fire: 2 },
-    glider: { tip: 0.7, hop: 0, back: 60, wheels: 0, wheel: 0, plates: 4, fire: 1 },
   },
   riders: {
     bike: {
       cut: [[82, 28], [115, 30], [128, 48], [144, 60], [144, 78], [126, 82], [122, 98], [112, 102], [108, 86], [98, 74], [76, 66], [74, 50], [80, 40]],
       hole: [[96, 70], [124, 74], [126, 84], [120, 98], [106, 98], [100, 80]], mid: [106, 62],
     },
-    glider: { cut: [[34, 105], [182, 105], [182, 162], [34, 162]], hole: null, mid: [106, 134] },
   },
 };
 export function deathStyle(type) { return DEATH.style[type] || null; }
 export function deathPlan(type, seq) {
   const style = deathStyle(type); if (!style) return null;
   let last = 0; for (let i = 0; i < seq.length - 1; i++) last += seq[i][1];   // start of the lying frame
-  const t0 = style === 'ash' ? last + 0.08 : style === 'sand' ? Math.min(last, 0.3) : style === 'wreck' ? 0.08 : 0.1;
+  const t0 = style === 'ash' ? last + 0.08 : style === 'sand' ? Math.min(last, 0.3) : style === 'wreck' ? 0.08 : style === 'fall' ? 0 : 0.1;
   return { style: style, t0: t0, len: t0 + DEATH.run[style] };
 }
 function unit(v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
@@ -225,7 +226,7 @@ export function deathEmit(q, dt, vx, rnd) {
     }
     if (u < 1.3) often('n1', 16 * wide, function () {
       add(x + P.back + (R() - 0.5) * w * 0.6, foot - h * (0.5 + R() * 0.3), vx * 0.7 + R() * 30, -35 - R() * 40, 0.6 + R() * 0.4,
-        R() < 0.5 ? '#2c2523' : '#4a403c', 5 + Math.floor(R() * 4), -30);
+        R() < 0.5 ? '#2c2523' : '#4a403c', 2 + Math.floor(R() * 3), -30);
     });
   } else if (q.style === 'spark') {
     if (P.arc) often('n1', 26 * wide, function () {
@@ -233,7 +234,7 @@ export function deathEmit(q, dt, vx, rnd) {
       add(x + (R() - 0.5) * w * 0.7, foot - h * (0.25 + R() * 0.6), vx + Math.cos(a) * s, Math.sin(a) * s, 0.14 + R() * 0.18, R() < 0.5 ? '#bff8ff' : '#5fd8ff', 2, 700);
     });
     if (u > 0.5 && u < 1.4) often('n2', 9 * wide, function () {
-      add(x + (R() - 0.5) * w * 0.5, foot - h * 0.75, vx * 0.7 + R() * 14, -25 - R() * 30, 0.6 + R() * 0.4, R() < 0.5 ? '#3a3a40' : '#57565c', 4 + Math.floor(R() * 3), -20);
+      add(x + (R() - 0.5) * w * 0.5, foot - h * 0.75, vx * 0.7 + R() * 14, -25 - R() * 30, 0.6 + R() * 0.4, R() < 0.5 ? '#3a3a40' : '#57565c', 2 + Math.floor(R() * 3), -20);
     });
   }
   return out;
@@ -257,7 +258,8 @@ function poly(ctx, pts, ox, oy, sc) {
   pts.forEach(function (p, i) { if (i) ctx.lineTo(ox + p[0] * sc, oy + p[1] * sc); else ctx.moveTo(ox + p[0] * sc, oy + p[1] * sc); });
   ctx.closePath();
 }
-export function drawDeath(ctx, q, s, draw, mul) {
+export function drawDeath(ctx, q, s, draw, mul, flame) {   // flame: the game's pixel flame, for burning wrecks
+  if (q.style === 'fall') return FALLFX.draw(ctx, q, q.dust || DUSTC.home);   // the shot-down glider draws itself (fxfall.js)
   const P = deathPose(q), sc = q.sc, it = q.it, o = { scale: sc };
   const rider = DEATH.riders[q.type], frame = rider ? q.seq[0][0] : s[0];
   const x = Math.round(q.x + (rider ? 0 : s[2] * sc) + P.back), foot = Math.round(q.y + (q.air || rider ? 0 : (s[3] || 0) * sc));
@@ -285,7 +287,7 @@ export function drawDeath(ctx, q, s, draw, mul) {
       ctx.fillStyle = '#d9bb82'; ctx.beginPath(); ctx.ellipse(x - w * 0.08, ground, w * 0.34, 1 + 4 * P.mound, 0, Math.PI, 0); ctx.fill();
     }
   } else if (q.style === 'wreck') {
-    drawRig(ctx, q, P, draw, frame, x, foot, ox, oy, rider);
+    drawRig(ctx, q, P, draw, frame, x, foot, ox, oy, rider, flame);
   } else {
     ctx.save();
     ctx.translate(x, foot); ctx.rotate(P.rot); ctx.scale(1, P.squash); ctx.translate(-x, -foot);
@@ -295,6 +297,11 @@ export function drawDeath(ctx, q, s, draw, mul) {
     if (P.arc) drawArcs(ctx, q, x, foot, w, h, 0.45 + 0.55 * (mul == null ? 1 : mul));
   }
   ctx.restore();
+  if (q.puffs) {
+    ctx.save(); ctx.globalAlpha *= P.alpha;
+    drawPuffs(ctx, q, x, foot, q.dust || DUSTC.other);
+    ctx.restore();
+  }
 }
 function drawArcs(ctx, q, x, foot, w, h, strength) {
   const tick = Math.floor(q.t / 0.06), path = [], big = Math.max(1, Math.min(2, w / 130)), n = Math.round(3 * big * big * 0.8 + 0.6);   // a big machine shorts out in more places
@@ -314,7 +321,7 @@ function drawArcs(ctx, q, x, foot, w, h, strength) {
   }
   ctx.globalAlpha = base;
 }
-function drawRig(ctx, q, P, draw, frame, x, foot, ox, oy, rider) {
+function drawRig(ctx, q, P, draw, frame, x, foot, ox, oy, rider, flame) {
   const sc = q.sc, it = q.it, o = { scale: sc }, w = q.w * sc, h = q.h * sc, k = DEATH.wreck[q.type] || DEATH.wreck.cart, base = ctx.globalAlpha;
   const cy = foot - h * 0.4;
   const lift = Math.max(0, Math.sin(P.rot) * w * 0.4 + Math.cos(P.rot) * h * 0.4 - h * 0.4);
@@ -326,26 +333,20 @@ function drawRig(ctx, q, P, draw, frame, x, foot, ox, oy, rider) {
   }
   draw(ctx, it, frame, x, foot, o);
   if (P.dark > 0) { ctx.globalAlpha = base * P.dark; draw(ctx, tintSheet(it, 'dead'), frame, x, foot, o); ctx.globalAlpha = base; }
-  if (P.u > 0) drawFire(ctx, q, x, foot, w, h, k.fire);
   ctx.restore();
+  if (P.u > 0) drawFire(ctx, q, x, foot, w, h, k.fire, { y: cy - lift + P.hop, rot: P.rot }, flame);
   if (rider) drawRider(ctx, q, P, draw, frame, x, foot, rider);
   drawPieces(ctx, q, P, x - P.back, foot, k);
 }
-function drawFire(ctx, q, x, foot, w, h, size) {
-  const tick = Math.floor(q.t / 0.07), grow = unit((q.t - q.t0) / 0.2) * unit((q.len - q.t) / 0.5);
+function drawFire(ctx, q, x, foot, w, h, size, turn, flame) {
+  if (!flame) return;
+  const grow = unit((q.t - q.t0) / 0.2) * unit((q.len - q.t) / 0.5), c = Math.cos(turn.rot), s = Math.sin(turn.rot);
+  const even4 = (v) => Math.round(v / 4) * 4, was = ctx.globalAlpha;
   for (let i = 0; i < 3; i++) {
-    const fx = x + (i - 1) * w * 0.24, fy = foot - h * (0.42 + 0.09 * (i % 2));
-    const tall = (13 + noise(tick, i + q.seed) * 15) * size * grow, half = (6 + noise(tick + 2, i) * 4) * size * grow, lean = 4 + noise(tick + 5, i) * 8;
-    for (const layer of [['#e8501c', 1, 1], ['#ff9a2e', 0.68, 0.7], ['#ffe79a', 0.4, 0.45]]) {
-      ctx.fillStyle = layer[0]; ctx.beginPath();
-      ctx.moveTo(fx - half * layer[1], fy);
-      ctx.lineTo(fx - half * layer[1] * 0.4, fy - tall * layer[2] * 0.55);
-      ctx.lineTo(fx + lean * layer[2], fy - tall * layer[2]);
-      ctx.lineTo(fx + half * layer[1] * 0.7, fy - tall * layer[2] * 0.4);
-      ctx.lineTo(fx + half * layer[1], fy);
-      ctx.lineTo(fx, fy + half * layer[1] * 0.5);
-      ctx.closePath(); ctx.fill();
-    }
+    const px = (i - 1) * w * 0.24, py = -h * (0.02 + 0.09 * (i % 2));   // from the wreck's middle
+    const tall = even4((22 + (i % 2) * 10) * size * grow), wide = even4((i % 2 ? 20 : 16) * size * grow);
+    if (tall >= 4) flame(x + px * c - py * s, turn.y + px * s + py * c + 4, tall, wide, q.t, (q.seed || 0) + i * 3, was);
+    ctx.globalAlpha = was;
   }
 }
 function drawRider(ctx, q, P, draw, frame, x, foot, rider) {
@@ -381,7 +382,7 @@ function drawPieces(ctx, q, P, x, foot, k) {
     const up = bounceY(h * 0.55 + (ground - foot), 130 + 200 * noise(i + 5, q.seed), 900, u, 0.35);
     ctx.save(); ctx.translate(sx + vx * t, ground - 3 - up); ctx.rotate(t * (6 + 8 * noise(i + 7, q.seed)));
     ctx.fillStyle = '#1c0f12'; ctx.fillRect(-size / 2 - 1, -size / 3 - 1, size + 2, size * 0.66 + 2);
-    ctx.fillStyle = q.type === 'glider' ? (i % 2 ? '#a5302f' : '#7d2a2c') : ['#8a3a33', '#5b3438', '#b07a2a'][i % 3]; ctx.fillRect(-size / 2, -size / 3, size, size * 0.66);
+    ctx.fillStyle = ['#8a3a33', '#5b3438', '#b07a2a'][i % 3]; ctx.fillRect(-size / 2, -size / 3, size, size * 0.66);
     ctx.restore();
   }
 }
@@ -458,9 +459,12 @@ export function lumpPixels(data, W, H, cw, ch) {
   }
   return out;
 }
-const cleaned = new WeakMap();   // sheet -> the same sheet without the lumps (built once)
+const cleaned = new WeakMap();   // sheet -> the same sheet without the lumps and the painted effects (built once)
 export function cleanSheet(it, type) {
-  if (!it || !RIG[type] || typeof document === 'undefined') return it;
+  if (!it || typeof document === 'undefined') return it;
+  const seq = it.meta && it.meta.death_seq;
+  const dying = seq && PAINT.keep.indexOf(type) < 0 ? seq.map((s) => s[0]) : null;
+  if (!RIG[type] && !dying) return it;
   let out = cleaned.get(it);
   if (out) return out;
   out = it;
@@ -469,12 +473,216 @@ export function cleanSheet(it, type) {
     const g = c.getContext('2d', { willReadFrequently: true });
     g.drawImage(it.img, 0, 0);
     const d = g.getImageData(0, 0, c.width, c.height);
-    for (const i of lumpPixels(d.data, c.width, c.height, it.cw, it.ch)) d.data[i * 4 + 3] = 0;
-    g.putImageData(d, 0, 0);
-    out = Object.assign({}, it, { img: c, copies: null });   // its own flash and burning copies
+    const lumps = RIG[type] ? lumpPixels(d.data, c.width, c.height, it.cw, it.ch) : [];
+    for (const i of lumps) d.data[i * 4 + 3] = 0;
+    const paint = dying ? cleanPaint(d.data, c.width, it.cw, it.ch, it.ax, it.ay, dying) : null;
+    if (lumps.length || paint) {
+      g.putImageData(d, 0, 0);
+      out = Object.assign({}, it, { img: c, copies: null, paint: paint });   // its own flash and burning copies
+    }
   } catch (err) { /* keep the painted sheet */ }
   cleaned.set(it, out);
   return out;
+}
+
+export const PAINT = {
+  star: [[214, 92, 40], [248, 166, 58], [255, 236, 168]],                        // the exact colours they were painted in
+  puff: [[116, 100, 108], [139, 121, 126], [167, 148, 147], [118, 101, 107]],
+  keep: ['glider'],   // its fall is made from these frames and stays as it is
+  reach: 40,          // how far to look for the body around a painted dot
+  least: 14,          // smaller patches (loose flecks) are only removed
+};
+function paintOf(data, i) {
+  if (data[i * 4 + 3] <= 20) return 0;
+  const r = data[i * 4], g = data[i * 4 + 1], b = data[i * 4 + 2];
+  for (let k = 1; k <= 2; k++) for (const c of k === 1 ? PAINT.star : PAINT.puff) if (Math.abs(r - c[0]) < 2 && Math.abs(g - c[1]) < 2 && Math.abs(b - c[2]) < 2) return k;
+  return 0;
+}
+function underPaint(data, W, cw, ch, f, list) {
+  const out = new Int32Array(cw * ch).fill(-1), painted = new Uint8Array(cw * ch), seen = new Uint8Array(cw * ch);
+  for (const p of list) painted[p] = 1;
+  const count = Math.floor(W / cw), at = (g, x, y) => y * W + g * cw + x;
+  for (const first of list) {
+    if (seen[first]) continue;
+    const patch = [first], ring = [];
+    seen[first] = 1;
+    const near = new Set();
+    for (let i = 0; i < patch.length; i++) {
+      const x = patch[i] % cw, y = (patch[i] - x) / cw;
+      for (let dy = -4; dy <= 4; dy++) for (let dx = -4; dx <= 4; dx++) {
+        const nx = x + dx, ny = y + dy, j = ny * cw + nx;
+        if (nx < 0 || nx >= cw || ny < 0 || ny >= ch) continue;
+        if (painted[j]) { if (!seen[j] && Math.abs(dx) < 3 && Math.abs(dy) < 3) { seen[j] = 1; patch.push(j); } }
+        else if (data[at(f, nx, ny) * 4 + 3] > 20) near.add(j);
+      }
+    }
+    const every = Math.max(1, Math.floor(near.size / 90));
+    let n = 0;
+    for (const j of near) if (n++ % every === 0) ring.push(j);
+    if (ring.length < 12) continue;
+    let best = 0.7, from = -1, ox = 0, oy = 0;
+    for (let g = 0; g < count && best < 0.86; g++) {
+      if (g === f) continue;
+      for (let sy = -4; sy <= 4; sy++) for (let sx = -4; sx <= 4; sx++) {
+        let hit = 0, miss = 0;
+        const most = ring.length * (1 - best);
+        for (let i = 0; i < ring.length && miss <= most; i++) {
+          const x = ring[i] % cw, y = (ring[i] - x) / cw, nx = x + sx, ny = y + sy;
+          const a = at(f, x, y) * 4, b = at(g, nx, ny) * 4;
+          if (nx >= 0 && nx < cw && ny >= 0 && ny < ch && data[b + 3] > 20 && Math.abs(data[a] - data[b]) + Math.abs(data[a + 1] - data[b + 1]) + Math.abs(data[a + 2] - data[b + 2]) < 36) hit++;
+          else miss++;
+        }
+        if (hit / ring.length > best) { best = hit / ring.length; from = g; ox = sx; oy = sy; }
+      }
+    }
+    if (from < 0) continue;
+    for (const p of patch) {
+      const x = p % cw + ox, y = Math.floor(p / cw) + oy;
+      if (x >= 0 && x < cw && y >= 0 && y < ch && !paintOf(data, at(from, x, y))) out[p] = at(from, x, y);
+    }
+  }
+  return out;
+}
+
+export function cleanPaint(data, W, cw, ch, ax, ay, frames) {
+  let found = null;
+  for (const f of new Set(frames)) {
+    const x0 = f * cw, at = (x, y) => y * W + x0 + x, mark = new Uint8Array(cw * ch), list = [];
+    for (let y = 0; y < ch; y++) for (let x = 0; x < cw; x++) { const k = paintOf(data, at(x, y)); if (k) { mark[y * cw + x] = k; list.push(y * cw + x); } }
+    if (!list.length) continue;
+    const spots = { star: [], puff: [] }, seen = new Uint8Array(cw * ch);
+    for (const first of list) {
+      if (seen[first]) continue;
+      const k = mark[first], stack = [first]; let n = 0, lx = cw, hx = 0, ly = ch, hy = 0;
+      seen[first] = 1;
+      while (stack.length) {
+        const p = stack.pop(), x = p % cw, y = (p - x) / cw;
+        n++; lx = Math.min(lx, x); hx = Math.max(hx, x); ly = Math.min(ly, y); hy = Math.max(hy, y);
+        for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
+          const nx = x + dx, ny = y + dy, j = ny * cw + nx;
+          if (nx >= 0 && nx < cw && ny >= 0 && ny < ch && !seen[j] && mark[j] === k) { seen[j] = 1; stack.push(j); }
+        }
+      }
+      if (n >= PAINT.least) spots[k === 1 ? 'star' : 'puff'].push({ x: Math.round((lx + hx) / 2) - ax, y: hy - ay, w: hx - lx + 1, h: hy - ly + 1, n: n });
+    }
+    spots.star.sort((a, b) => b.n - a.n); spots.puff.sort((a, b) => b.n - a.n);
+    const body = (x, y) => x >= 0 && x < cw && y >= 0 && y < ch && !mark[y * cw + x] && data[at(x, y) * 4 + 3] > 20;
+    const ray = (x, y, dx, dy) => { for (let s = 1; s <= PAINT.reach; s++) if (body(x + dx * s, y + dy * s)) return 1; return 0; };
+    const inside = new Uint8Array(cw * ch);
+    for (const p of list) { const x = p % cw, y = (p - x) / cw; inside[p] = ray(x, y, -1, 0) + ray(x, y, 1, 0) + ray(x, y, 0, -1) + ray(x, y, 0, 1) >= 3 ? 1 : 0; }
+    const src = new Int32Array(cw * ch).fill(-1);
+    let front = [];
+    for (const p of list) {
+      if (!inside[p]) continue;
+      const x = p % cw, y = (p - x) / cw;
+      for (const [dx, dy] of [[0, -1], [-1, 0], [1, 0], [0, 1]]) if (body(x + dx, y + dy)) { src[p] = (y + dy) * cw + x + dx; front.push(p); break; }
+    }
+    for (let i = 0; i < front.length; i++) {
+      const p = front[i], x = p % cw, y = (p - x) / cw;
+      for (const [dx, dy] of [[0, -1], [-1, 0], [1, 0], [0, 1]]) {
+        const nx = x + dx, ny = y + dy, j = ny * cw + nx;
+        if (nx >= 0 && nx < cw && ny >= 0 && ny < ch && inside[j] && src[j] < 0) { src[j] = src[p]; front.push(j); }
+      }
+    }
+    const real = underPaint(data, W, cw, ch, f, list);
+    const burnt = (x, y, p) => mark[p] === 1 && vnoise(x / 4 + f, y / 4) > 0.55;
+    for (const p of list) {
+      const x = p % cw, y = (p - x) / cw, i = at(x, y) * 4;
+      if (real[p] >= 0) {
+        const j = real[p] * 4, shade = burnt(x, y, p) ? 0.68 : 1;
+        data[i] = data[j] * shade; data[i + 1] = data[j + 1] * shade; data[i + 2] = data[j + 2] * shade; data[i + 3] = data[j + 3];
+        continue;
+      }
+      if (src[p] < 0) { data[i + 3] = 0; continue; }
+      const sx = src[p] % cw, j = at(sx, (src[p] - sx) / cw) * 4, shade = burnt(x, y, p) ? 0.6 : 0.86;
+      data[i] = data[j] * shade; data[i + 1] = data[j + 1] * shade; data[i + 2] = data[j + 2] * shade; data[i + 3] = 255;
+    }
+    (found || (found = {}))[f] = spots;
+  }
+  return found;
+}
+
+export const PUFF = { sizes: [24, 40, 60, 84], sets: 3, frames: 10, life: 0.8 };
+function vnoise(x, y) {
+  const i = Math.floor(x), j = Math.floor(y);
+  let u = x - i, v = y - j;
+  u = u * u * (3 - 2 * u); v = v * v * (3 - 2 * v);
+  const a = noise(i, j), b = noise(i + 1, j), c = noise(i, j + 1), d = noise(i + 1, j + 1);
+  return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
+}
+export function puffPixels(size, set, frame) {
+  const w = size, h = Math.round(size * 0.62), tone = new Uint8Array(w * h), age = frame / (PUFF.frames - 1), seed = set * 17.3 + 3.1;
+  const rx = w * (0.16 + 0.04 * age), ry = h * (0.27 + 0.1 * age);
+  const lobes = [-1, 0, 1].map((s) => [w / 2 + s * w * (0.19 + 0.15 * age) + (noise(seed, s) - 0.5) * w * 0.14,
+    h - ry * (s ? 0.6 : 0.9) - age * h * (0.1 + 0.22 * noise(s, seed)), 0.66 + 0.42 * noise(seed + 5, s)]);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const cx = (x >> 1) * 2 + 1, cy = (y >> 1) * 2 + 1;   // worked out in clumps of two dots, cut in single ones
+    let val = -9, top = 0;
+    for (const l of lobes) {
+      const dx = (cx - l[0]) / (rx * l[2]), dy = (cy - l[1]) / (ry * l[2]), v = 1 - dx * dx - dy * dy;
+      if (v > val) { val = v; top = dy; }
+    }
+    val += (vnoise(cx / 6 + seed, cy / 6 + age * 1.6) - 0.5) * (2.1 + age) + (vnoise(x / 2.5 - seed, y / 2.5) - 0.5) * 0.8 - age * age * 0.7;
+    if (val <= 0.12) continue;
+    if (val < 0.34 + age * 0.3 && ((x >> 1) + (y >> 1)) % 2) continue;   // a ragged, dotted edge
+    if (vnoise(cx / 4.5 - seed * 2, cy / 4.5 + age * 2.2) > 0.76 - age * 0.34) continue;   // holes open from inside
+    const lit = -top + (vnoise(cx / 5 + 9, cy / 5 + seed) - 0.5) * 1.7;
+    tone[y * w + x] = lit > 0.62 ? 3 : lit > -0.1 ? 2 : 1;
+  }
+  return { w: w, h: h, tone: tone };
+}
+const puffs = new Map();
+function puffSprite(color, si, set, frame) {
+  const key = color + si + '.' + set + '.' + frame;
+  let c = puffs.get(key);
+  if (c) return c;
+  const P = puffPixels(PUFF.sizes[si], set, frame), n = parseInt(color.slice(1), 16), rgb = [n >> 16, n >> 8 & 255, n & 255];
+  c = document.createElement('canvas'); c.width = P.w; c.height = P.h;
+  const g = c.getContext('2d'), img = g.createImageData(P.w, P.h), ink = [42, 34, 38], mix = [0.68, 0.56, 0.44];
+  for (let p = 0; p < P.tone.length; p++) {
+    const t = P.tone[p];
+    if (!t) continue;
+    for (let k = 0; k < 3; k++) img.data[p * 4 + k] = rgb[k] + (ink[k] - rgb[k]) * mix[t - 1];
+    img.data[p * 4 + 3] = 255;
+  }
+  g.putImageData(img, 0, 0);
+  puffs.set(key, c);
+  return c;
+}
+
+export function paintedStep(q, s) {
+  const paint = q.it && q.it.paint, out = [];
+  if (!paint || !s || q.seen === s[0] || (q.t0 != null && q.t < q.t0)) return out;
+  q.seen = s[0];
+  const here = paint[s[0]];
+  if (!here) return out;
+  const sc = q.sc, rider = DEATH.riders[q.type], big = q.type === 'truck' || q.type === 'hooktruck';
+  const x = q.x + (rider ? 0 : s[2] * sc) + (q.style ? deathPose(q).back : 0), foot = q.y + (q.air || rider ? 0 : (s[3] || 0) * sc);
+  const star = here.star[0];
+  if (star && q.type !== 'cart') {
+    if (!q.booms) { q.booms = 1; q.boomAt = q.t; out.push({ x: x + star.x * sc, y: foot + (star.y - star.h / 2) * sc, r: big ? 60 : 40, kind: big ? 'cart' : 'shell' }); }
+    else if (big && q.booms < 2 && q.t - q.boomAt > 0.2) { q.booms = 2; out.push({ x: x + star.x * sc, y: foot + (star.y - star.h / 2) * sc, r: 40, kind: 'shell' }); }
+  }
+  const list = q.puffs || (q.puffs = []);
+  for (const p of here.puff.slice(0, 4)) {
+    const wide = p.w * sc;
+    if (list.length >= 10 || list.some((o) => q.t - o.t0 < 0.3 && Math.abs(o.dx - p.x * sc) < wide * 0.6)) continue;
+    let si = 0;
+    while (si < PUFF.sizes.length - 1 && PUFF.sizes[si] < wide) si++;
+    list.push({ dx: p.x * sc, dy: p.y * sc + 1, t0: q.t, si: si, set: ((q.seed || 0) + list.length) % PUFF.sets });
+  }
+  return out;
+}
+function drawPuffs(ctx, q, x, foot, color) {
+  if (!q.puffs || typeof document === 'undefined') return;
+  for (const p of q.puffs) {
+    const age = (q.t - p.t0) / PUFF.life;
+    if (age < 0 || age >= 1) continue;
+    const c = puffSprite(color, p.si, p.set, Math.floor(age * PUFF.frames)), was = ctx.globalAlpha;
+    ctx.globalAlpha = was * 0.8;   // dust, not a solid lump: the ground shows through
+    ctx.drawImage(c, Math.round(x + p.dx - c.width / 2), Math.round(foot + p.dy - c.height));
+    ctx.globalAlpha = was;
+  }
 }
 
 function blob(ctx, x, y, r) {

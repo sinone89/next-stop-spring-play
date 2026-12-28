@@ -18,8 +18,7 @@ function disc(c, x, y, r, col) {   // a blocky disc
 }
 function noise(a, b) { const s = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return s - Math.floor(s); }
 import { planBoom, drawBoom, prewarm, KINDS } from './fxboom.js';
-import { drawLump } from './fxsheet.js?v=0.11d';
-import { drawStream, warmStream } from './fxflame.js?v=0.11d';
+import { drawStream, warmStream } from './fxflame.js?v=0.11e';
 import { dotsOf, widthOf, heightOf, put, putPart } from './dots.js';
 export function markHalf(rw, rh) { return Math.max(14, Math.min(40, Math.round(Math.max(rw, rh)) + 4)); }
 
@@ -317,14 +316,6 @@ export function createGearFx(h) {
     else flame.end = { x: flame.end.x + (aim.x - flame.end.x) * 0.3, y: flame.end.y + (aim.y - flame.end.y) * 0.3, ground: aim.ground };
     const E = flame.end, reach = Math.hypot(E.x - m.x, E.y - m.y), c1x = m.x + ux * reach * 0.55, c1y = m.y + uy * reach * 0.55;
     const at = function (u) { const v = 1 - u; return { x: v * v * m.x + 2 * v * u * c1x + u * u * E.x, y: v * v * m.y + 2 * v * u * c1y + u * u * E.y }; };
-    const puffs = [];
-    if (grow >= 0.7) {
-      const vx = h.groundVx();
-      for (let k = 0; k < 9; k++) {   // dark smoke rolling off the top of the fire ball, swept back and thinning as it climbs
-        const ph = (clock * 1.1 + k / 9) % 1;
-        puffs.push({ x: E.x - 24 + (noise(k, 14) - 0.5) * 40 * (0.5 + ph) + Math.min(vx, 260) * ph * ph * 0.34, y: E.y - 42 - ph * 64 + (noise(k, 12) - 0.5) * 10, r: 9 + ph * 13, ph: ph, v: k });
-      }
-    }
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
     const gr = ctx.createRadialGradient(m.x, m.y, 4, m.x, m.y, 90);
@@ -333,16 +324,7 @@ export function createGearFx(h) {
     ctx.fillStyle = 'rgba(255,120,40,' + (0.12 * fade * grow).toFixed(3) + ')';
     ctx.beginPath(); ctx.ellipse(E.x - ux * reach * 0.25, D.FIELD.groundY - 3, reach * 0.42, 9, 0, 0, Math.PI * 2); ctx.fill();   // the floor below lights up
     ctx.restore();
-    if (puffs.length) {
-      ctx.save();
-      puffs.sort(function (p, q) { return q.ph - p.ph; });
-      for (const p of puffs) {
-        ctx.globalAlpha = fade * 0.88 * Math.min(1, (1 - p.ph) * 1.6);
-        drawLump(ctx, p.ph < 0.55 ? 'smoke1' : 'smoke0', p.v, p.x, p.y, p.r, false);
-      }
-      ctx.restore();
-    }
-    drawStream(ctx, { m: m, c: { x: c1x, y: c1y }, e: E, clock: clock, grow: grow, fade: fade, coarse: h.coarse, W: D.SCREEN.W, H: D.SCREEN.H, noise: noise, vnoise: vnoise });
+    drawStream(ctx, { m: m, c: { x: c1x, y: c1y }, e: E, clock: clock, grow: grow, fade: fade, drift: h.groundVx(), coarse: h.coarse, W: D.SCREEN.W, H: D.SCREEN.H, noise: noise, vnoise: vnoise });
     for (let i = 0; i < 16; i++) {   // sparks: short streaks thrown along the jet, falling away from it
       const sp = 1.4 + noise(i, 5), u = (noise(i, 3) + clock * sp) % 1, k = noise(i, Math.floor(clock * sp + noise(i, 3))) - 0.5;
       if (u > grow) continue;
@@ -617,9 +599,10 @@ export function createGearFx(h) {
   }
   function ramp01(v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
 
-  function boom(x, y, r, big, kind) {
+  function boom(x, y, r, big, kind, floor) {   // floor: what it burst on, when that is not the ground
     const k = KINDS[kind] ? kind : big ? 'fuel' : 'bomb', seed = ((x * 7 + y * 13) | 0) % 97 + (boomN = (boomN + 1) % 1000) * 31;
-    booms.push({ x: x, y: y, r: r, big: !!big, t: 0, life: KINDS[k].stay, seed: seed, plan: planBoom(x, y, r, k, seed, D.FIELD.groundY) });
+    booms.push({ x: x, y: y, r: r, big: !!big, t: 0, life: KINDS[k].stay, seed: seed, plan: planBoom(x, y, r, k, seed, floor || D.FIELD.groundY) });
+    if (floor) booms[booms.length - 1].plan.floor = floor;
     if (booms.length > 14) booms.shift();
   }
   function drawScorch() {
@@ -752,9 +735,10 @@ export function createGearFx(h) {
     } else welding = false;
   }
 
-  const MUZZLE_T = { pistol: 0.11, shotgun: 0.3, rifle: 0.12, harpoon: 0.32, sniper: 0.15, comp: 0.09, turret: 0.1, grenade: 0.3 };
+  const MUZZLE_T = { pistol: 0.2, shotgun: 0.32, rifle: 0.26, harpoon: 0.3, sniper: 0.15, comp: 0.09, turret: 0.14, grenade: 0.3,
+                     gunner: 0.14, hordea: 0.2, natans: 0.3, aparine: 0.3, linegun: 0.32 };   // gunner .. aparine: the companions' own guns; linegun: the side gear's line launcher
   const FIRE = ['#fff8e0', '#ffd24a', '#ff7a2a', '#b83c1c'], BURN = ['#fff0d0', '#ffa23a', '#e8421c', '#8a1d12'], COLD = ['#ffffff', '#d4ecff', '#8cc4ff', '#4a7fd0'];
-  const MUZZLE_GLOW = { pistol: 40, shotgun: 74, rifle: 56, sniper: 60, comp: 32, turret: 44, grenade: 58 };   // reach of the light on the air round the muzzle (px)
+  const MUZZLE_GLOW = { pistol: 40, shotgun: 74, rifle: 56, sniper: 60, comp: 32, turret: 44, grenade: 58, gunner: 36, hordea: 42, aparine: 34 };   // reach of the light on the air round the muzzle (px)
   function muzzleTime(kind) { return MUZZLE_T[kind] || MUZZLE_T.comp; }
   function cells(x, y, ang, u0, u1, vh, pick) {
     const ca = Math.cos(ang), sa = Math.sin(ang), xs = [x + ca * u0 - sa * -vh, x + ca * u0 - sa * vh, x + ca * u1 - sa * -vh, x + ca * u1 - sa * vh], ys = [y + sa * u0 + ca * -vh, y + sa * u0 + ca * vh, y + sa * u1 + ca * -vh, y + sa * u1 + ca * vh];
@@ -766,18 +750,86 @@ export function createGearFx(h) {
   }
   const MP = h.coarse ? 1 : 0.5, MRUN = 8;
   function fsnap(v) { return Math.round(v / MP) * MP; }
-  function dots(x, y, ang, u0, u1, vh, pick) {
+  function dots(x, y, ang, u0, u1, vh, pick, size) {
+    const d = size || MP, on = function (v) { return Math.round(v / d) * d; };
     const ca = Math.cos(ang), sa = Math.sin(ang), xs = [x + ca * u0 + sa * vh, x + ca * u0 - sa * vh, x + ca * u1 + sa * vh, x + ca * u1 - sa * vh], ys = [y + sa * u0 - ca * vh, y + sa * u0 + ca * vh, y + sa * u1 - ca * vh, y + sa * u1 + ca * vh];
-    const x0 = fsnap(Math.min(xs[0], xs[1], xs[2], xs[3])), x1 = Math.max(xs[0], xs[1], xs[2], xs[3]), y1 = Math.max(ys[0], ys[1], ys[2], ys[3]);
-    for (let py = fsnap(Math.min(ys[0], ys[1], ys[2], ys[3])); py <= y1; py += MP) {
+    const x0 = on(Math.min(xs[0], xs[1], xs[2], xs[3])), x1 = Math.max(xs[0], xs[1], xs[2], xs[3]), y1 = Math.max(ys[0], ys[1], ys[2], ys[3]);
+    for (let py = on(Math.min(ys[0], ys[1], ys[2], ys[3])); py <= y1; py += d) {
       let run = null, from = 0, n = 0;
-      for (let px = x0; px <= x1 + MP; px += MP) {
-        const dx = px + MP / 2 - x, dy = py + MP / 2 - y, col = px <= x1 ? pick(dx * ca + dy * sa, dy * ca - dx * sa) : null;
+      for (let px = x0; px <= x1 + d; px += d) {
+        const dx = px + d / 2 - x, dy = py + d / 2 - y, col = px <= x1 ? pick(dx * ca + dy * sa, dy * ca - dx * sa, px, py) : null;
         if (col === run && n < MRUN) { n++; continue; }
-        if (run) { ctx.fillStyle = run; ctx.fillRect(from, py, n * MP, MP); }
+        if (run) { ctx.fillStyle = run; ctx.fillRect(from, py, n * d, d); }
         run = col; from = px; n = 1;
       }
     }
+  }
+  const DOT = 1, BARREL = 1.8, LIT_UP = { rifle: 0.12, shotgun: 0.3, pistol: 0.1, hordea: 0.1, gunner: 0.1, aparine: 0.1, turret: 0.1 };
+  const AIR = ['#ffffff', '#e4eef2', '#bccdd8', '#8797a8'], VAPOUR = ['#f4f9fb', '#c2d3dc', '#8797a8'], POWDER_WISP = ['#d6c8b0', '#b9a894', '#7d6e63'];
+  const NO_FIRE = { harpoon: 1, natans: 1, linegun: 1 };   // the line guns throw with pressed gas
+  function lightAge(kind, k) { return LIT_UP[kind] ? k * MUZZLE_T[kind] / LIT_UP[kind] : k; }   // the light round the muzzle goes out with the fire, not with the smoke
+  function ragged(u, side, seed) { const a = u / 4, i = Math.floor(a), f = a - i; return noise(i, side + seed) * (1 - f) + noise(i + 1, side + seed) * f; }
+  function flameTone(pal, heat, px, py) {
+    const t = heat + ((px + py) & 1 ? 0.045 : -0.045);   // neighbouring tones are mixed dot by dot
+    return t > 0.66 ? pal[0] : t > 0.46 ? pal[1] : t > 0.2 ? pal[2] : pal[3];
+  }
+  function blade(x, y, ang, len, peak, swell, pal, seed, step) {
+    const root = Math.min(BARREL, peak);
+    dots(x, y, ang, 0, len, peak * 1.4 + 2, function (u, v, px, py) {
+      if (u < 0 || u > len) return null;
+      let w = u < swell ? root + (peak - root) * u / swell : peak * Math.pow((len - u) / (len - swell), 0.75);
+      if (u > 2.5) w *= 0.6 + 0.8 * ragged(u, v > 0 ? 1 : 2, seed);
+      const av = Math.abs(v), e = Math.max(0.55, w);
+      if (av > e || (step && u > len * 0.34 && ragged(u * 1.7, 5, seed) < 0.16 + 0.17 * step)) return null;   // it breaks into flecks
+      return flameTone(pal, (1 - av / e * 0.66) * (1 - u / len * 0.6) + 0.04 - step * 0.2, px, py);
+    }, DOT);
+  }
+  function fan(x, y, ang, reach, pal, seed, step) {
+    const APEX = -2.6, HALF = 0.76, tongues = [];
+    for (let i = 0; i < 7; i++) tongues.push([(i - 3) * 0.22 + (noise(i, seed) - 0.5) * 0.14, reach * (1 - Math.abs(i - 3) * 0.06) * (0.62 + 0.55 * noise(i + 11, seed)), (0.16 + 0.1 * noise(i + 23, seed)) * (1 - step * 0.22)]);
+    dots(x, y, ang, 0, reach * 1.2, reach * 0.86, function (u, v, px, py) {
+      if (u < 0) return null;
+      const du = u - APEX, a = Math.atan2(v, du);
+      if (a > HALF || a < -HALF) return null;
+      const r = Math.sqrt(du * du + v * v);
+      let end = step ? 0 : reach * 0.34 * (1 - Math.abs(a) * 0.6);
+      for (let i = 0; i < 7; i++) { const q = tongues[i], o = Math.abs(a - q[0]) / q[2]; if (o < 1) end = Math.max(end, q[1] * Math.pow(1 - o, 0.6)); }
+      if (r > end) return null;
+      const t = r / end;
+      if (step && Math.abs(a) > (step === 1 ? 0.13 : 0.07) && t < (step === 1 ? 0.3 : 0.6) + 0.2 * ragged(r + a * 20, 7, seed)) return null;
+      if (step === 2 && ragged(r * 2.2 + a * 31, 9, seed) < 0.62) return null;
+      return flameTone(pal, (1 - t * 0.82) * (1 - Math.abs(a) * 0.72) + 0.04 - step * 0.09, px, py);
+    }, DOT);
+  }
+  function wisp(x, y, ang, g, reach, wide, seed, drift, tones, rise) {   // g = 0..1 through the smoke's life
+    const ca = Math.cos(ang), sa = Math.sin(ang), list = [], run = reach * (0.4 + 0.6 * Math.sqrt(g)), tone = tones || POWDER_WISP, up0 = rise == null ? 15 : rise;
+    let x0 = 0, x1 = 0, up = 0, down = 0;
+    for (let i = 0; i <= 11; i++) {
+      const s = i / 11, r = BARREL + (wide - BARREL) * s * (0.45 + 0.55 * g) * (0.35 + 1.15 * noise(i, seed + 5));
+      const cx = ca * run * s + drift * s * s, cy = sa * run * s - up0 * g * s * s + Math.sin(s * 6 + seed) * 2.4 * s;
+      list.push([cx, cy, r, s]);
+      const e = r * 1.15; x0 = Math.min(x0, cx - e); x1 = Math.max(x1, cx + e); up = Math.min(up, cy - e); down = Math.max(down, cy + e);   // the torn edge reaches a little past the circle
+    }
+    ctx.globalAlpha = g > 0.7 ? 0.55 : 0.78;
+    dots(x, y, 0, x0, x1, Math.max(-up, down), function (u, v, px, py) {
+      let best = 1.3, at = null;
+      for (let i = 0; i < list.length; i++) { const q = list[i], du = u - q[0], dv = v - q[1], d = (du * du + dv * dv) / (q[2] * q[2]); if (d < best) { best = d; at = q; } }
+      if (!at) return null;
+      const grain = ragged(u * 1.6 + v * 0.7, Math.floor((v - u * 0.3) / 3) + 40, seed);
+      if (at[3] > 0.12 && (best > 0.45 + grain * 0.85 || grain < (g * 1.15 - 0.16) * (0.4 + at[3]))) return null;   // torn edge from the start, holes as it thins
+      const lift = (v - at[1]) / at[2] + (ragged(u * 2.3 - v, Math.floor((v + u * 0.4) / 4) + 70, seed) - 0.5) * 1.1 + ((px + py) & 1 ? 0.09 : -0.09);
+      return lift < -0.35 ? tone[0] : lift > 0.4 ? tone[2] : tone[1];
+    }, DOT);
+    ctx.globalAlpha = 1;
+  }
+  function burst(x, y, ang, step, len, side, turn, peak, swell, pal, seed) {
+    if (side[step]) for (const way of [-1, 1]) blade(x, y, ang + way * turn, side[step] * (0.85 + 0.3 * noise(way + 3, seed)), 2.4, 3.5, pal, seed + way * 7, step);
+    blade(x, y, ang, len[step] * (0.9 + 0.2 * noise(1, seed)), step < 2 ? peak : peak * 0.6, step < 2 ? swell : swell * 0.5, pal, seed, Math.min(step, 1));
+  }
+  function vent(x, y, ang, k, T, seed, size) {
+    const step = Math.floor(k * T * 30 + 1e-6);
+    wisp(x, y, ang, ramp01(k * 1.1), 52 * size, 9, seed, h.groundVx() * k * T * 0.5, VAPOUR, 9);
+    if (step < 3) burst(x, y, ang, step, [44 * size, 30 * size, 13 * size], [14 * size, 10 * size, 0], 0.95, 3.6, 10, AIR, seed);
   }
   function fdisc(x, y, r, col) {
     ctx.fillStyle = col;
@@ -797,64 +849,48 @@ export function createGearFx(h) {
       return d < 0.4 && t < 0.55 ? pal[0] : d < 0.68 && t < 0.78 ? pal[1] : pal[2];
     });
   }
-  function smoke(x, y, r, alpha, seed, tone) {
-    if (alpha <= 0.02 || r < 1) return;
-    ctx.globalAlpha = alpha;
-    const puffs = [[0, 0, 0.8], [-0.45, 0.2, 0.55], [0.5, 0.12 - 0.3 * noise(seed, 3), 0.55]];
-    dots(x, y, 0, -r * 1.1, r * 1.1, r * 1.1, function (u, v) {
-      let best = 9, lift = 0;
-      for (let i = 0; i < puffs.length; i++) {
-        const q = puffs[i], du = u - q[0] * r, dv = v - q[1] * r;
-        let d = Math.sqrt(du * du + dv * dv) / (q[2] * r);
-        if (d > 0.75 && d < 1.25) { const turn = Math.atan2(dv, du); d /= 1 + 0.13 * Math.sin(turn * 5 + seed + i * 2) + 0.08 * Math.sin(turn * 9 - seed); }   // a lumpy edge, not a disc
-        if (d < best) { best = d; lift = dv / (q[2] * r) + du / (q[2] * r) * 0.4; }
-      }
-      return best > 1 ? null : best > 0.82 && lift > 0.2 ? SMOKE_EDGE : lift < -0.55 ? SMOKE_LIT : lift < 0.1 ? tone[0] : tone[1];
-    });
-    ctx.globalAlpha = 1;
-  }
-  const SMOKE_LIT = '#d6c8b0', SMOKE_EDGE = '#57484a';
   function drawMuzzle(kind, x, y, ang, k, seed, burning) {
     if (!(k < 1)) return;
     const f = h.flashMul(), dim = f >= 1 ? 1 : 0.7, pal = burning ? BURN : kind === 'sniper' ? COLD : FIRE;
     const ca = Math.cos(ang), sa = Math.sin(ang), at = function (u, v) { return { x: x + ca * u - sa * v, y: y + sa * u + ca * v }; };
-    if (kind !== 'harpoon' && k < 0.6) { const p = at(MUZZLE_GLOW[kind] * 0.35 || 9, 0); heatGlow(p.x, p.y, (MUZZLE_GLOW[kind] || MUZZLE_GLOW.comp) * (1 - k * 0.5), 0.6 * (1 - k), kind === 'sniper' && !burning ? '140,196,255' : '255,160,70'); }
+    const lit = lightAge(kind, k), T = MUZZLE_T[kind] || MUZZLE_T.comp, t = k * T, step = Math.floor(t * 30 + 1e-6);
+    const smokeAfter = function (from, reach, wide) { if (t > from) wisp(x, y, ang, ramp01((t - from) / (T - from)), reach * dim, wide, seed, h.groundVx() * k * 0.05); };
+    if (!NO_FIRE[kind] && lit < 0.6) { const p = at(MUZZLE_GLOW[kind] * 0.35 || 9, 0); heatGlow(p.x, p.y, (MUZZLE_GLOW[kind] || MUZZLE_GLOW.comp) * (1 - lit * 0.5), 0.6 * (1 - lit), kind === 'sniper' && !burning ? '140,196,255' : '255,160,70'); }
     ctx.save();
-    if (kind === 'harpoon') {   // no fire: the line gun vents pressed gas sideways and back. fix-4 (6): round puffs that drift back with the ground
-      const grow = Math.sqrt(k), drift = h.groundVx() * k * MUZZLE_T.harpoon * 0.9;
+    if (kind === 'harpoon' || kind === 'natans') {
+      vent(x, y, ang, k, T, seed, (kind === 'natans' ? 0.85 : 1) * dim);
+    } else if (kind === 'linegun') {   // the side gear's launcher vents pressed gas sideways and back. fix-4 (6): round puffs that drift back with the ground
+      const grow = Math.sqrt(k), drift = h.groundVx() * k * T * 0.9;
       paintSmoke([[-4, 8 + grow * 22, 7], [-4, -(8 + grow * 22), 7], [10 + grow * 24, 0, 6], [-10 - grow * 20, -4, 5]].map(function (p, i) {
         const q = at(p[0], p[1]), r = (p[2] + grow * 7) * dim;
         return [q.x + drift, q.y - k * 8, r, r * 0.9, ramp01(k * 1.4 - 0.4), ramp01(k * 1.5 - 0.6), seed + i * 5];
       }), 0.9 * (1 - k * k), VENT, 1);
       if (k < 0.22) tongue(x, y, ang, 20 * dim, 7, COLD, seed);
-    } else if (kind === 'shotgun') {   // a wide fan with stray pellets of fire, then a fat cloud
-      if (k < 0.42) {
-        const reach = 74 * (0.78 + k * 0.7) * dim, hot = k < 0.2;
-        const jag = []; for (let i = 0; i < 18; i++) jag.push(noise(i, seed));
-        const far = reach * reach * 1.11;
-        dots(x, y, ang, -4, reach + 8, reach * 0.8, function (u, v) {
-          const r2 = u * u + v * v;
-          if (r2 < 36) return hot ? pal[0] : pal[1];
-          if (r2 > far || u <= 0 || v > u * 0.92 || -v > u * 0.92) return null;   // most of the box is empty: leave before the slow sums
-          const r = Math.sqrt(r2), a = Math.atan2(v, u);
-          if (Math.abs(a) > 0.74) return null;
-          const n = (a + 1) * 9, i = Math.floor(n), f = n - i, end = reach * (0.5 + 0.55 * (jag[i] * (1 - f) + jag[i + 1] * f)) * (1 - Math.abs(a) * 0.35), t = r / end;
-          return t > 1 ? null : (1 - t) * end < 1.4 ? pal[3] : hot && t < 0.45 && Math.abs(a) < 0.38 ? pal[0] : t < 0.7 && Math.abs(a) < 0.5 ? pal[1] : pal[2];
-        });
+    } else if (kind === 'shotgun') {   // v0.11d: a wide torn fan for two or three steps, a few burning grains, then smoke out of the same muzzle
+      if (t > 0.05) wisp(x, y, ang, ramp01((t - 0.05) / (T - 0.05)), 62 * dim, 12, seed, h.groundVx() * k * 0.06);
+      if (step < 3) fan(x, y, ang, [72, 74, 52][step] * dim, pal, seed, step);
+      if (t < 0.17) for (let i = 0; i < 9; i++) {
+        const a = (noise(i, seed + 2) - 0.5) * 1.2, r = 30 + noise(i + 7, seed) * 34 + t * 260, p = at(Math.cos(a) * r, Math.sin(a) * r);
+        const n = t < 0.07 ? 4 : t < 0.12 ? 3 : 1;
+        for (let d = 0; d < n; d++) { ctx.fillStyle = d === n - 1 ? pal[0] : d ? pal[1] : pal[2]; ctx.fillRect(Math.round(p.x + Math.cos(ang + a) * d), Math.round(p.y + Math.sin(ang + a) * d + t * t * 90), DOT, DOT); }
       }
-      if (k < 0.7) for (let i = 0; i < 9; i++) {
-        const a = (noise(i, seed) - 0.5) * 1.15, r = 34 + noise(i + 7, seed) * 30 + k * 70, c = Math.cos(a) * r, s = Math.sin(a) * r, p = at(c, s);
-        const n = k < 0.4 ? 5 : 3; for (let d = 0; d < n; d++) { ctx.fillStyle = d > n - 2 ? pal[0] : d > 1 ? pal[1] : pal[2]; ctx.fillRect(fsnap(p.x + Math.cos(a) * d), fsnap(p.y + Math.sin(a) * d), 1, 1); }
+    } else if (kind === 'rifle') {   // v0.11d: a thin long lance and two short side branches, both from the muzzle brake; then a thread of smoke
+      smokeAfter(0.05, 40, 6.5);
+      if (step < 3) {
+        const len = [78, 60, 17][step] * dim * (0.92 + 0.16 * noise(1, seed)), side = [21, 15, 0][step] * dim;
+        if (side) for (const way of [-1, 1]) blade(x, y, ang + way * 1.25, side * (0.85 + 0.3 * noise(way + 3, seed)), 2.6, 5, pal, seed + way * 7, step);
+        blade(x, y, ang, len, step < 2 ? 4.4 : 2.6, step < 2 ? 13 : 5, pal, seed, Math.min(step, 1));
       }
-      if (k > 0.22) for (let i = 0; i < 3; i++) { const p = at(14 + i * 13 + k * 12, (i - 1) * 8); smoke(p.x, p.y - (k - 0.22) * 20, 7 + i + k * 7, (1 - k) * 0.85, seed + i * 3, ['#b9a894', '#7d6e63']); }
-    } else if (kind === 'rifle') {   // a long thin lance and two short jets out of the muzzle brake
-      const s = k < 0.45 ? 1 : k < 0.75 ? 0.7 : 0;
-      if (s) { if (k < 0.55) { tongue(x, y, ang - 1.4, 26 * s * dim, 4.6, pal, seed + 1); tongue(x, y, ang + 1.4, 26 * s * dim, 4.6, pal, seed + 2); } tongue(x, y, ang, 80 * s * dim, 7, pal, seed); if (k < 0.3) { fdisc(x, y, 6, pal[1]); fdisc(x, y, 4.5, pal[0]); } }
-      else smoke(x + ca * 20, y + sa * 20 - 3, 7, 0.7 * (1 - k) * 3, seed, ['#b9a894', '#7d6e63']);
-    } else if (kind === 'sniper') {   // cold white needle with a cross glint
-      const s = k < 0.4 ? 1 : k < 0.7 ? 0.65 : 0.35;
-      tongue(x, y, ang, 74 * s * dim, 4.6, pal, seed);
-      if (k < 0.55) { const g = fsnap(24 * (1 - k) * dim), gx = fsnap(x), gy = fsnap(y); for (const q of [[pal[2], 1, 0.5], [pal[1], 0.66, 1], [pal[0], 0.36, 1.5]]) { const l = fsnap(g * q[1]); ctx.fillStyle = q[0]; ctx.fillRect(gx - q[2] / 2, gy - l, q[2], l * 2); ctx.fillRect(gx - l, gy - q[2] / 2, l * 2, q[2]); } fdisc(x, y, 4, pal[0]); }
+    } else if (kind === 'sniper') {   // puncta: a cold blue needle with a cross glint, and the grain of the beam dotted along the barrel line
+      const s = k < 0.4 ? 1 : k < 0.7 ? 0.65 : 0.35, len = 74 * s * dim;
+      blade(x, y, ang, len, 3.8, 9, pal, seed, step > 1 ? 1 : 0);
+      for (let i = 0; i < 12; i++) {
+        if (noise(i, seed + 9) < k * 1.1 - 0.1) continue;
+        const p = at(20 + i * 8 + noise(i + 5, seed) * 4 + k * 30, (i & 1 ? 1 : -1) * (2.4 + 2.6 * noise(i + 3, seed) * (1 + k)));
+        ctx.fillStyle = i % 3 ? pal[2] : pal[1];
+        ctx.fillRect(Math.round(p.x), Math.round(p.y), i % 3 ? DOT : DOT * 2, DOT);
+      }
+      if (k < 0.55) { const g = fsnap(24 * (1 - k) * dim), gx = fsnap(x), gy = fsnap(y); for (const q of [[pal[2], 1, 0.5], [pal[1], 0.66, 1], [pal[0], 0.36, 1.5]]) { const l = fsnap(g * q[1]); ctx.fillStyle = q[0]; ctx.fillRect(gx - q[2] / 2, gy - l, q[2], l * 2); ctx.fillRect(gx - l, gy - q[2] / 2, l * 2, q[2]); } }
     } else if (kind === 'grenade') {   // a launcher thumps: one short glow, then a round belch of smoke
       if (k < 0.4) { tongue(x, y, ang, 40 * (1 - k) * dim, 13, pal, seed); fdisc(x, y, 8 * (1 - k) * dim, pal[1]); fdisc(x, y, 5 * (1 - k) * dim, pal[0]); }
       const drift = h.groundVx() * k * MUZZLE_T.grenade * 0.7;
@@ -862,19 +898,35 @@ export function createGearFx(h) {
         const p = at(6 + i * 9 + k * 16, (i - 1) * (3 + k * 9)), r = 7 + k * 8 - i;
         return [p.x + drift, p.y - k * 24, r, r * 0.9, ramp01(k * 1.3 - 0.3), ramp01(k * 1.5 - 0.6), seed + i * 7];   // up and back, over the shooter's head rather than across the chest
       }), 0.95 * (1 - k * k), POWDER, 1);
-    } else if (kind === 'turret') {   // two barrels taking turns
-      const lead = seed % 2 ? 1 : -1, s = k < 0.5 ? 1 : 0.6;
-      tongue(x - sa * 4 * lead, y + ca * 4 * lead, ang, 34 * s * dim, 7, pal, seed);
-      tongue(x + sa * 4 * lead, y - ca * 4 * lead, ang, 18 * s * dim, 5, pal, seed + 3);
-    } else {   // pistol and the companions' side arms: a small three-point star, then a wisp
-      const s = (kind === 'pistol' ? 1 : 0.75) * (k < 0.4 ? 1 : k < 0.7 ? 0.7 : 0) * dim;
-      if (s) { tongue(x, y, ang - 1.0, 13 * s, 4.4, pal, seed + 1); tongue(x, y, ang + 1.0, 13 * s, 4.4, pal, seed + 2); tongue(x, y, ang, 36 * s, 9, pal, seed); fdisc(x + Math.cos(ang) * 3, y + Math.sin(ang) * 3, 4 * s, pal[0]); }
-      else if (kind === 'pistol') smoke(x + ca * 9, y + sa * 9 - (k - 0.7) * 14, 5, 0.6 * (1 - k) * 3, seed, ['#b9a894', '#7d6e63']);
+    } else if (kind === 'gunner') {   // ignea's belt-fed gun: a short flame, three different pictures that change from step to step
+      const set = seed % 3, s2 = seed + step * 13, cool = Math.min(step, 1);
+      smokeAfter(0.05, 24, 4.2);
+      if (step < 3) {
+        const m = [1, 0.72, 0.3][step] * dim, peak = step < 2 ? 3.4 : 2.2;
+        if (set === 0) for (const way of [-1, 1]) blade(x, y, ang + way * 0.22, 30 * m * (0.85 + 0.3 * noise(way + 3, s2)), peak, 7, pal, s2 + way * 5, cool);
+        else if (set === 1) { blade(x, y, ang, 37 * m, peak + 1, 9, pal, s2, cool); if (step < 2) blade(x, y, ang - 1.0, 16 * m, 2.6, 4, pal, s2 + 1, cool); }
+        else { blade(x, y, ang, 24 * m, peak + 1.6, 7, pal, s2, cool); if (step < 2) for (const way of [-1, 1]) blade(x, y, ang + way * 0.75, 17 * m, 2.6, 5, pal, s2 + way * 7, cool); }
+      }
+    } else if (kind === 'hordea') {   // the rifle's shape, smaller and tighter
+      smokeAfter(0.05, 28, 4.6);
+      if (step < 3) burst(x, y, ang, step, [46 * dim, 34 * dim, 12 * dim], [11 * dim, 8 * dim, 0], 1.2, 3.2, 9, pal, seed);
+    } else if (kind === 'aparine') {   // a small flame and a lot of smoke
+      smokeAfter(0.03, 36, 5 + 6.5 * ramp01(t / 0.16));   // starts thin at the muzzle and swells, never a ball
+      if (step < 2) burst(x, y, ang, step, [19 * dim, 13 * dim], [9 * dim, 6 * dim], 1.1, 4.8, 6, pal, seed);
+    } else if (kind === 'turret') {   // two barrels of the cluster taking turns
+      const lead = seed % 2 ? 1 : -1;
+      smokeAfter(0.06, 20, 4.2);
+      if (step < 3) burst(x - sa * lead, y + ca * lead, ang, step, [30 * dim, 21 * dim, 9 * dim], [10 * dim, 7 * dim, 0], 1.25, 3.2, 7, pal, seed);
+    } else {   // pistol (and any gun without its own): a short three-point star, then a wisp out of the muzzle
+      const m = (kind === 'pistol' ? 1 : 0.75) * dim;
+      smokeAfter(0.04, 24, 5);
+      if (step < 3) burst(x, y, ang, step, [30 * m, 22 * m, 9 * m], [14 * m, 9 * m, 0], 0.95, 4.2, 8, pal, seed);
     }
     ctx.restore();
   }
   function drawLeak(kind, x, y, k, burning, rise) {
-    if (!(k < 0.5) || kind === 'harpoon') return;
+    if (kind !== 'rifle' && kind !== 'shotgun') k = lightAge(kind, k);
+    if (!(k < 0.5) || NO_FIRE[kind]) return;
     const pal = burning ? BURN : kind === 'sniper' ? COLD : FIRE, s = (1 - k * 2) * (h.flashMul() >= 1 ? 1 : 0.6);
     const big = (kind === 'shotgun' ? 1.25 : kind === 'rifle' || kind === 'sniper' ? 1.1 : 1) * Math.max(0.45, Math.min(1.25, rise / 42));
     ctx.save();

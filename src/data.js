@@ -2,7 +2,7 @@
   'use strict';
   const D = {};
 
-  D.VER_TAG = '0.11d';                     // v0.7: the one place to bump per release; index.html's ?v= tags must match (a test checks it)
+  D.VER_TAG = '0.11e';                     // v0.7: the one place to bump per release; index.html's ?v= tags must match (a test checks it)
   D.VERSION = 'v' + D.VER_TAG;
 
   D.SAVE_VERSION = 4;   // v0.8b: village.stats / village.unlocked (version 3 saves are migrated once, see core.migrateSaves)
@@ -106,7 +106,7 @@
   };
   D.UNLOCK = { rat: 1, grunt: 1, runner: 2, flyer: 3, beetle: 6, swift: 3 };   // first day a type can appear (v0.6: rat = the day-1 swarm filler)
 
-  D.TRIP = { baseSec: 60, perDay: 0.6, maxSec: 75, eliteExtra: 10, kmPerSec: 0.1, bossStopFrac: 0.92, bossAppearFrac: 0.30, arriveSlowSec: 1.2 };
+  D.TRIP = { baseSec: 60, perDay: 0.6, maxSec: 75, eliteExtra: 10, kmPerSec: 0.1, bossStopFrac: 0.92, bossAppearFrac: 0.10, arriveSlowSec: 1.2 };
   D.SWARM = {
     counts: [[1, 280], [3, 400], [4, 470], [5, 676], [10, 876], [20, 1000], [29, 1126]],   // 12-28: all x2 (weak swarms, D.DIFF.swarmHp). 12-24: x1.25 from day 5. v0.6.1: 60/260/300 -> 140/350/450, the added share is mostly rats
     toughShareBase: 0.07, toughSharePerDay: 0.0075,     // tough (flyer, beetle) share of the day's count
@@ -391,7 +391,7 @@ D.ART.gearMouth = { grenade: [26, -27], harpoonL: [49, -5] };
     locust:  { name: '메뚜기 떼', kind: 'ground', role: 'swarm', hp: 24, speed: 122, w: 71, h: 34, top: 37, reach: 30, wallDmg: 7, hitInterval: 0.8, reward: 0, cost: 1, pushMul: 1.6, climbDelay: 0.6 },   // like runner
     digworm: { name: '땅굴 벌레', kind: 'ground', role: 'swarm', hp: 32, speed: 55, w: 121, h: 41, top: 45, reach: 89, wallDmg: 14, hitInterval: 1.2, reward: 0, cost: 1, pushMul: 0.8, climbDelay: null,
                burrow: { moundH: 18, emergeAt: 120, riseSec: 0.35 } },   // like grunt
-    scorpion: { name: '큰 전갈', kind: 'ground', role: 'tough', big: true, hp: 80, speed: 24, w: 231, h: 159, top: 176, reach: 108, wallDmg: 24, hitInterval: 2.0, reward: 3, cost: 6, pushMul: 0.15,
+    scorpion: { name: '큰 전갈', kind: 'ground', role: 'tough', big: true, hp: 52, speed: 24, w: 231, h: 159, top: 176, reach: 108, wallDmg: 24, hitInterval: 2.0, reward: 3, cost: 6, pushMul: 0.15,
                 climbDelay: null, frontArmor: 0.6, openOnAttack: true },   // like an elite beetle
     bear:    { name: '큰곰', kind: 'ground', role: 'tough', big: true, hp: 28, speed: 36, w: 223, h: 146, top: 163, reach: 145, wallDmg: 22, hitInterval: 1.8, reward: 3, cost: 6, pushMul: 0.15,
                climbDelay: null },
@@ -409,12 +409,12 @@ D.ART.gearMouth = { grenade: [26, -27], harpoonL: [49, -5] };
               lamp: { mul: 1.15, from: 1180, lens: [-54, -102] }, eyes: [[43, -83]] },
     shield: { name: '방패 로봇', kind: 'ground', role: 'tough', hp: 36, speed: 32, w: 146, h: 137, top: 152, reach: 102, wallDmg: 14, hitInterval: 1.4, reward: 1, cost: 3, pushMul: 0.25, climbDelay: null,
               plate: { mul: 0.2, top: 0.3, wheel: 0 }, eyes: [[-19, -133]] },
-    gate:   { name: '문지기 로봇', kind: 'ground', role: 'tough', big: true, hp: 56, speed: 30, w: 291, h: 210, top: 232, reach: 179, wallDmg: 22, hitInterval: 2.6, reward: 3, cost: 6, pushMul: 0.12, climbDelay: null,
+    gate:   { name: '문지기 로봇', kind: 'ground', role: 'tough', big: true, hp: 34, speed: 30, w: 291, h: 210, top: 232, reach: 179, wallDmg: 22, hitInterval: 2.6, reward: 3, cost: 6, pushMul: 0.12, climbDelay: null,
               door: { mul: 0.2, every: 4.5, open: 1.6, before: 0.45, after: 0.34 }, eyes: [[-65, -222], [1, -226]] },
     hooktruck: { name: '갈고리 트럭', kind: 'ground', role: 'tough', big: true, hp: 80, speed: 30, w: 341, h: 158, top: 175, reach: 267, wallDmg: 14, hitInterval: 1.4, reward: 3, cost: 6, pushMul: 0.12,
                climbDelay: null, hook: { slow: 0.5, rethrow: 5, chainHp: 0.15, tug: 0.4, rect: [-267, -170, -150, -80] } },
   };
-  D.BIG = { twoHp: 1.5 };
+  D.BIG = { twoHp: 1.0 };   // 12-28: 1.5 -> 1.0, the gate and the scorpion of days 20 / 25 were never shot down before arrival
   D.ENEMY_ORDER = ['rat', 'grunt', 'runner', 'flyer', 'beetle', 'swift', 'ant', 'locust', 'digworm', 'scorpion', 'cart', 'bike', 'glider', 'truck', 'hooktruck', 'patrol', 'lamp', 'shield', 'gate', 'bear'];
   D.FOE_ART = { rat: 'rat', grunt: 'dog', runner: 'boar', swift: 'crow', flyer: 'drone', beetle: 'beetle',
     ant: 'ant', locust: 'locust', digworm: 'digworm', scorpion: 'scorpion',
@@ -426,14 +426,14 @@ D.ART.gearMouth = { grenade: [26, -27], harpoonL: [49, -5] };
     if (D.ART.sheet.indexOf(run) < 0) D.ART.sheet.push(run, act);
   });
 
-  D.ELITE = { scale: 1.4, hpMul: 4, reward: 15, count: { 5: 1, 10: 1, 20: 2, 25: 2 } };
+  D.ELITE = { scale: 1.4, hpMul: 4, reward: 15, count: { 5: 1, 10: 1, 20: 2, 25: 2 }, at: [0.20, 0.45], spread: 0.05 };
   D.BOSSES = {
-    shark: { name: '거대 지렁이', hp: 450, w: 160, h: 56, alt: 210, xMin: 640, xMax: 1160, speed: 150,
+    shark: { name: '거대 지렁이', hp: 350, w: 160, h: 56, alt: 210, xMin: 640, xMax: 1160, speed: 150,
              chaseSpeed: 150, chaseT: 1.2, markMin: 100, markMax: 260,
              lift: 40,   // v0.9a: it comes up this far behind the walking rows (px above groundY), so more of the body shows over the swarm
              diveWarn: 0.7, eruptT: 0.6, ramSpeed: 460, stuckT: 2.6, digT: 0.8,
              diveEvery: 6.5, diveSpeed: 460, diveDmg: 9, reward: 30, waveMul: 0.45 },
-    storm: { name: '약탈단 열차', hp: 1600, x: 1080, y: 464, w: 326, h: 108, xFar: 1080, xNear: 760, moveSpeed: 30, holdNear: 6, holdFar: 3,
+    storm: { name: '약탈단 열차', hp: 1100, x: 1080, y: 464, w: 326, h: 108, xFar: 1080, xNear: 760, moveSpeed: 30, holdNear: 6, holdFar: 3,
              cars: [{ dx: -105, w: 115, h: 108, role: 'engine' }, { dx: 5, w: 105, h: 85, role: 'car' }, { dx: 110, w: 106, h: 85, role: 'car' }],
              summonEvery: 4.0, summonTypes: ['grunt', 'runner', 'swift', 'flyer'], summonCount: [1, 3],
              shellEvery: 3.2, shellWarn: 1.2, shellFall: 0.5, shellRadius: 44, shellStun: 0.8, shellDmg: 10, reward: 60, waveMul: 0.25 },
@@ -648,13 +648,13 @@ D.ART.gearMouth = { grenade: [26, -27], harpoonL: [49, -5] };
   D.TAG_ORDER = ['explosion', 'fire', 'pierce', 'precision'];
   D.HEROES = {
     hordea:  { name: '호르데아', gun: 'pistol',  card: 'barrier',  comp: 'hordea',  tag: 'precision',
-               desc: '산 총이 16일 간다', trait: { gunDays: 16 } },
+               desc: '산 총이 10일 간다', trait: { gunDays: 10 } },   // 12-28 (manager: one gun carried half the run): 16 -> 10, the others 12 -> 7
     puncta:  { name: '풍크타',   gun: 'rifle',   card: 'mine',      comp: 'sniper',  tag: 'precision',
-               desc: '멀리 있는 적일수록 아프게 맞힌다 (최대 +40%)', trait: { farFrom: 640, farTo: 1280, farAdd: 0.4, gunDays: 12 } },
+               desc: '멀리 있는 적일수록 아프게 맞힌다 (최대 +40%)', trait: { farFrom: 640, farTo: 1280, farAdd: 0.4, gunDays: 7 } },
     ignea:   { name: '이그네아', gun: 'shotgun', card: 'flame',    comp: 'gunner',  tag: 'fire',
-               desc: '가까이서 맞은 적에게 불이 붙는다', trait: { reach: 427, burn: 4, burnTime: 2, gunDays: 12 } },
+               desc: '가까이서 맞은 적에게 불이 붙는다', trait: { reach: 427, burn: 4, burnTime: 2, gunDays: 7 } },
     natans:  { name: '나탄스',   gun: 'harpoon', card: 'harpoonL', comp: 'natans',  tag: 'pierce',
-               desc: '하늘에서 잡은 적이 떨어지며 아래 적을 덮친다', trait: { fallMul: 0.3, bossMul: 0.5, radius: 90, gunDays: 12 } },
+               desc: '하늘에서 잡은 적이 떨어지며 아래 적을 덮친다', trait: { fallMul: 0.3, bossMul: 0.5, radius: 90, gunDays: 7 } },
     aparine: { name: '아파리네', gun: 'pistol',  card: 'grenade',  comp: 'aparine', tag: 'explosion',
                desc: '탄창 마지막 한 발이 터진다', trait: { lastMul: 1.6, radius: 90 } },
   };
@@ -921,6 +921,120 @@ D.ART.gearMouth = { grenade: [26, -27], harpoonL: [49, -5] };
   D.SFX_VOLUME = 0.35;
   D.SFX_MIN_GAP = 0.035;   // s, the same sound is not played twice within this gap
 
+  D.SOUND = {
+    level: 0.27, cap: 0.7,   // gain of a file at the default effects setting (7); never above cap, whatever the setting
+    jitter: 0.03,            // ± pitch and size, so that repeats do not sound stamped
+    max: 3,
+    metal: ['flyer', 'cart', 'bike', 'glider', 'truck', 'patrol', 'lamp', 'shield', 'gate', 'hooktruck', 'storm'],
+    names: {
+      shoot:      { src: 'E3_pistol', max: 4 },
+      shotgun:    { src: 'E3_shotgun', max: 4 },
+      rifle:      { src: 'E3_rifle', max: 4 },
+      harpoon:    { src: 'E3_harpoon', max: 4 },
+      reload:     { src: 'E3_reload' },
+      reloadEnd:  { src: 'E3_reloadEnd' },
+      sniperShot: { src: 'E3_puncta', max: 4 },
+      launch:     { src: 'E4_launch' },
+      bomb:       { src: 'E4_bomb' },
+      mine:       { src: 'E4_mine' },
+      crate:      { src: 'E4_crate' },
+      flame:      { src: 'E4_flame' },
+      compShot:   { src: 'E4_turret' },
+      hordea:     { src: 'E3_hordea', max: 4 },
+      ignea:      { src: 'E3_ignea', max: 4 },
+      natans:     { src: 'E3_natans', max: 4 },
+      aparine:    { src: 'E3_aparine', max: 4 },
+      igneaBurn:  { src: 'E3_igneaBurn', max: 2 },
+      aparineBlast: { src: 'E3_aparineBlast' },
+      turret:     { src: 'E4_turret', max: 4 },
+      harpoonLauncher: { src: 'E4_harpoonLauncher' },
+      horn:       { src: 'E4_horn', max: 1 },
+      lamp:       { src: 'E4_lamp', max: 2 },
+      weld:       { src: 'E4_weld', max: 1, vol: 0.7 },
+      hit:        { src: 'E5_hitFlesh', metal: 'E5_hitMetal' },
+      kill:       { src: 'E5_killFlesh', metal: 'E5_killMetal' },
+      wallHit:    { src: 'E5_wallHit' },
+      frontHit:   { src: 'E5_frontHit' },
+      cling:      { src: 'E5_cling' },
+      climb:      { src: 'E5_climb' },
+      bump:       { src: 'E5_bump' },
+      bolt:       { src: 'E5_shell' },
+      barricadeHit:   { src: 'E4_barricadeHit' },
+      barricadeBreak: { src: 'E4_barricadeBreak' },
+      bigBlast:   { src: 'E5_bigBlast', max: 2 },
+      packHowl:   { src: 'E5_packHowl', max: 1 },
+      bear:       { src: 'E5_bear', max: 1 },
+      scorpion:   { src: 'E5_scorpion', max: 1 },
+      hookTruck:  { src: 'E5_hookTruck', max: 1 },
+      gatekeeper: { src: 'E5_gatekeeper', max: 1 },
+      wormArrive: { src: 'E5_wormArrive', max: 1 },
+      wormAttack: { src: 'E5_wormAttack', max: 1 },
+      raiderHorn: { src: 'E5_raiderHorn', max: 1 },
+      raiderCannon: { src: 'E5_raiderCannon', max: 2 },
+      railJoint:  { src: 'E2_railJoint' },
+      trainStop:  { src: 'E2_trainStop' },
+      whistle:    { src: 'E2_whistle', max: 1, ui: true },
+      door:       { src: 'E2_door', max: 1, ui: true },
+      step:       { src: 'E2_step', max: 2, vol: 0.5 },
+      buy:        { src: 'E6_buy', ui: true },
+      deny:       { src: 'E6_deny', ui: true },
+      place:      { src: 'E6_place', ui: true },
+      build:      { src: 'E6_build', ui: true },
+      lantern:    { src: 'E6_lantern', ui: true },
+      charm:      { src: 'E6_charm', ui: true },
+      button:     { src: 'E6_button', ui: true, vol: 0.7 },
+      open:       { src: 'E6_open', ui: true },
+      close:      { src: 'E6_close', ui: true },
+      map:        { src: 'E6_map', ui: true },
+      stamp:      { src: 'E6_stamp', ui: true },
+      talk:       { src: 'E6_talk', ui: true },
+      grow:       { src: 'E6_grow', ui: true },
+      win:        { src: 'E6_win', max: 1, ui: true },
+      lose:       { src: 'E6_lose', max: 1, ui: true },
+      song:       { src: 'E6_song', max: 1, ui: true },
+      trainRoll:  { src: 'E1_trainRoll', loop: true, vol: 0.5 },
+      tunnel:     { src: 'E1_tunnel', loop: true, vol: 0.5 },
+      windField:  { src: 'E1_windField', loop: true, vol: 0.45 },
+      windSand:   { src: 'E1_windSand', loop: true, vol: 0.45 },
+      windCanyon: { src: 'E1_windCanyon', loop: true, vol: 0.45 },
+      greenValley: { src: 'E1_greenValley', loop: true, vol: 0.8 },
+      vault:      { src: 'E1_vault', loop: true, vol: 0.8 },
+      station:    { src: 'E1_station', loop: true, vol: 0.7 },
+      flameLoop:  { src: 'E4_flameLoop', loop: true, vol: 0.5 },
+      packLoop:   { src: 'E5_packLoop', loop: true, vol: 0.5 },
+      wingsLoop:  { src: 'E5_wingsLoop', loop: true, vol: 0.5 },
+      bikeLoop:   { src: 'E5_bikeLoop', loop: true, vol: 0.5 },
+      robotLoop:  { src: 'E5_robotLoop', loop: true, vol: 0.5 },
+    },
+    phrases: {
+      J1: { src: 'J1_arrive', vol: 1.8, after: 1.3 },
+      J2: { src: 'J2_bigwin', vol: 1.8, after: 0.3 },
+      J3: { src: 'J3_again',  vol: 1.8, after: 2.3 },
+      J4: { src: 'J4_depart', vol: 1.8, after: 2.3 },
+    },
+    person: { hordea: 'hordea', ignea: 'ignea', natans: 'natans', aparine: 'aparine' },
+    guns: ['shoot', 'shotgun', 'rifle', 'harpoon', 'sniperShot', 'compShot'],
+    swarm: {
+      packLoop:  { types: ['rat', 'grunt', 'runner'], at: 3 },
+      wingsLoop: { types: ['locust', 'swift'], at: 3 },
+      bikeLoop:  { types: ['bike'], at: 2 },
+      robotLoop: { types: ['patrol', 'shield', 'lamp'], at: 2 },
+    },
+    howl: { types: ['grunt', 'runner'], at: 4, max: 2 },   // a wave with this many beasts is called out; at most `max` times a day
+    first: { bear: 'bear', scorpion: 'scorpion', hooktruck: 'hookTruck', gate: 'gatekeeper' },   // once, when it first comes on screen
+    boss: { shark: { come: 'wormArrive', hit: 'wormAttack' }, storm: { come: 'raiderHorn', hit: 'raiderCannon' } },
+    zone: { home: ['trainRoll', 'windField'], sand: ['trainRoll', 'windSand'], storm: ['trainRoll', 'windCanyon'], star: ['tunnel'], warm: ['trainRoll', 'greenValley'] },
+    scene: { eve: ['vault'], night: ['station'], final: ['greenValley'], plant: ['greenValley'] },
+    windows: ['settings', 'rooms', 'log', 'build', 'fac', 'guest', 'route', 'pause', 'replace', 'start'],   // open / close (route: map)
+    press: { enter: 'stamp' },          // a button with a sound of its own instead of the click: the title's train ticket
+    swap: { buyStat: { build: 'grow' } },   // while this button acts, this name plays that one
+    fade: 0.3,             // loops come and go over this long (s)
+    underRadio: 0.5,       // loops while a radio line is on
+    flameHold: 0.8,        // a spray that pauses longer than this (battle s) starts anew
+    screenW: 1280,
+    stepPx: 42,            // one footfall per this much walking
+  };
+
   const THEME = ['F#4:1 A4:1 E5:1.5 D5:.5', 'B4:3 r:1', 'F#4:1 B4:1 D5:1.5 A4:.5', 'B4:1.5 A4:.5 G4:1 r:1',
     'G4:1 B4:1 E5:1.5 D5:.5', 'B4:1 A4:.5 F#4:2.5', 'D4:1 G4:1 B4:1.5 A4:.5', 'A4:2 E4:1 r:1'];
   const THEME_CH = ['D', 'G', 'Bm', 'G', 'Em', 'Bm', 'G', 'Asus'];
@@ -934,6 +1048,22 @@ D.ART.gearMouth = { grenade: [26, -27], harpoonL: [49, -5] };
   const WHEELS = [[0, 1], [0.34, 0.65], [2, 0.8], [2.34, 0.55]];
 
   D.MUSIC = {
+    files: {
+      resume: 30,
+      song: { title: 'title', vault: 'rest', stop: 'rest', spring: 'home', boss: 'big' },
+      zone: { home: 'field', sand: 'desert', storm: 'canyon', star: 'tunnel', warm: 'gate' },
+      list: {
+        title: { src: 'assets/music/title_v2.mp3', loopStart: 29.816, loopEnd: 124.416, gain: 0.6 },
+        rest: { src: 'assets/music/rest_v2.mp3', loopStart: 23.907, loopEnd: 85.840646, gain: 0.555 },
+        field: { src: 'assets/music/field_v2.mp3', loopStart: 10.047, loopEnd: 87.987, gain: 0.6 },
+        desert: { src: 'assets/music/desert_v2.mp3', loopStart: 11.167, loopEnd: 105.009, gain: 0.615 },
+        canyon: { src: 'assets/music/canyon_v2.mp3', loopStart: 23.797, loopEnd: 118.204, gain: 0.6 },
+        tunnel: { src: 'assets/music/tunnel_v2.mp3', loopStart: 25.267, loopEnd: 134.743, gain: 0.585 },
+        gate: { src: 'assets/music/gate_v2.mp3', loopStart: 9.497146, loopEnd: 83.062729, gain: 0.6 },
+        big: { src: 'assets/music/big_v2.mp3', loopStart: 31.716, loopEnd: 126.231, gain: 0.63 },
+        home: { src: 'assets/music/home_v1.mp3', once: true, gain: 0.6 },
+      },
+    },
     volume: 0.25,       // master gain at the default setting: the music sits about 9 dB under a busy battle (12-26: 0.15 measured 14 dB under)
     levelNow: 7,
     voices: 24,         // notes that may sound at once
@@ -943,7 +1073,7 @@ D.ART.gearMouth = { grenade: [26, -27], harpoonL: [49, -5] };
     screenW: 1280,
     layerAt: [0, 2, 7], // enemies on screen: the tune joins at 2, the crowd layer at 7
     layerDrop: 2,       // a layer leaves only when this many fewer are left
-    duck: { talk: 0.55, pause: 0.6, boom: 0.5, boomSec: 0.7, boomQuiet: 4, sounds: ['bomb', 'mine', 'bolt', 'frontHit', 'bump'] },
+    duck: { talk: 0.55, pause: 0.6, boom: 0.5, boomSec: 0.7, boomQuiet: 4, phraseLead: 1, sounds: ['bomb', 'mine', 'bolt', 'frontHit', 'bump'] },
     reverb: { sec: 2.4, fall: 2.6 },
     chords: {
       D: { bass: 38, tones: [57, 62, 66] }, Dadd9: { bass: 38, tones: [57, 64, 66] }, G: { bass: 43, tones: [55, 59, 62] },

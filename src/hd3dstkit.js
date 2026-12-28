@@ -1,4 +1,5 @@
 import { pieces } from './hd3dstpaint.js?v=0.8.6';
+import { loadPic } from './load.js?v=1';
 const DIR = 'assets/station3d/';
 const abc = (n) => ['a', 'b', 'c'].map((v) => n + '_' + v), ab = (n) => ['a', 'b'].map((v) => n + '_' + v);
 const NAMES = [].concat(
@@ -55,11 +56,7 @@ function pack(list) {   // shelves, tallest first; every piece gets a 1 px copy 
 export function load() {
   if (loading) return loading;
   const tag = (window.I4DATA && window.I4DATA.VER_TAG) || '';
-  loading = Promise.all(NAMES.map((n) => new Promise((res) => {
-    const im = new Image();
-    im.onload = () => res([n, im]); im.onerror = () => res(null);
-    im.src = DIR + n + '.png?v=' + tag;
-  }))).then((got) => {
+  loading = Promise.all(NAMES.map((n) => loadPic(DIR + n + '.png?v=' + tag).then((im) => im && [n, im]))).then((got) => {
     if (got.every(Boolean)) atlas = pack(got);   // one missing piece and the stations keep their old look
     else console.warn('station art missing');
   }).catch((e) => console.error(e)).then(() => { done = true; });

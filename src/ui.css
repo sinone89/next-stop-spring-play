@@ -132,7 +132,7 @@ body #ui .uik .panel.shop4.n4 .tk .sp-price b.amt { font-size: 40px; }
 #ui .uik .shop4 .sp-wallet .have .ic { margin: 0 -4px; transform: scale(1.3); }
 #ui .uik .shop4 .sp-wallet .have b { font: 900 46px/52px var(--sp-face); color: var(--sp-mint); }
 #ui .uik .shop4 .sp-wallet .sp-odds { font: 500 13px/20px var(--sp-face); color: var(--sp-sub); }
-#ui .uik .shop4 .sp-msg { position: absolute; left: 50%; bottom: 122px; z-index: 3; transform: translateX(-50%); padding: 4px 18px; white-space: nowrap;
+#ui .uik .shop4 .sp-msg { position: absolute; left: 50%; top: 40px; z-index: 3; transform: translateX(-50%); padding: 4px 18px; white-space: nowrap;
   background: var(--sp-floor); border: 1px solid var(--sp-mint); border-radius: 4px; font: 700 15px/24px var(--sp-face); }
 
 /* the floor: the train's seats, the tail car, then the two ways on */
@@ -182,6 +182,11 @@ body #ui .uik .panel.shop4 .uik-foot button[data-act="reroll"] { color: #fff; ba
 body #ui .uik .panel.shop4 .uik-foot button[data-act="reroll"] .amt { color: var(--sp-mint); }
 body #ui .uik .panel.shop4 .uik-foot button[data-act="skip"] { color: var(--sp-ink); background: #fff; box-shadow: 0 5px 0 #7d859c; }
 body #ui .uik .panel.shop4 .uik-foot button[data-act="next"] { min-width: 230px; color: var(--sp-ink); background: var(--sp-mint); box-shadow: 0 5px 0 #2f7a58; }
+/* the seats keep their size and the day button gives way: with every seat filled it used to slide over the repair button */
+#ui .uik .shop4 .sp-floor:not(.withsup) .train { flex: 1 0 auto; }
+#ui .uik .shop4 .sp-floor:not(.withsup) .uik-foot { flex: 0 1 auto; min-width: 0; }
+body #ui .uik .panel.shop4 .sp-floor:not(.withsup) .uik-foot button[data-act="reroll"] { flex: none; }
+body #ui .uik .panel.shop4 .sp-floor:not(.withsup) .uik-foot button[data-act="next"] { flex: 0 1 380px; min-width: 150px; }
 #ui .uik .shop4 .sp-floor.withsup .uik-foot { flex-direction: column; gap: 6px; width: 188px; }
 body #ui .uik .panel.shop4 .sp-floor.withsup .uik-foot button { height: 44px; min-width: 0; width: 100%; font-size: 17px; line-height: 22px; }
 body #ui .uik .panel.shop4 button:disabled, body #ui .uik .panel.shop4 .uik-foot button[data-act="reroll"]:disabled, body #ui .uik .panel.shop4 .wallbox button:disabled { cursor: default; }

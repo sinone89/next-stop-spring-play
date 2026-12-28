@@ -540,10 +540,17 @@
     const nElite = Math.max(0, Math.floor(opts.elites || 0));
     if (nElite > 0) {
       const er = makeRng(hashSeed(runSeed, 'elite', cfg.day));
-      const half = Math.floor(list.length / 2);
+      const free = [];
+      for (let i = 0; i < list.length; i++) if (list[i].type !== 'swift' && list[i].type !== 'rat') free.push(i);
       const cand = [];
-      for (let i = half; i < list.length; i++) if (list[i].type !== 'swift' && list[i].type !== 'rat') cand.push(i);
-      shuffle(er, cand);
+      for (let k = 0; k < nElite && free.length; k++) {
+        const want = D.ELITE.at[Math.min(k, D.ELITE.at.length - 1)] * sec;
+        const off = function (i) { return Math.abs(list[i].t - want); };
+        let near = free.filter(function (i) { return off(i) <= D.ELITE.spread * sec; });
+        if (!near.length) near = [free.reduce(function (a, i) { return off(i) < off(a) ? i : a; }, free[0])];
+        const pick = near[Math.floor(er() * near.length)];
+        cand.push(pick); free.splice(free.indexOf(pick), 1);
+      }
       const big = D.ZONES[cfg.zone].big;
       if (big && cand.length) {
         const s = list[cand[0]];

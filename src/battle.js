@@ -136,6 +136,9 @@
     return { x0: e.x - e.w / 2, x1: e.x + e.w / 2, y0: e.y - e.h, y1: e.y };
   }
   function centerOf(e) { return e.kind !== 'ground' ? { x: e.x, y: e.y } : { x: e.x, y: e.y - e.h / 2 }; }
+  function pushRight(e, k) {
+    e.x = e.elite ? Math.min(e.x + k, Math.max(D.SCREEN.W - e.w / 2, e.x)) : e.x + k;
+  }
   function rectDist(r, x, y) {
     const dx = Math.max(r.x0 - x, 0, x - r.x1), dy = Math.max(r.y0 - y, 0, y - r.y1);
     return Math.hypot(dx, dy);
@@ -921,7 +924,7 @@
   }
   function updateGlider(b, e, def, spd, dt, edt) {
     const G = def.glide, fence = b.fence.layers.length > 0;
-    if (e.kb > 0) { const k = Math.min(e.kb, 320 * dt); e.x += k; e.y = Math.max(G.minY, e.y - k * G.lift); e.kb -= k; }
+    if (e.kb > 0) { const k = Math.min(e.kb, 320 * dt); pushRight(e, k); e.y = Math.max(G.minY, e.y - k * G.lift); e.kb -= k; }
     const ax = F.carRightX + (fence ? fenceGapOf(b.fence.layers.length) : 0) + reachOf(e) + ((e.id + 3) % 4) * 7;
     const ay = F.deckY + G.dy + ((e.id % 3) - 1) * 18;
     if (e.mode === 'attack' && e.x > ax + 2) e.mode = 'approach';
@@ -1374,7 +1377,7 @@
   function updateGround(b, e, def, spd, dt, edt) {
     if (!e.st) { e.st = 'walk'; e.clingT = 0; }   // hand-made test enemies carry no state
     if (e.st === 'deck') { updateDeck(b, e, def, spd, dt, edt); return; }
-    if (e.kb > 0) { const k = Math.min(e.kb, 320 * dt); e.x += k; e.kb -= k; }
+    if (e.kb > 0) { const k = Math.min(e.kb, 320 * dt); pushRight(e, k); e.kb -= k; }
     if (e.under && (e.x - reachOf(e) <= F.carRightX + def.burrow.emergeAt || b.barricades.some(function (br) { return !br.dead && br.x < e.x && e.x - reachOf(e) <= br.x + br.w / 2 + def.burrow.emergeAt / 2; }))) {
       e.under = false; e.h = Math.round(def.h * (e.scale || 1)); e.riseT = def.burrow.riseSec;
       b.events.push({ t: 'emerge', id: e.id, x: e.x, y: e.y });
@@ -1501,7 +1504,7 @@
       } else if (e.type === 'swift') {
         updateSwift(b, e, def, spd, dt, edt);
       } else {
-        if (e.kb > 0) { const k = Math.min(e.kb, 200 * dt); e.x += k; e.kb -= k; }
+        if (e.kb > 0) { const k = Math.min(e.kb, 200 * dt); pushRight(e, k); e.kb -= k; }
         if (e.mode === 'approach') {
           e.x -= spd * edt;
           e.y = e.alt + Math.sin(b.time * 2 + e.bob) * 6;

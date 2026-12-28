@@ -67,19 +67,21 @@ export function createBossFx(h) {
     return c;
   }
   function span(img, fi, cw, ch) {
-    const key = fi + ':' + img.width;
-    let v = spans.get(key);
-    if (!v) {
-      const c = document.createElement('canvas'); c.width = cw; c.height = 6;
-      const x = c.getContext('2d');
-      x.drawImage(img, fi * cw, ch - 6, cw, 6, 0, 0, cw, 6);
-      const d = x.getImageData(0, 0, cw, 6).data;
-      let a = cw, z = 0;
-      for (let i = 3; i < d.length; i += 4) if (d[i] > 40) { const px = ((i - 3) / 4) % cw; if (px < a) a = px; if (px > z) z = px; }
-      v = a <= z ? [a, z] : [0, cw];
-      spans.set(key, v);
+    let all = spans.get(img.width);
+    if (!all) {
+      const n = Math.max(1, Math.floor(img.width / cw)), c = document.createElement('canvas'); c.width = n * cw; c.height = 6;
+      const x = c.getContext('2d', { willReadFrequently: true });
+      x.drawImage(img, 0, ch - 6, n * cw, 6, 0, 0, n * cw, 6);
+      const d = x.getImageData(0, 0, n * cw, 6).data;
+      all = [];
+      for (let f = 0; f < n; f++) {
+        let a = cw, z = 0;
+        for (let y = 0; y < 6; y++) for (let px = 0; px < cw; px++) if (d[(y * n * cw + f * cw + px) * 4 + 3] > 40) { if (px < a) a = px; if (px > z) z = px; }
+        all.push(a <= z ? [a, z] : [0, cw]);
+      }
+      spans.set(img.width, all);
     }
-    return v;
+    return all[fi] || [0, cw];
   }
   function dirt(c, x0, x1, y, tones) {   // tones: another ground's three colours, dark to light (broken planks on the bridge)
     const col = tones || BOSSFX.dirt, snap = function (v) { return Math.round(v / 2) * 2; };

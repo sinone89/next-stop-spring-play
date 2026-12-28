@@ -203,7 +203,43 @@
     return { song: song, schedule: schedule, fadeOut: fadeOut, play: play, vol: vol, duck: duck, voices: voices };
   }
 
-  const live = { ctx: null, eng: null, cur: null, old: null, jing: null, want: '', since: 0, layer: 0, boomUntil: 0, boomAt: -99, holdUntil: 0, duckTo: 1, volTo: 0, seen: null };
+  function fileOf(D, song, zone) {
+    const F = D.MUSIC.files;
+    if (!F || !song) return null;
+    return (song === 'battle' ? F.zone[zone] || F.zone.home : F.song[song]) || null;
+  }
+  function nextOf(D, v, name) {
+    const F = D.MUSIC.files;
+    if (v.scene === 'battle' && v.battle && v.battle.bossPending) return F.song.boss;
+    if (name === F.song.title) return F.song.vault;
+    if (name === F.song.spring) return F.song.title;
+    if (name === F.song.stop) return F.zone[v.next] || F.zone.home;   // v.next: the land of the next day
+    return F.song.stop;
+  }
+
+  const live = { ctx: null, eng: null, cur: null, old: null, jing: null, want: '', since: 0, layer: 0, boomUntil: 0, boomAt: -99, phraseFrom: 0, phraseUntil: 0, holdUntil: 0, duckTo: 1, volTo: 0, seen: null, files: {}, resume: null };
+
+  const canFiles = (D) => !!(D.MUSIC.files && live.ctx.decodeAudioData && root.fetch);
+  const entry = (name) => live.files[name] || (live.files[name] = { data: null, buf: null, busy: false, failed: false });
+
+  function load(D, name) {
+    const f = entry(name);
+    if (f.failed || f.busy || f.buf) return;
+    f.busy = true;
+    const fail = () => { f.busy = false; f.failed = true; };
+    try {
+      if (!f.data) {
+        root.fetch(D.MUSIC.files.list[name].src)
+          .then((r) => { if (!r.ok) throw new Error('not found'); return r.arrayBuffer(); })
+          .then((data) => { f.data = data; f.busy = false; }, fail);
+      } else {
+        live.ctx.decodeAudioData(f.data.slice(0)).then((buf) => { f.buf = buf; f.busy = false; }, fail);   // a copy: decoding empties what it is given
+      }
+    } catch (e) { fail(); }
+  }
+  function trim(a, b) {
+    for (const n in live.files) if (n !== a && n !== b) live.files[n].buf = null;
+  }
 
   function unlock(D) {
     try {
@@ -222,11 +258,15 @@
     } catch (e) { live.ctx = null; live.eng = null; /* no audio here: the game goes on without it */ }
   }
 
-  function cut(o) { if (o) { o.s.gain.disconnect(); o.s.send.disconnect(); } return null; }
+  function cut(o) {
+    if (o) { o.s.gain.disconnect(); if (o.s.send) o.s.send.disconnect(); if (o.s.src) o.s.src.disconnect(); }
+    return null;
+  }
   function drop(sec) {
     if (!live.cur) return;
     const now = live.ctx.currentTime;
     live.eng.fadeOut(live.cur, now, sec);
+    if (live.cur.src) live.cur.src.stop(now + sec + 0.05);
     live.old = cut(live.old);
     live.old = { s: live.cur, at: now + sec + 0.1 };
     live.cur = null;
@@ -234,6 +274,26 @@
   function start(D, id, zone) {
     drop(D.MUSIC.fade);
     live.cur = id ? live.eng.song(id, zone, live.ctx.currentTime + 0.05, D.MUSIC.fade) : null;
+  }
+  function posOf(D, s, now) {
+    const row = D.MUSIC.files.list[s.id];
+    let p = s.offset + Math.max(0, now - s.at);
+    if (!row.once && p >= row.loopEnd) p = row.loopStart + (p - row.loopStart) % (row.loopEnd - row.loopStart);
+    return p;
+  }
+  function startFile(D, name) {
+    const F = D.MUSIC.files, row = F.list[name], ctx = live.ctx, now = ctx.currentTime, r = live.resume;
+    const back = !!r && r.name === name && now - r.at <= F.resume;
+    live.resume = null;
+    drop(D.MUSIC.fade);
+    const src = ctx.createBufferSource(), g = ctx.createGain(), offset = back ? r.pos : 0;
+    src.buffer = entry(name).buf;
+    if (!row.once) { src.loop = true; src.loopStart = row.loopStart; src.loopEnd = row.loopEnd; }
+    g.gain.setValueAtTime(back ? 0 : row.gain, now);
+    if (back) g.gain.linearRampToValueAtTime(row.gain, now + 0.2);
+    src.connect(g); g.connect(live.eng.duck);
+    src.start(now, offset);
+    live.cur = { id: name, zone: '', file: true, gain: g, send: null, src: src, at: now, offset: offset, done: false };
   }
   function sting(D, id) {
     const S = D.MUSIC.songs[id], now = live.ctx.currentTime;
@@ -266,22 +326,36 @@
       const jingle = watch(D, v), st = pick(D, v);
       const volTo = level > 0 ? M.volume * level / M.levelNow : 0;
       if (volTo !== live.volTo) { live.volTo = volTo; eng.vol.gain.setTargetAtTime(volTo, now, 0.08); }
-      const duckTo = Math.min(st.duck, now < live.boomUntil ? M.duck.boom : 1);
+      const phrase = now >= live.phraseFrom && now < live.phraseUntil;   // a short phrase is on: back, as for a bang
+      const duckTo = Math.min(st.duck, now < live.boomUntil || phrase ? M.duck.boom : 1);
       if (duckTo !== live.duckTo) { live.duckTo = duckTo; eng.duck.gain.setTargetAtTime(duckTo, now, 0.12); }
-      if (!volTo || v.speed > 1) {
+      if (!volTo || v.speed > 1) {   // silent: nothing is fetched or decoded either
+        if (live.cur && live.cur.file) live.resume = { name: live.cur.id, pos: posOf(D, live.cur, now), at: now };
         drop(0.2); live.jing = cut(live.jing);
         live.want = ''; live.holdUntil = 0;
         return;
       }
-      if (jingle) sting(D, jingle);
+      if (jingle && !(root.I4SOUND && root.I4SOUND.covers && root.I4SOUND.covers(jingle))) sting(D, jingle);
       live.layer = st.song === 'battle' ? layerLevel(D, live.layer, st.count) : 0;
       const zone = st.song && M.songs[st.song].zoned ? st.zone : 'home';
-      const want = st.song ? st.song + ':' + zone : '';
+      const files = canFiles(D), name = files ? fileOf(D, st.song, st.zone) : null;
+      const file = name && !entry(name).failed ? name : null;   // no file, or one that cannot be read: the code song
+      const want = file ? 'f:' + file : st.song ? st.song + ':' + zone : '';
       if (want !== live.want) { live.want = want; live.since = now; }
-      const have = live.cur ? live.cur.id + ':' + live.cur.zone : '';
-      if (want !== have && now >= live.holdUntil && now - live.since >= M.debounce) start(D, st.song, zone);
+      const cur = live.cur, have = !cur ? '' : cur.file ? 'f:' + cur.id : cur.id + ':' + cur.zone;
+      const steady = now - live.since >= M.debounce;
+      if (want !== have && now >= live.holdUntil && (!want || now >= live.phraseUntil - M.duck.phraseLead) && steady) {
+        if (!file) start(D, st.song, zone);
+        else if (entry(file).buf) startFile(D, file);   // until it is decoded the old track goes on
+      }
+      if (files) {
+        const playing = live.cur && live.cur.file ? live.cur.id : null;
+        const ahead = want !== have ? file : playing ? nextOf(D, v, playing) : null;
+        if (ahead && steady && !entry(ahead).failed) load(D, ahead);
+        if (playing || ahead) trim(playing, ahead);   // a silent moment (a result, a jingle) keeps what was decoded ahead
+      }
       const s = live.cur;
-      if (s) {
+      if (s && !s.file) {
         if (s.next < now) s.next = now + 0.05;   // after a long stall: go on from here, do not pile up the missed bars
         eng.schedule(s, now + M.lookahead, live.layer);
       }
@@ -296,9 +370,17 @@
     live.boomAt = now;
   }
 
+  function phrase(after, len) {
+    if (!live.ctx) return;
+    const now = live.ctx.currentTime;
+    live.phraseFrom = len ? now + after : 0;
+    live.phraseUntil = len ? now + after + len : 0;
+  }
+
   const api = {
+    phrase: phrase,
     midiOf: midiOf, parseBar: parseBar, barEvents: barEvents, loopBars: loopBars, barSec: barSec, layerLevel: layerLevel,
-    pick: pick, createEngine: createEngine, prepare: function (D) { noiseOf(D, 48000); }, unlock: unlock, frame: frame, heard: heard, live: live,
+    pick: pick, fileOf: fileOf, nextOf: nextOf, createEngine: createEngine, prepare: function (D) { noiseOf(D, 48000); }, unlock: unlock, frame: frame, heard: heard, live: live,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.I4MUSIC = api;
