@@ -2,18 +2,18 @@ import { Pane } from '../vendor/tweakpane/tweakpane-4.0.5.min.js';
 import { A, loadArt, frameOf, frameCopy, drawSheet, drawSingle, drawTip, drawArm } from './art.js?v=0.7.7.8';
 import { markDots, dotsOf, widthOf, heightOf, put, putPart, cssPic } from './dots.js';   // pictures with more than one dot a screen point (D.ART.dense)
 import { attackPose, stepAt, seqLen } from './foeanim.js?v=e7';   // dev-brief-5: attack / death timing of the new enemy art
-import * as FXF from './fx-foe.js?v=0.11';   // quality pass A: how enemies look when hit, packed, against the car, dying
-import { createGearFx, GEAR_PARTS } from './gearfx.js?v=0.7.7.11';   // v0.10: how the gear looks and moves on the car (looks only)
+import * as FXF from './fx-foe.js?v=0.11a';   // quality pass A: how enemies look when hit, packed, against the car, dying
+import { createGearFx, GEAR_PARTS } from './gearfx.js?v=0.7.7.12';   // v0.10: how the gear looks and moves on the car (looks only)
 import * as BG from './bg25d.js?v=0.7.7.8';   // v0.7.3: the 2.5D ground (looks only; ?bg=flat = the v0.7.2 flat background)
-import * as HD from './hd3d.js?v=0.8.10';
+import * as HD from './hd3d.js?v=0.8.11';
 import { drawStationGuest, stationDress, drawStationPerson, seenFor } from './stationguest.js?v=0.8.6';
-import { loadSmall, person, hasGun, geo, upperDy, walkFrame, gazeStep, reloadFrame, kickOffset, poseFor, glide, draw as drawSmall } from './small.js?v=0.11';   // the new layered small sprites (assets/small)
+import { loadSmall, person, hasGun, geo, upperDy, walkFrame, gazeStep, reloadFrame, kickOffset, poseFor, glide, draw as drawSmall } from './small.js?v=0.11a';   // the new layered small sprites (assets/small)
 import { loadSeats, drawSeats } from './titleseats.js?v=3';   // the first screen's resting poses
-import * as UI from './ui.js?v=0.11';   // dev/ui: the pixel frames and the labels of the reworked screens (ui.css)
-import { createBossFx, BOSSFX } from './bossfx.js?v=0.11';   // boss entrance / death / elite tag (looks only)
+import * as UI from './ui.js?v=0.11a';   // dev/ui: the pixel frames and the labels of the reworked screens (ui.css)
+import { createBossFx, BOSSFX } from './bossfx.js?v=0.11a';   // boss entrance / death / elite tag (looks only)
 import * as HW from './hubwalk.js';   // the hub's people: walking, foot shadows, the light of the place
-import { sheetFront } from './hd3dhub.js?v=0.11';
-import { createPresent, createPace } from './present.js?v=0.11';   // the one shrink onto the screen, sharper than the browser's
+import { sheetFront } from './hd3dhub.js?v=0.11a';
+import { createPresent, createPace } from './present.js?v=0.11a';   // the one shrink onto the screen, sharper than the browser's
 
 const D = window.I4DATA;
 const C = window.I4CORE;
@@ -351,7 +351,7 @@ const DAYBAND = { y: 100, h: 116, x0: 200, x1: 1080, shift: 150, ticketX: 798, z
 let bannerTop = '';   // the small line over the zone name; '' = an ordinary day
 function zoneLine(z) {
   const zd = D.ZONES[z];
-  return zd.pearlMul > 1 ? Tk('zone', z + '.line').replace('{n}', Math.round((zd.pearlMul - 1) * 100)) : zd.desc.split('.')[0];
+  return zd.pearlMul > 1 ? Tk('route.zone', z) + ' \u00b7 ' + T('route.scrap').replace('{n}', Math.round((zd.pearlMul - 1) * 100)) : zd.desc.split('.')[0];
 }
 function dayBandUp() { return bannerKind === 'day' && bannerT > 0; }
 function practicing() { return scene === 'battle' && !!battle && !!battle.practice; }
@@ -1179,6 +1179,10 @@ function stBox(x, y, w, h, r, fill, line, lw) {
   if (fill) { ctx.fillStyle = fill; ctx.fill(); }
   if (line) { ctx.strokeStyle = line; ctx.lineWidth = lw || 2; ctx.stroke(); }
 }
+function sayPlate(x, y, w, h, bar) {
+  stBox(x, y, w, h, 10, V5C.panel);
+  if (bar) stBox(x + 8, y + 9, 4, h - 18, 2, bar);
+}
 function updateTalk(dt) {
   if (!talk) return;
   talk.t += dt;
@@ -1325,10 +1329,9 @@ function drawStory() {
   const S = D.STORY, y = bannerT > 0 ? S.yArrive : S.y;
   ctx.save();
   ctx.globalAlpha = clamp(Math.min((S.show - storyT) / S.fade, storyT / S.fade), 0, 1);
-  ctx.font = font(S.size, true);
-  const w = Math.round(ctx.measureText(storyText).width) + S.pad * 2, x = Math.round((W - w) / 2);
-  UI.plate(ctx, 'plate', x, y, w, S.h);   // the same frame as the other battle plates (green is only for picking and growth)
-  text(storyText, W / 2, y + S.h / 2 + 8, S.size, '#eef7ef', 'center', true);
+  const w = Math.round(stWidth(storyText, S.size, 700)) + S.pad * 2, x = Math.round((W - w) / 2);
+  sayPlate(x, y, w, S.h, V5C.mint);
+  stText(storyText, W / 2, y + S.h / 2 + 7, S.size, '#ffffff', 'center', 700);
   ctx.restore();
 }
 function updateFace(dt) {
@@ -1362,7 +1365,7 @@ function drawFaceCut() {
   const e = 1 - Math.pow(1 - clamp(k, 0, 1), 3);
   const ox = Math.round(-(F.size + F.x + 40) * (1 - e));
   const x = F.x + ox, y = F.y, S = F.size;
-  UI.plate(ctx, 'plate', x - 8, y - 8, S + 16, S + 16);
+  sayPlate(x - 6, y - 6, S + 12, S + 12);
   const p = whoPortrait(c.who), b = bustOf(c.who, c.expr);
   ctx.save(); ctx.beginPath(); ctx.rect(x, y, S, S); ctx.clip();
   if (b) {   // 1:1, centred on the face of that expression's picture
@@ -1377,9 +1380,9 @@ function drawFaceCut() {
   } else { rect(x, y, S, S, '#3a3d45'); text20(Tk('who', c.who), x + S / 2, y + S / 2 + 6, '#ffffff', 'center'); }
   ctx.restore();
   rect(x, y + S - 4, S, 4, D.WHO[c.who].color);   // whose voice it is
-  const bw = hudWidth(c.text, 24) + 40, bh = 48, bx = x + S + 16, by = y + S / 2 - bh / 2;
-  UI.plate(ctx, 'plate', bx, by, bw, bh);
-  text(c.text, bx + 20, by + 33, 24, '#f4f1e8', 'left', true);
+  const bw = Math.ceil(stWidth(c.text, 22, 700)) + 40, bh = 48, bx = x + S + 14, by = y + S / 2 - bh / 2;
+  sayPlate(bx, by, bw, bh);
+  stText(c.text, bx + 20, by + 32, 22, '#ffffff', 'left', 700);
   void tot;
 }
 
@@ -8143,14 +8146,21 @@ function drawLowVignette(b) {
 function plain(str, x, y, size, color, align, bold) {   // fill-only text (for dark letters on a light plate)
   ctx.font = font(size, bold); ctx.textAlign = align || 'left'; ctx.textBaseline = 'alphabetic'; ctx.fillStyle = color; ctx.fillText(str, x, y);
 }
-function greenStamp(img) {   // the red ink ring reads as a warning over the battle picture: the same ring in sprout green
-  if (!img.green) {
-    const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
-    const x = c.getContext('2d');
-    x.drawImage(img, 0, 0); x.globalCompositeOperation = 'source-in'; x.fillStyle = '#5fae6c'; x.fillRect(0, 0, c.width, c.height);
-    img.green = c;
-  }
-  return img.green;
+function drawNextTicket(cx, cy, name) {
+  const w = Math.max(188, Math.ceil(stWidth(name, 26, 900)) + 56), h = 74, r = 8, n = 9;
+  const shape = function (dy) {
+    const x0 = -w / 2, x1 = w / 2, y0 = -h / 2 + dy, y1 = h / 2 + dy;
+    ctx.beginPath();
+    ctx.moveTo(x0 + r, y0); ctx.lineTo(x1 - r, y0); ctx.arc(x1 - r, y0 + r, r, -Math.PI / 2, 0);
+    ctx.lineTo(x1, dy - n); ctx.arc(x1, dy, n, -Math.PI / 2, Math.PI / 2, true); ctx.lineTo(x1, y1 - r); ctx.arc(x1 - r, y1 - r, r, 0, Math.PI / 2);
+    ctx.lineTo(x0 + r, y1); ctx.arc(x0 + r, y1 - r, r, Math.PI / 2, Math.PI); ctx.lineTo(x0, dy + n); ctx.arc(x0, dy, n, Math.PI / 2, -Math.PI / 2, true);
+    ctx.lineTo(x0, y0 + r); ctx.arc(x0 + r, y0 + r, r, Math.PI, Math.PI * 1.5); ctx.closePath(); ctx.fill();
+  };
+  ctx.save(); ctx.translate(cx, cy); ctx.rotate(-0.035);
+  ctx.fillStyle = '#4aa883'; shape(4); ctx.fillStyle = V5C.mint; shape(0);
+  stText(T('hud.nextStop'), 0, -11, 15, 'rgba(13,26,20,0.72)', 'center', 700);
+  stText(name, 0, 20, 26, V5C.ink, 'center', 900);
+  ctx.restore();
 }
 function drawBanner() {
   if (bannerT <= 0) return;
@@ -8169,20 +8179,18 @@ function drawBanner() {
     if (a <= 0) return;
     ctx.globalAlpha = a;
     const ay = 98, ah = 84, mid = ay + ah / 2, band = ctx.createLinearGradient(220, 0, W - 220, 0);
-    band.addColorStop(0, 'rgba(10,13,18,0)'); band.addColorStop(0.3, 'rgba(10,13,18,0.7)'); band.addColorStop(0.7, 'rgba(10,13,18,0.7)'); band.addColorStop(1, 'rgba(10,13,18,0)');
+    band.addColorStop(0, 'rgba(17,19,26,0)'); band.addColorStop(0.3, 'rgba(17,19,26,0.86)'); band.addColorStop(0.7, 'rgba(17,19,26,0.86)'); band.addColorStop(1, 'rgba(17,19,26,0)');
     ctx.fillStyle = band; ctx.fillRect(220, ay, W - 440, ah);
     const edge = ctx.createLinearGradient(220, 0, W - 220, 0);
-    edge.addColorStop(0, 'rgba(127,191,145,0)'); edge.addColorStop(0.5, 'rgba(127,191,145,1)'); edge.addColorStop(1, 'rgba(127,191,145,0)');
+    edge.addColorStop(0, 'rgba(123,227,176,0)'); edge.addColorStop(0.5, 'rgba(123,227,176,1)'); edge.addColorStop(1, 'rgba(123,227,176,0)');
     ctx.fillStyle = edge; ctx.fillRect(220, ay, W - 440, 2); ctx.fillRect(220, ay + ah - 2, W - 440, 2);
-    const stp = BG.slots().ui.stamp;
-    if (stp) {
-      const big = el < K.stampBig, sc = big ? 3 : 2, shk = !big && el < K.stampBig + K.stampShake ? (Math.floor(el * 60) % 2 ? 1 : -1) : 0;
-      const sw = stp.img.width * sc, sh = stp.img.height * sc;
-      ctx.imageSmoothingEnabled = false; ctx.globalAlpha = a * (big ? 0.7 : 1);
-      ctx.drawImage(greenStamp(stp.img), Math.round(W / 2 - sw / 2 + shk), Math.round(mid - sh / 2 + shk), sw, sh);
-      ctx.globalAlpha = a;
-    }
-    text(bannerText, W / 2, mid + 13, 36, '#ffffff', 'center', true);
+    const big = el < K.stampBig, shk = !big && el < K.stampBig + K.stampShake ? (Math.floor(el * 60) % 2 ? 1 : -1) : 0;
+    const sw = Math.ceil(stWidth(bannerText, 32, 900)) + 44, sh = 58;
+    ctx.save(); ctx.translate(W / 2 + shk, mid + shk); ctx.rotate(-0.05); if (big) ctx.scale(1.4, 1.4);
+    ctx.globalAlpha = a * (big ? 0.7 : 1);
+    stBox(-sw / 2, -sh / 2, sw, sh, 10, null, V5C.mint, 4); stBox(-sw / 2 + 6, -sh / 2 + 6, sw - 12, sh - 12, 6, null, V5C.mint, 1.5);
+    stText(bannerText, 0, 12, 32, V5C.mint, 'center', 900);
+    ctx.restore();
     ctx.globalAlpha = 1; return;
   }
   const stay = kind === 'boss' ? K.bossStay : kind === 'day' && bannerTop ? DAYBAND.zoneStay : K.stay;
@@ -8202,7 +8210,7 @@ function drawBanner() {
       return g;
     };
     const bw = DAYBAND.x1 - DAYBAND.x0;
-    rect(DAYBAND.x0, y0, bw, bh, fade('18,11,14', 0.86)); rect(DAYBAND.x0, y0, bw, 2, fade('214,164,98', 1)); rect(DAYBAND.x0, y0 + bh - 2, bw, 2, fade('122,82,52', 1));
+    rect(DAYBAND.x0, y0, bw, bh, fade('17,19,26', 0.92)); rect(DAYBAND.x0, y0, bw, 3, fade('123,227,176', 1)); rect(DAYBAND.x0, y0 + bh - 2, bw, 2, fade('58,66,96', 1));
     ctx.translate(DAYBAND.shift, 0);
     const dp = whoPortrait(drivenWho()), db = bustOf(drivenWho());
     const sy = I4S3.bandFaceSy(whoFace(drivenWho()), K.faceH);   // 12-24 run check (7): eyes to chin stay inside the band
@@ -8210,19 +8218,16 @@ function drawBanner() {
       const C0 = I4S3.BUST.cell, f = db.face, bx = Math.round(clamp(f[0] + f[2] / 2 - K.faceW / 2, 0, C0 - K.faceW)), byy = clamp(I4S3.bandFaceSy(f, K.faceH), 0, C0 - K.faceH);
       ctx.imageSmoothingEnabled = false; ctx.drawImage(db.img, db.sx + bx, db.sy + byy, K.faceW, K.faceH, K.faceX, y0 + bh - K.faceH, K.faceW, K.faceH);
     } else if (dp.ok) {ctx.imageSmoothingEnabled = false; ctx.drawImage(dp.img, K.faceSx, sy, K.faceW, K.faceH, K.faceX, y0 + bh - K.faceH, K.faceW, K.faceH); }   // v0.7.7.7b: whole from the left edge, ends on the band's bottom
-    if (bannerTop) text(bannerTop, K.faceX + 230, y0 + 30, 20, '#ffd9a0', 'left', true);
-    text(bannerText, K.faceX + 230, y0 + (bannerTop ? 74 : bannerSub ? 60 : 72), bannerTop ? 40 : 44, '#ffffff', 'left', true);
-    if (bannerSub) text(bannerSub, K.faceX + 230, y0 + (bannerTop ? 102 : 92), 20, bannerTop ? '#e6dcc4' : '#ffe7a8', 'left');
-    const tk = BG.slots().ui.ticket, tw = 212, th = 116, px = DAYBAND.ticketX - DAYBAND.shift, py = y0 + Math.round((bh - th) / 2);   // the ticket picture at 2x, taller than the band
-    if (tk) { ctx.imageSmoothingEnabled = false; ctx.drawImage(tk.img, px, py, tw, th); } else rect(px, py + 20, tw, th - 40, '#e8d9a0');
-    plain(T('hud.nextStop'), px + tw / 2, py + 44, 16, '#5a4630', 'center');
-    plain(bannerDest, px + tw / 2, py + 74, 26, '#2a1d12', 'center', true);
+    if (bannerTop) stText(bannerTop, K.faceX + 230, y0 + 32, 17, V5C.mint, 'left', 700);
+    stText(bannerText, K.faceX + 230, y0 + (bannerTop ? 72 : bannerSub ? 60 : 72), bannerTop ? 36 : 40, '#ffffff', 'left', 900);
+    if (bannerSub) stText(bannerSub, K.faceX + 230, y0 + (bannerTop ? 99 : 92), 17, '#c3c8d6', 'left', 500);
+    drawNextTicket(DAYBAND.ticketX - DAYBAND.shift + 106, y0 + bh / 2, bannerDest);
   } else {
     rect(0, y0, W, bh, 'rgba(120,22,22,0.88)'); rect(0, y0, W, 3, '#ff8a6c'); rect(0, y0 + bh - 3, W, 3, '#4a0e0e');
     const sil = bossSilhouette(bannerBoss === 'shark' ? 'worm' : 'loco');
     if (sil) { const k = sil.height > bh - 8 ? 0.5 : 1, sw = sil.width * k, sh = sil.height * k, u = clamp(el / total, 0, 1), sx = Math.round(W + 40 - (W + sw + 80) * u); ctx.imageSmoothingEnabled = false; ctx.globalAlpha = 0.8; ctx.drawImage(sil, sx, Math.round(y0 + bh - sh - 4), sw, sh); ctx.globalAlpha = 1; }
-    text(bannerText, W / 2, y0 + 50, 44, '#ffffff', 'center', true);
-    if (bannerSub) text(bannerSub, W / 2, y0 + 76, 20, '#ffd0c0', 'center');
+    stText(bannerText, W / 2, y0 + 50, 40, '#ffffff', 'center', 900);
+    if (bannerSub) stText(bannerSub, W / 2, y0 + 77, 18, '#ffd0c0', 'center', 500);
   }
   ctx.restore();
 }
@@ -8360,7 +8365,7 @@ function drawPicture() {
     const lost = battle.result === 'lose', bossBand = bannerKind === 'boss' && bannerT > 0;   // v0.9a (25): nothing over the lose screen, no face over the boss band
     if (!lost) { ctx = above; drawBanner(); ctx = mainCtx; }
     if (!talk && !lost && !bossBand && !dayBandUp()) drawFaceCut();   // v0.7.7.2 (13): no battle speech bubble over a dialogue box
-    if (!talk && !lost && !overlay) { drawStory(); if (storyT <= 0 || storyHeld()) I4RADIO.draw(D, { ctx: ctx, W: W, font: font, text: text, rect: rect, plate: function (x, y, w, h) { UI.plate(ctx, 'plate', x, y, w, h); } }); }
+    if (!talk && !lost && !overlay) { drawStory(); if (storyT <= 0 || storyHeld()) I4RADIO.draw(D, { ctx: ctx, W: W, font: function (s) { return stFont(s, 700); }, text: function (str, x, y, s, color, align) { stText(str, x, y, s, color, align, 700); }, rect: rect, plate: function (x, y, w, h) { sayPlate(x, y, w, h); } }); }
     if (!overlay && !battle.result && !sweepActive()) { ctx = above; drawCrosshair(battle); ctx = mainCtx; }   // the crosshair stays on top of the band
   }
   drawTalk();

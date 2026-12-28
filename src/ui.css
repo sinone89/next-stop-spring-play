@@ -32,7 +32,7 @@ body #ui .uik .panel.uik-screen {
 }
 /* the first-day guide line sits under the window: the window gets shorter, not pushed off the top */
 .guidelow #ui .uik .panel.uik-screen { height: 652px; max-height: 652px; margin-bottom: 52px; }
-#stage #guide { font-family: 'Galmuri9', sans-serif; font-size: 20px; line-height: 24px; color: #f4f1e8; background: none; padding: 2px 14px; border: 8px solid transparent; border-image: var(--uik-plate) 8 fill / 8px stretch; image-rendering: pixelated; }
+#stage #guide { font: 700 18px/24px 'Noto Sans KR', 'Galmuri11', sans-serif; color: #fff; background: linear-gradient(#7be3b0, #7be3b0) 8px 50% / 4px 26px no-repeat #11131af2; padding: 10px 22px 10px 24px; border: 0; border-radius: 10px; }
 
 #ui .uik .s { font-family: 'Galmuri9', sans-serif; font-size: 20px; line-height: 24px; color: #dccdbd; }
 #ui .uik .s.plus { color: #a6e58c; }
@@ -1355,7 +1355,9 @@ body #ui .uik.v5 .panel.final .small { font: 700 14px/20px var(--st-face); color
 body #ui .uik.v5 .panel.final > .small { margin-top: 8px; }
 #ui .uik.v5 .final .gap { flex: none; height: 4px; }
 body #ui .uik.v5 .panel.final .arrive-say { margin: 8px 0 0; font: 700 15px/21px var(--st-face); color: var(--st-gold); text-align: left; }
-body #ui .uik.v5 .panel.final .arrive-stamp { top: 8px !important; right: 18px !important; width: 52px !important; height: 52px !important; background-size: 52px 52px !important; }
+/* the arrival stamp: dark ink on the mint band, above it (it used to lie under the band) */
+body #ui .uik.v5 .panel.final .arrive-stamp { top: 9px !important; right: 28px !important; width: 78px !important; height: 42px !important; z-index: 2; background: none !important; border: 3px solid #0d1a14; border-radius: 9px; outline: 1.5px solid #0d1a14; outline-offset: -8px; transform: rotate(-7deg); opacity: .86; }
+body #ui .uik.v5 .panel.final .arrive-stamp .stamp-word { font: 900 19px/20px 'Noto Sans KR', 'Galmuri11', sans-serif !important; color: #0d1a14 !important; transform: none !important; }
 #ui .uik.v5 .figs { display: flex; gap: 18px; margin: 10px 0 8px; }
 #ui .uik.v5 .fig { flex: 1 1 0; min-width: 0; height: 106px; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; justify-content: center; background: var(--st-card); border-radius: 10px; }
 #ui .uik.v5 .fig > span { font: 700 16px/22px var(--st-face); color: var(--st-sub); }
