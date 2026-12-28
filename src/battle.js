@@ -94,6 +94,9 @@
         b.turrets.push({ slot: i, x: F.carRightX + mp.dx, y: F.deckY + mp.dy - D.YARD.gunLift, lv: yardLv, cd: 0.5 + i * 0.2, aimA: 0, targetId: null, recoil: 0 });
       }
     });
+    const sup = (state.supply && state.supply.on) || {};
+    b.dmgMul = sup.ammo ? 1 + D.SUPPLY.ammo.dmgMul : 1;
+    if (sup.plate) b.fence.layers.push({ hp: D.SUPPLY.plate.hp, max: D.SUPPLY.plate.hp, yard: true });
     return b;
   }
   function appearBoss(b) {
@@ -1157,7 +1160,7 @@
     if (e.dead) return;
     fx = fx || {};
     const mult = statusMul(b, e);
-    const total = dmg * eyeMul(b, e) * mult;
+    const total = dmg * eyeMul(b, e) * mult * (b.dmgMul || 1);
     const before = e.hp;
     e.hp -= total;
     account(b, owner, Math.min(total, Math.max(before, 0)), mult);
@@ -1794,7 +1797,7 @@
                 enemyById: enemyById, rectOf: rectOf, centerOf: centerOf, muzzleOfHero: muzzleOfHero, heroFace: heroFace, clampAim: clampAim, muzzleOfComp: muzzleOfComp, heroArm: heroArm, compShoulder: compShoulder, compArmAngle: function (c) { return picAim(c.aimA || 0); },
                 muzzleOfTurret: muzzleOfTurret, muzzleOfTail: muzzleOfTail, TAIL: TAIL, segRect: segRect, heroRange: heroRange,
                 heroFeetY: heroFeetY, compFeetY: compFeetY, heroSpeed: heroSpeed, slowMul: slowMul, debugAttach: debugAttach,
-                bossAlive: bossAlive, appearBoss: appearBoss, ownerKind: ownerKind, remaining: remaining, summary: summary, killAll: killAll, breakWall: breakWall, topHurt: topHurt, floorFor: floorFor };
+                bossAlive: bossAlive, appearBoss: appearBoss, damageEnemy: damageEnemy, ownerKind: ownerKind, remaining: remaining, summary: summary, killAll: killAll, breakWall: breakWall, topHurt: topHurt, floorFor: floorFor };
   if (isNode) module.exports = api;
   else root.I4BATTLE = api;
 })(typeof window !== 'undefined' ? window : globalThis);

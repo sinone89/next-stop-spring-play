@@ -167,12 +167,23 @@ body #ui .uik .panel.shop4 .wallbox button { width: 100%; height: 44px; gap: 10p
 body #ui .uik .panel.shop4 .wallbox .sp-price b.amt { font-size: 22px; line-height: 28px; color: var(--sp-mint); }
 #ui .uik .shop4 .train .wallbox .note { font-size: 11px; line-height: 14px; }
 
+/* one-fight supplies: two small buttons stacked between the tail car and the two ways on */
+#ui .uik .shop4 .supplybox { flex: none; display: flex; flex-direction: column; gap: 3px; width: 164px; text-align: center; }
+#ui .uik .shop4 .supplybox > .s { font: 500 11px/14px var(--sp-face); color: var(--sp-sub); }
+body #ui .uik .panel.shop4 .supplybox button { width: 100%; height: 38px; padding: 0 8px; gap: 8px; border-radius: 6px; color: #fff; background: #1d2232; border: 2px solid #3a4260; font: 900 14px/18px var(--sp-face); white-space: nowrap; }
+body #ui .uik .panel.shop4 .supplybox .sp-price b.amt { font-size: 18px; line-height: 22px; color: var(--sp-mint); }
+body #ui .uik .panel.shop4 .supplybox button.lack .amt { color: var(--sp-warm); }
+body #ui .uik .panel.shop4 .supplybox button:disabled { color: #6b7187; cursor: default; }
+body #ui .uik .panel.shop4 .supplybox button.on { color: var(--sp-ink); background: var(--sp-mint); border-color: var(--sp-mint); }
+
 #ui .uik .shop4 .uik-foot { flex: none; margin: 0; min-height: 0; display: flex; gap: 14px; }
 body #ui .uik .panel.shop4 .uik-foot button { height: 62px; border-radius: 6px; padding: 0 18px; white-space: nowrap; font-size: 20px; font-weight: 900; line-height: 26px; }
 body #ui .uik .panel.shop4 .uik-foot button[data-act="reroll"] { color: #fff; background: #1d2232; border: 2px solid var(--sp-mint); }
 body #ui .uik .panel.shop4 .uik-foot button[data-act="reroll"] .amt { color: var(--sp-mint); }
 body #ui .uik .panel.shop4 .uik-foot button[data-act="skip"] { color: var(--sp-ink); background: #fff; box-shadow: 0 5px 0 #7d859c; }
 body #ui .uik .panel.shop4 .uik-foot button[data-act="next"] { min-width: 230px; color: var(--sp-ink); background: var(--sp-mint); box-shadow: 0 5px 0 #2f7a58; }
+#ui .uik .shop4 .sp-floor.withsup .uik-foot { flex-direction: column; gap: 6px; width: 188px; }
+body #ui .uik .panel.shop4 .sp-floor.withsup .uik-foot button { height: 44px; min-width: 0; width: 100%; font-size: 17px; line-height: 22px; }
 body #ui .uik .panel.shop4 button:disabled, body #ui .uik .panel.shop4 .uik-foot button[data-act="reroll"]:disabled, body #ui .uik .panel.shop4 .wallbox button:disabled { cursor: default; }
 body #ui .uik .panel.shop4 .wallbox button:disabled { color: #6b7187; }
 body #ui .uik .panel.shop4 .uik-foot button[data-act="reroll"]:disabled { color: #6b7187; border-color: #3a4260; }
@@ -778,7 +789,8 @@ body #ui .uik .kits .kit .tagline:not(.have):not(.fill):not(.pairon) { color: #b
 #ui .uik .p5-hero.sel { background: var(--st-mint); filter: none; }
 #ui .uik .p5-hero > div { position: absolute; left: 0; right: 0; }
 #ui .uik .p5-stand { top: 82px; height: calc(300px - var(--lift)); display: flex; align-items: flex-end; justify-content: center; }
-#ui .uik .p5-stand img { display: block; max-width: 230px; max-height: 100%; image-rendering: pixelated; }
+/* assets/stand: the full pictures are drawn bigger than shown, so they are smoothed down, not dot-picked */
+#ui .uik .p5-stand img { display: block; max-width: 230px; max-height: 100%; image-rendering: auto; }
 #ui .uik .p5-name { top: calc(388px - var(--lift)); font: 900 32px/40px var(--st-face); letter-spacing: -1px; transform: rotate(-3deg); }
 #ui .uik .p5-gun { top: calc(434px - var(--lift)); font: 700 15px/20px var(--st-face); color: var(--st-sub); }
 #ui .uik .p5-hero > .p5-gear { top: calc(462px - var(--lift)); left: 52px; right: auto; width: 188px; height: 46px; display: flex; align-items: center; justify-content: center; gap: 8px; background: #0c0e16; border-radius: 10px; font: 700 15px/20px var(--st-face); white-space: nowrap; }
@@ -1235,7 +1247,7 @@ body #ui .uik.v5 .panel button.main:active:not(:disabled) { border: 0; border-im
 
 /* result of the day */
 #ui .uik.v5 .v5-hero { position: absolute; left: 20px; bottom: 0; }
-#ui .uik.v5 .v5-hero img { display: block; height: 470px; image-rendering: pixelated; }
+#ui .uik.v5 .v5-hero img { display: block; height: 470px; image-rendering: auto; }
 #ui .uik.v5 .v5-rows {
   position: absolute; left: 330px; top: 186px; width: 556px; height: 408px; box-sizing: border-box; display: flex; flex-direction: column;
   padding: 8px 20px; background: var(--st-panel); border: 1px solid var(--st-line); border-radius: 6px;

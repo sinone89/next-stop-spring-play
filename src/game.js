@@ -2,18 +2,18 @@ import { Pane } from '../vendor/tweakpane/tweakpane-4.0.5.min.js';
 import { A, loadArt, frameOf, frameCopy, drawSheet, drawSingle, drawTip, drawArm } from './art.js?v=0.7.7.9';
 import { markDots, dotsOf, widthOf, heightOf, put, putPart, cssPic } from './dots.js';   // pictures with more than one dot a screen point (D.ART.dense)
 import { attackPose, stepAt, seqLen } from './foeanim.js?v=e7';   // dev-brief-5: attack / death timing of the new enemy art
-import * as FXF from './fx-foe.js?v=0.11b';   // quality pass A: how enemies look when hit, packed, against the car, dying
+import * as FXF from './fx-foe.js?v=0.11c';   // quality pass A: how enemies look when hit, packed, against the car, dying
 import { createGearFx, GEAR_PARTS } from './gearfx.js?v=0.7.7.13';   // v0.10: how the gear looks and moves on the car (looks only)
 import * as BG from './bg25d.js?v=0.7.7.9';   // v0.7.3: the 2.5D ground (looks only; ?bg=flat = the v0.7.2 flat background)
 import * as HD from './hd3d.js?v=0.8.12';
 import { drawStationGuest, stationDress, drawStationPerson, seenFor } from './stationguest.js?v=0.8.6';
-import { loadSmall, person, hasGun, geo, upperDy, walkFrame, gazeStep, reloadFrame, kickOffset, poseFor, glide, draw as drawSmall, inkRound } from './small.js?v=0.11b';   // the new layered small sprites (assets/small)
+import { loadSmall, person, hasGun, geo, upperDy, walkFrame, gazeStep, reloadFrame, kickOffset, poseFor, glide, draw as drawSmall, inkRound } from './small.js?v=0.11c';   // the new layered small sprites (assets/small)
 import { loadSeats, drawSeats } from './titleseats.js?v=3';   // the first screen's resting poses
-import * as UI from './ui.js?v=0.11b';   // dev/ui: the pixel frames and the labels of the reworked screens (ui.css)
-import { createBossFx, BOSSFX } from './bossfx.js?v=0.11b';   // boss entrance / death / elite tag (looks only)
+import * as UI from './ui.js?v=0.11c';   // dev/ui: the pixel frames and the labels of the reworked screens (ui.css)
+import { createBossFx, BOSSFX } from './bossfx.js?v=0.11c';   // boss entrance / death / elite tag (looks only)
 import * as HW from './hubwalk.js';   // the hub's people: walking, foot shadows, the light of the place
-import { sheetFront } from './hd3dhub.js?v=0.11b';
-import { createPresent, createPace } from './present.js?v=0.11b';   // the one shrink onto the screen, sharper than the browser's
+import { sheetFront } from './hd3dhub.js?v=0.11c';
+import { createPresent, createPace } from './present.js?v=0.11c';   // the one shrink onto the screen, sharper than the browser's
 
 const D = window.I4DATA;
 const C = window.I4CORE;
@@ -809,6 +809,24 @@ function doReplace(idx) {
   const r = C.buyReplace(run, id, idx, tune);
   if (r.ok) { overlay = null; pendingReplace = null; finishBuy(r, id, note); }
   else { shopMsg = r.reason === 'noMoney' ? T('shop.noMoney') : Tk('reason', r.reason); sfx('deny'); overlay = null; pendingReplace = null; renderUI(); }
+}
+function doSupply(id) {
+  if (!run) return;
+  const r = C.buySupply(run, id);
+  if (r.ok) { shopMsg = ''; shopRepairMsg = ''; sfx('buy'); C.saveRun(store(), run, 'shop'); }
+  else { shopMsg = r.reason === 'noMoney' ? T('shop.noMoney') : Tk('reason', r.reason); sfx('deny'); }
+  renderUI();
+}
+function supplyHtml() {
+  if (!C.supplyOpen(run)) return '';
+  let h = '<div class="supplybox"><span class="s">' + esc(T('supply.title')) + '</span>';
+  D.SUPPLY.order.forEach(function (id) {
+    const price = C.supplyPrice(run, id), on = C.supplyOn(run, id), lack = !on && run.money < price;
+    h += '<div class="sup"' + tipAttr(Tk('supply', id + '.desc')) + '>' + (on
+      ? btn('supply', Tk('supply', id) + ' · ' + T('supply.on'), 'on', id, true)
+      : shopBtn('supply', id, Tk('supply', id), price, lack ? 'lack' : '', lack, true)) + '</div>';
+  });
+  return h + '</div>';
 }
 function doRepair() {
   if (!run) return;
@@ -1610,6 +1628,7 @@ function act(name, arg) {
       startDay();
       break;
     case 'repair': if (scene === 'shop') doRepair(); break;
+    case 'supply': if (scene === 'shop') doSupply(arg); break;
     case 'replace': if (scene === 'shop' && overlay === 'replace') doReplace(Number(arg)); break;
     case 'replaceCancel':
       pendingReplace = null; overlay = null; renderUI();
@@ -2161,7 +2180,7 @@ function viewStart() {
     const open = C.heroPickable(village, id);
     const gear = C.cardById(who.card);
     h += '<div class="p5-hero' + (sel ? ' sel' : '') + (open ? '' : ' locked') + '" data-act="' + (open ? 'pickLoadout' : 'lockedHero') + '" data-arg="' + id + '">' +
-      '<i class="p5-bg"></i><div class="p5-stand"><img src="assets/portraits/' + id + '.png" alt=""></div>' +
+      '<i class="p5-bg"></i><div class="p5-stand"><img src="assets/stand/' + id + '.png" alt=""></div>' +
       '<div class="p5-name">' + esc(who.name) + '</div>' +
       '<div class="p5-gun">' + esc(D.GUNS[who.gun].name) + '</div>' +
       '<div class="p5-gear"' + tipAttr(gear ? cardDesc(gear, 1) : '') + '>' + prepGearHtml(who.card) + '<span>' + esc(Tk('card', who.card)) + '</span></div>' +
@@ -2360,7 +2379,7 @@ function viewSettle() {
   for (let i = 0; i < 14; i++) segs += i < lit ? '<i class="on"></i>' : '<i></i>';
   let h = '<div class="ov uik v5 v5-settle' + (s.next === 'shop' ? '' : ' nonext') + '"><div class="panel uik-screen v5p">' +
     v5Head(s.day + T('hud.day'), '/ ' + D.DAYS_TOTAL, '<span>' + esc(T('settle.gain.short')) + '</span>' + coin + '<b class="' + (won < 0 ? 'minus' : '') + '">' + (won < 0 ? '−' : '+') + Math.abs(won) + '</b>', s.day + T('settle.title')) +
-    (who ? '<div class="v5-hero"><img src="assets/portraits/' + id + '.png" alt="" onerror="this.style.display=\'none\'"></div>' : '') +
+    (who ? '<div class="v5-hero"><img src="assets/stand/' + id + '.png" alt="" onerror="this.style.display=\'none\'"></div>' : '') +
     '<div class="v5-rows' + (rowH < 40 ? ' tight' : '') + '" style="--row:' + rowH + 'px">' + rows.join('');
   h += '<div class="total"><span>' + esc(T('settle.total')) + '</span><span class="amtw">' + coin + '<span class="money">' + run.money + '</span></span></div>';
   h += '<div class="line v5-wall"' + tipAttr(T('settle.wall')) + '><span>' + esc(T('settle.wall.short')) + '</span><span class="v5-seg">' + segs + '</span><span class="hp">' + run.wall.hp + ' / ' + max + '</span></div>';
@@ -2526,10 +2545,12 @@ function viewShop() {
   h += '<div class="sp-wallet"><div class="have"><span>' + esc(T('hud.money')) + '</span>' + iconHtml('misc', 'scrap') + '<b>' + run.money + '</b></div>' +
     '<div class="sp-odds"' + tipAttr(T('shop.odds')) + '>' + esc(T('shop.oddsShort')) + ' · ' + odds + '</div></div>';
   if (shopMsg || shopRepairMsg) h += '<div class="sp-msg">' + esc(shopMsg || shopRepairMsg) + '</div>';
-  h += '<div class="sp-floor">' + trainBandHtml() + '<div class="uik-foot">';
+  const sup = supplyHtml();   // from its day on the two ways on stand one above the other, to make room
+  h += '<div class="sp-floor' + (sup ? ' withsup' : '') + '">' + trainBandHtml() + sup + '<div class="uik-foot">';
   const cost = C.rerollCost(run);
   h += shopBtn('reroll', undefined, T('shop.reroll'), cost, run.money < cost ? 'lack' : '', run.money < cost, true);
-  h += shop.bought ? btn('next', T('shop.next'), 'main big') : btn('skip', T('shop.skip'), 'weak');
+  const took = shop.bought || D.SUPPLY.order.some(function (id) { return C.supplyOn(run, id); });
+  h += took ? btn('next', T('shop.next'), 'main big') : btn('skip', T('shop.skip'), 'weak');
   return h + '</div></div></div></div>';
 }
 

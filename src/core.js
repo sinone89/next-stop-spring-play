@@ -923,6 +923,23 @@
     if (!s) return false;
     return (s.sold || (s.bought ? s.cards : [])).indexOf(cardId) >= 0;
   }
+  function supplyOpen(state) { return state.day >= D.SUPPLY.fromDay && state.day < D.DAYS_TOTAL; }
+  function supplyOn(state, id) { return !!(state.supply && state.supply.on[id]); }
+  function supplyPrice(state, id) {
+    return D.SUPPLY.priceBase + D.SUPPLY.priceStep * ((state.supply && state.supply.count[id]) || 0);
+  }
+  function buySupply(state, id) {
+    if (!state.shop) return { ok: false, reason: 'noShop' };
+    if (D.SUPPLY.order.indexOf(id) < 0 || !supplyOpen(state)) return { ok: false, reason: 'notOffered' };
+    if (supplyOn(state, id)) return { ok: false, reason: 'supplyOn' };
+    const price = supplyPrice(state, id);
+    if (state.money < price) return { ok: false, reason: 'noMoney' };
+    const s = state.supply || (state.supply = { on: {}, count: {} });
+    state.money -= price;
+    s.on[id] = true;
+    s.count[id] = (s.count[id] || 0) + 1;
+    return { ok: true, cost: price };
+  }
   function rarityOdds(state) {
     const w = rarityWeights(state);
     let total = 0;
@@ -1197,6 +1214,7 @@
       rec.battleSec.push(Math.round(result.timeSec * 10) / 10);
     }
     state.dayBuff = { fewerAir: false };
+    if (state.supply) state.supply.on = {};   // the loaded supplies were for this fight
     const gunBroke = wearGun(state);
     if (gunBroke) lines.push({ key: 'settle.gunBroke', gun: gunBroke, amount: 0 });
     return { lines: lines, gained: gained, paid: pay, damage: damage, money: state.money, gunBroke: gunBroke,
@@ -1777,6 +1795,7 @@
     hasCharm: hasCharm,
     newRun: newRun, wallMax: wallMax, heroGun: heroGun, heroMoveSpeed: heroMoveSpeed, companionStats: companionStats, yardSlots: yardSlots,
     cardById: cardById, cardEligible: cardEligible, drawShop: drawShop, openShop: openShop, rerollCost: rerollCost, reroll: reroll, shopSold: shopSold,
+    supplyOpen: supplyOpen, supplyOn: supplyOn, supplyPrice: supplyPrice, buySupply: buySupply,
     rarityOdds: rarityOdds, companionBuyMode: companionBuyMode, buyCard: buyCard,
     validRun: validRun, shopBuy: buyCard, buyReplace: buyReplace, buyMode: buyMode, repair: repair, slotOf: slotOf, refundOf: refundOf,
     slotCountFor: slotCountFor, equipEffect: equipEffect, equipIntervalMul: equipIntervalMul, equipStats: equipStats,

@@ -17,7 +17,7 @@ import * as ART from './hd3dart.js?v=0.8.6';
 import * as ST from './hd3dstation.js?v=0.8.6';
 import * as TNM from './hd3dtunnelmesh.js?v=0.8.6';
 import * as VA from './hd3dvault.js?v=gfx2';
-import * as HUBC from './hd3dhub.js?v=0.11b';
+import * as HUBC from './hd3dhub.js?v=0.11c';
 import * as WM from './hd3dwarm.js?v=0.8.6';
 const hash = (a, b) => { let h = (a * 374761393 + b * 668265263) | 0; h = (h ^ (h >>> 13)) * 1274126177; return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
 const norm = (v) => { const l = Math.hypot(...v) || 1; return v.map((x) => x / l); };
@@ -1568,7 +1568,7 @@ function painterOf() {
   painter = false;
   if (typeof Worker !== 'function' || typeof OffscreenCanvas !== 'function') return painter;
   try {
-    painter = new Worker('src/floorpaint.js?v=0.11b', { type: 'module' });
+    painter = new Worker('src/floorpaint.js?v=0.11c', { type: 'module' });
     painter.onmessage = (e) => {
       const { key, out } = e.data;
       if (key.startsWith('valley|')) { valleyMade.set(key, out); return; }   // bitmaps: drawn as they are

@@ -2,7 +2,7 @@
   'use strict';
   const D = {};
 
-  D.VER_TAG = '0.11b';                     // v0.7: the one place to bump per release; index.html's ?v= tags must match (a test checks it)
+  D.VER_TAG = '0.11c';                     // v0.7: the one place to bump per release; index.html's ?v= tags must match (a test checks it)
   D.VERSION = 'v' + D.VER_TAG;
 
   D.SAVE_VERSION = 4;   // v0.8b: village.stats / village.unlocked (version 3 saves are migrated once, see core.migrateSaves)
@@ -503,6 +503,11 @@ D.ART.gearMouth = { grenade: [26, -27], harpoonL: [49, -5] };
     equipPrice: { common: 16, rare: 26, epic: 40 },        // v0.8: by rarity
     companionDays: { 0: [3, 4, 6, 7, 11, 12], 1: [16, 17, 21, 22] },  // v0.8: days on which the third card is a companion (by companions held)
     firstComp: { price: 30, again: 20 },   // v0.10: only the first companion is cheap (hire, and its level-ups)
+  };
+  D.SUPPLY = {
+    fromDay: 10, priceBase: 20, priceStep: 10, order: ['ammo', 'plate'],
+    ammo: { dmgMul: 0.25 },
+    plate: { hp: 220 },
   };
   D.RARITY = {
     common: { name: '일반', weight: 77, color: '#b9c0c8' },
@@ -1243,6 +1248,12 @@ D.ART.gearMouth = { grenade: [26, -27], harpoonL: [49, -5] };
     'shop.buy': '사기',
     'shop.replaceHint': '자리가 차서 한 명과 바꾼다',
     'shop.soldOut': '샀음',
+    'supply.title': '다음 전투 보급',
+    'supply.ammo': '피해 +25%',
+    'supply.ammo.desc': '다음 전투 한 번, 모든 공격이 25% 더 아프다. 살 때마다 값이 오른다',
+    'supply.plate': '철판 한 겹',
+    'supply.plate.desc': '다음 전투 한 번, 꼬리칸 뒤에 철판을 하나 더 댄다. 살 때마다 값이 오른다',
+    'supply.on': '실음',
 
 
     'replace.title': '동료 자리가 다 찼다 — 누구와 바꿀까?',
@@ -1302,6 +1313,7 @@ D.ART.gearMouth = { grenade: [26, -27], harpoonL: [49, -5] };
     'reason.needReplace': '칸이 다 찼다. 바꿀 장비를 고른다',
     'reason.noSlot': '그 칸에는 장비가 없다',
     'reason.bought': '이미 산 카드다',
+    'reason.supplyOn': '이미 실었다',
     'reason.ineligible': '지금은 살 수 없는 카드다',
     'reason.repairUsed': '꼬리칸 수리는 하루 한 번이다',
     'reason.repairFull': '꼬리칸이 가득 차 있다',
