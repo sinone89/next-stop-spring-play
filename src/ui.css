@@ -791,6 +791,11 @@ body #ui .uik .kits .kit .tagline:not(.have):not(.fill):not(.pairon) { color: #b
 #ui .uik .p5-stand { top: 82px; height: calc(300px - var(--lift)); display: flex; align-items: flex-end; justify-content: center; }
 /* assets/stand: the full pictures are drawn bigger than shown, so they are smoothed down, not dot-picked */
 #ui .uik .p5-stand img { display: block; max-width: 230px; max-height: 100%; image-rendering: auto; }
+/* src/stand-motion.js lays a moving copy over the full pictures; a screen that is fading away shows the still one */
+#ui canvas.sway { position: absolute; pointer-events: none; }
+#ui img.swayed { visibility: hidden; }
+#ui .ghost img.swayed { visibility: visible; }
+#ui .ghost canvas.sway { display: none; }
 #ui .uik .p5-name { top: calc(388px - var(--lift)); font: 900 32px/40px var(--st-face); letter-spacing: -1px; transform: rotate(-3deg); }
 #ui .uik .p5-gun { top: calc(434px - var(--lift)); font: 700 15px/20px var(--st-face); color: var(--st-sub); }
 #ui .uik .p5-hero > .p5-gear { top: calc(462px - var(--lift)); left: 52px; right: auto; width: 188px; height: 46px; display: flex; align-items: center; justify-content: center; gap: 8px; background: #0c0e16; border-radius: 10px; font: 700 15px/20px var(--st-face); white-space: nowrap; }
@@ -798,7 +803,7 @@ body #ui .uik .kits .kit .tagline:not(.have):not(.fill):not(.pairon) { color: #b
 #ui .uik .p5-gear .gearpic > i { display: block; margin: 0; background-repeat: no-repeat; background-size: 100% 100%; image-rendering: pixelated; }
 #ui .uik .p5-hero.sel .p5-name { color: var(--st-ink); }
 #ui .uik .p5-hero.sel .p5-gun { color: #1f4a39; }
-#ui .uik .p5-hero.locked .p5-stand img { filter: grayscale(1) brightness(.55); }
+#ui .uik .p5-hero.locked .p5-stand img, #ui .uik .p5-hero.locked .p5-stand canvas { filter: grayscale(1) brightness(.55); }
 #ui .uik .p5-hero.locked .p5-name { color: #6b7187; }
 #ui .uik .p5-hero.locked .p5-gear { opacity: .55; }
 #ui .uik .p5-pay { top: calc(516px - var(--lift)); height: 40px; display: flex; justify-content: center; }
