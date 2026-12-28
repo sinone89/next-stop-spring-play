@@ -2,18 +2,18 @@ import { Pane } from '../vendor/tweakpane/tweakpane-4.0.5.min.js';
 import { A, loadArt, frameOf, frameCopy, drawSheet, drawSingle, drawTip, drawArm } from './art.js?v=0.7.7.8';
 import { markDots, dotsOf, widthOf, heightOf, put, putPart, cssPic } from './dots.js';   // pictures with more than one dot a screen point (D.ART.dense)
 import { attackPose, stepAt, seqLen } from './foeanim.js?v=e7';   // dev-brief-5: attack / death timing of the new enemy art
-import * as FXF from './fx-foe.js?v=0.10w';   // quality pass A: how enemies look when hit, packed, against the car, dying
-import { createGearFx, GEAR_PARTS } from './gearfx.js?v=0.7.7.8';   // v0.10: how the gear looks and moves on the car (looks only)
+import * as FXF from './fx-foe.js?v=0.10y';   // quality pass A: how enemies look when hit, packed, against the car, dying
+import { createGearFx, GEAR_PARTS } from './gearfx.js?v=0.7.7.10';   // v0.10: how the gear looks and moves on the car (looks only)
 import * as BG from './bg25d.js?v=0.7.7.8';   // v0.7.3: the 2.5D ground (looks only; ?bg=flat = the v0.7.2 flat background)
-import * as HD from './hd3d.js?v=0.8.7';
+import * as HD from './hd3d.js?v=0.8.9';
 import { drawStationGuest, stationDress, drawStationPerson, seenFor } from './stationguest.js?v=0.8.6';
-import { loadSmall, person, hasGun, geo, upperDy, walkFrame, gazeStep, reloadFrame, kickOffset, poseFor, glide, draw as drawSmall } from './small.js?v=0.10w';   // the new layered small sprites (assets/small)
+import { loadSmall, person, hasGun, geo, upperDy, walkFrame, gazeStep, reloadFrame, kickOffset, poseFor, glide, draw as drawSmall } from './small.js?v=0.10y';   // the new layered small sprites (assets/small)
 import { loadSeats, drawSeats } from './titleseats.js?v=3';   // the first screen's resting poses
-import * as UI from './ui.js?v=0.10w';   // dev/ui: the pixel frames and the labels of the reworked screens (ui.css)
-import { createBossFx, BOSSFX } from './bossfx.js?v=0.10w';   // boss entrance / death / elite tag (looks only)
+import * as UI from './ui.js?v=0.10y';   // dev/ui: the pixel frames and the labels of the reworked screens (ui.css)
+import { createBossFx, BOSSFX } from './bossfx.js?v=0.10y';   // boss entrance / death / elite tag (looks only)
 import * as HW from './hubwalk.js';   // the hub's people: walking, foot shadows, the light of the place
-import { sheetFront } from './hd3dhub.js?v=0.10w';
-import { createPresent, createPace } from './present.js?v=0.10w';   // the one shrink onto the screen, sharper than the browser's
+import { sheetFront } from './hd3dhub.js?v=0.10y';
+import { createPresent, createPace } from './present.js?v=0.10y';   // the one shrink onto the screen, sharper than the browser's
 
 const D = window.I4DATA;
 const C = window.I4CORE;
@@ -8808,9 +8808,15 @@ function dotMoon(mx, my) {   // a moon of 2 px blocks; the halo thins out by an 
     ctx.fillStyle = col; ctx.fillRect(mx + x, my + y, 2, 2);
   }
 }
+function nightStopKey(zid) {
+  const far = hdFar[hdKey(zid)];
+  return ['stop', hdKey(zid), Math.round(trainX - BG.lag()), battle ? battle.time : 0, HD.greenLevel(treeNow()), springNow(), far ? far.join() : ''].join('|');
+}
 function hdNightSkyOf(zid) {   // the night light of the zone just passed: its own sky dimmed to deep blue, stars and a small moon
+  const key = nightStopKey(zid), kept = HD.layer('nightsky', W, H);
+  if (kept.key === key) return kept;
   const day = hdSky(zid, true);
-  return hdCanvas('nightsky', W, H, new DOMMatrix(), () => {
+  const made = hdCanvas('nightsky', W, H, new DOMMatrix(), () => {
     const hz = hd.hz;
     ctx.drawImage(day.c, 0, 0, W, H);
     const gr = ctx.createLinearGradient(0, 0, 0, hz + 16);
@@ -8819,6 +8825,11 @@ function hdNightSkyOf(zid) {   // the night light of the zone just passed: its o
     window.I4NIGHT.nightSky(ctx, W, hz);   // 12-24: stars, moonlit clouds, far lights (fx-night.js)
     dotMoon(Math.round(W * 0.19) * 2, 112);   // left of the middle: the stop's big thing has the right half
   });
+  const low = hdRow(made.c, Math.max(0, hd.hz - 30)), c = [0, 0, 0];
+  for (let i = 0; i < low.length; i += 4) { c[0] += low[i]; c[1] += low[i + 1]; c[2] += low[i + 2]; }
+  made.haze = c.map((v) => v / (W * 255));
+  made.key = key;
+  return made;
 }
 function hdVaultOn() {   // the vault station behind the departure / return street, in 3D
   if (!hd.on || scene !== 'eve') return false;
@@ -8846,7 +8857,7 @@ function drawHDVault(cam) {
   const g = HD.geo(hd.hz), cur = ctx.getTransform(), camX = -cam / g.s(g.zPeople);
   if (!vaultSky) { const k = document.createElement('canvas'); k.width = k.height = 4; const c = k.getContext('2d'); c.fillStyle = '#140f12'; c.fillRect(0, 0, 4, 4); vaultSky = { c: k }; }   // the sky pass wants a layer; the cave covers it
   const camMax = Math.max(0, hubWorldW() - W), haze = [0.10, 0.07, 0.08];
-  const cars = hubCarsOn() ? hubCars(cam) : null;
+  const cars = HUBA.on && train3dOn('hub') ? hubCars(cam) : null;   // also behind the loading bar (warmHub), before there is a scene
   const out = HD.render({
     hz: hd.hz, w: cv.width, h: cv.height, view: [cur.a / pixelK, cur.e / pixelK, cur.f / pixelK - NIGHT3D.drop], ox: 0, bob: 0, zid: 'vault', night: false,
     bridge: false, sceneKey: [hd.hz, 'vault', camMax].concat(cars ? cars.list.map((c) => c.art) : []).join('|'), hubCars: cars, tree: 0, camX, trainX: 0, dips: [0, 0], sway: 0, dmg: null, haze, haze2: haze, shadowK: hd.shadowK, fogK: 0.7, sky: vaultSky,
@@ -8861,10 +8872,7 @@ function drawHDNight(cam) {
   const zid = D.ZONES[C.zoneOf(run, (run.night.seg - 2) * D.SEG_DAYS + 1)] ? C.zoneOf(run, (run.night.seg - 2) * D.SEG_DAYS + 1) : 'home';
   const g = HD.geo(hd.hz);
   BG.setZone(zid, D.ZONES[zid]);
-  const sky = hdNightSkyOf(zid);
-  const low = hdRow(sky.c, Math.max(0, hd.hz - 30)), c = [0, 0, 0];
-  for (let i = 0; i < low.length; i += 4) { c[0] += low[i]; c[1] += low[i + 1]; c[2] += low[i + 2]; }
-  const haze = c.map((v) => v / (W * 255));
+  const sky = hdNightSkyOf(zid), haze = sky.haze;
   const cur = ctx.getTransform(), camX = trainX - Math.round(cam) / g.s(g.zPeople);
   const camEnd = Math.max(0, hubWorldW() - W);   // the station is laid out for the right end of the walk, where the whole stop is in view
   const cars = hubCarsOn() ? hubCars(cam) : null;
@@ -8973,8 +8981,20 @@ async function prewarmZones() {
       if (!hd.on) BG.groundRows(zids[i]);
       warmZone(zids[i], i === 0);
     } catch (e) { console.warn('[boot] region ' + zids[i] + ' is made later: ' + e); }
-    await bootBar(0.75 + 0.25 * (i + 1) / zids.length);
+    await bootBar(0.75 + 0.18 * (i + 1) / zids.length);
   }
+  await warmHub();
+  if (Music.prepare) Music.prepare(D);
+}
+async function warmHub() {   // the vault behind the title: its cars' pictures one per turn of the bar, then one look along the whole train (the card reads pictures and scenery on first sight)
+  if (!hd.on || !HD.warmHubCar || !HUBA.on || !train3dOn('hub')) return;
+  if (hd.ready === null) hd.ready = HD.init();
+  if (!hd.ready) return;
+  const list = hubCars(0).list, end = Math.max(0, hubWorldW() - W);
+  for (let i = 0; i < list.length; i++) { try { HD.warmHubCar(list[i], false); } catch (e) { console.warn('[boot] car ' + list[i].id + ' is made later: ' + e); } await bootBar(0.93 + 0.04 * (i + 1) / list.length); }
+  ctx.setTransform(pixelK, 0, 0, pixelK, 0, 0);
+  for (let i = 0; i < 40; i++) { let ok = true; try { ok = drawHDVault(0); } catch (e) { /* told below */ } if (ok) break; await new Promise((r) => setTimeout(r, 50)); }   // the wall's stone pieces are still being read
+  for (let cam = 0; cam < end;) { cam = Math.min(end, cam + W); try { drawHDVault(cam); } catch (e) { console.warn('[boot] the vault is made later: ' + e); return; } await bootBar(0.97 + 0.03 * cam / end); }
 }
 function warmZone(zid, cars) {   // the 3D scenery of one region (and, asked for, the train), built once without being shown (HD.warmUp)
   if (!hd.on || !HD.warmUp) return;

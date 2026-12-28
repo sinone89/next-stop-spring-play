@@ -105,14 +105,15 @@ export function roomSpec(art, deep) {
   return spec;
 }
 
-const inPoly = (poly, x, y) => {
-  let hit = false;
+const firstFrom = (xs, v) => { let a = 0, b = xs.length; while (a < b) { const m = (a + b) >> 1; if (xs[m] < v) a = m + 1; else b = m; } return a; };
+export function rowCuts(poly, xs, y) {
+  const cuts = [];
   for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
     const [ax, ay] = poly[i], [bx, by] = poly[j];
-    if ((ay > y) !== (by > y) && x < ax + (bx - ax) * (y - ay) / (by - ay)) hit = !hit;
+    if ((ay > y) !== (by > y)) cuts.push(firstFrom(xs, ax + (bx - ax) * (y - ay) / (by - ay)));
   }
-  return hit;
-};
+  return cuts.sort((a, b) => a - b);
+}
 
 const sheets = new WeakMap();   // made once per picture and kind of light
 const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
@@ -128,27 +129,32 @@ export const HUB_LAMPS = {
 };
 const isFlame = (r, g, b) => r > 228 && g > 160 && b < 140 && r - b > 100;
 export const bandStep = (t, x, y) => Math.floor(t) + ((t - Math.floor(t) - 0.68) / 0.32 > bayer(x, y) ? 1 : 0);   // flat steps, dithered only where one meets the next
+const far = (x, y) => Math.sqrt(x * x + y * y);
 export function lampReach(lamp, x, y) {
-  if (lamp.length < 3) return 1 - Math.hypot(x - lamp[0], (y - lamp[1]) * 0.75) / HUB_LIGHT.reach;
+  if (lamp.length < 3) return 1 - far(x - lamp[0], (y - lamp[1]) * 0.75) / HUB_LIGHT.reach;
   const [x0, ly, x1] = lamp;
-  return 1 - Math.hypot(Math.max(x0 - x, 0, x - x1), y < ly ? (ly - y) * 2 : (y - ly) * 0.75) / HUB_LIGHT.reach;
+  return 1 - far(Math.max(x0 - x, 0, x - x1), y < ly ? (ly - y) * 2 : (y - ly) * 0.75) / HUB_LIGHT.reach;
 }
-function light(c, W, H, rows, spots, kind) {
-  const PW = c.width, PH = c.height / rows, q = PW / W;
-  const x = c.getContext('2d'), im = x.getImageData(0, PH, PW, PH * (rows - 1)), d = im.data;
-  const table = HUB_LIGHT[kind], lamps = Array.isArray(table[0]) ? spots : null, level = lamps && new Uint8Array(W * H);
+const dots = (a) => new Uint32Array(a.buffer, a.byteOffset, a.byteLength >> 2);   // four bytes at a time: alpha on top, red at the bottom
+function light(o, PW, PH, W, H, rows, spots, kind) {
+  const q = PW / W, table = HUB_LIGHT[kind], lamps = Array.isArray(table[0]) ? spots : null, level = new Uint8Array(W * H);
   if (lamps) for (let y = 0; y < H; y++) for (let px = 0; px < W; px++) {
     let v = 0;
     for (const lamp of lamps) v = Math.max(v, lampReach(lamp, px, y));
     level[y * W + px] = Math.min(3, bandStep(v * 3.9, px, y));
   }
-  for (let i = 0; i < d.length; i += 4) {
-    if (!d[i + 3]) continue;
-    const n = i >> 2, px = n % PW, y = Math.floor(n / PW) % PH, lv = lamps ? level[Math.floor(y / q) * W + Math.floor(px / q)] : 0, k = lamps ? table[lv] : table;
-    if (lamps && lv > 1 && isFlame(d[i], d[i + 1], d[i + 2])) continue;   // the flame itself stays as bright as drawn
-    d[i] = Math.min(255, d[i] * k[0]); d[i + 1] = Math.min(255, d[i + 1] * k[1]); d[i + 2] = Math.min(255, d[i + 2] * k[2]);
+  const full = new Uint8ClampedArray(256), col = Int32Array.from({ length: PW }, (_, px) => Math.floor(px / q));
+  const steps = (lamps ? table : [table]).map((k) => k.map((v, ch) => { for (let i = 0; i < 256; i++) full[i] = i * v; return Uint32Array.from(full, (t) => t << (8 * ch)); }));
+  for (let row = 1; row < rows; row++) for (let y = 0; y < PH; y++) {
+    const from = (row * PH + y) * PW, ly = Math.floor(y / q) * W;
+    for (let px = 0; px < PW; px++) {
+      const c = o[from + px];
+      if (c < 0x1000000) continue;
+      const lv = level[ly + col[px]], k = steps[lv], r = c & 255, g = (c >> 8) & 255, b = (c >> 16) & 255;
+      if (lv > 1 && isFlame(r, g, b)) continue;   // the flame itself stays as bright as drawn
+      o[from + px] = (c & 0xff000000) | k[0][r] | k[1][g] | k[2][b];
+    }
   }
-  x.putImageData(im, 0, PH);
 }
 export function sheetFront(img) { const kinds = img && sheets.get(img); return kinds ? kinds.values().next().value : null; }
 export function sheet(car, spec, tools, kind, art) {
@@ -156,35 +162,42 @@ export function sheet(car, spec, tools, kind, art) {
   let kinds = sheets.get(img);
   if (!kinds) { kinds = new Map(); sheets.set(img, kinds); }
   if (kinds.has(kind)) return kinds.get(kind);
-  const PW = img.width, PH = img.height, W = car.w || PW, H = car.h || PH, d = PW / W, src = tools.pixels(img);
-  const bare = car.bare && car.bare.width === PW && car.bare.height === PH ? tools.pixels(car.bare) : null;
-  const cuts = car.cuts ? tools.pixels(car.cuts) : null, cutOut = spec.items.map((it) => !!(cuts && it.cut));
-  const rows = 2 + spec.items.length, order = spec.items.map((it, k) => k).sort((a, b) => spec.items[b].base - spec.items[a].base);
-  const c = tools.canvas(PW, PH * rows), x = c.getContext('2d'), out = x.createImageData(PW, PH * rows), o = out.data;
-  const put = (row, px, py, from, sx, sy, wide = PW) => {
-    const a = ((row * PH + py) * PW + px) * 4, b = (sy * wide + sx) * 4;
-    o[a] = from[b]; o[a + 1] = from[b + 1]; o[a + 2] = from[b + 2]; o[a + 3] = from[b + 3];
-  };
-  const at = car.deep ? (v) => (v + 0.5) / d : (v) => Math.floor(v / d) + 0.5;
-  for (let y = 0; y < PH; y++) for (let px = 0; px < PW; px++) {
-    const ix = at(px), iy = at(y);
-    put(1, px, y, bare || src, px, y);
-    if (!spec.open.some((p) => inPoly(p, ix, iy))) put(0, px, y, src, px, y);
-    const k = order.find((i) => inPoly(spec.items[i].p, ix, iy));
-    if (k === undefined) continue;
-    if (!cutOut[k]) put(2 + k, px, y, src, px, y);   // a thing (the nearest one, where two overlap): its own row
-    if (bare) continue;
-    const [a, b] = spec.items[k].fill || spec.clean, u = Math.floor(px / d);   // and bare wall where it was
-    put(1, px, y, src, Math.round((a + (u % (b - a))) * d) + px - Math.round(u * d), y);
+  const PW = img.width, PH = img.height, W = car.w || PW, H = car.h || PH, d = PW / W, src = dots(tools.pixels(img));
+  const bare = car.bare && car.bare.width === PW && car.bare.height === PH ? dots(tools.pixels(car.bare)) : null;
+  const cuts = car.cuts ? dots(tools.pixels(car.cuts)) : null, cutOut = spec.items.map((it) => !!(cuts && it.cut));
+  const rows = 2 + spec.items.length, farFirst = spec.items.map((it, k) => k).sort((a, b) => spec.items[b].base - spec.items[a].base).reverse();
+  const c = tools.canvas(PW, PH * rows), x = c.getContext('2d'), out = x.createImageData(PW, PH * rows), o = dots(out.data);
+  const at = car.deep ? (v) => (v + 0.5) / d : (v) => Math.floor(v / d) + 0.5, xs = Float64Array.from({ length: PW }, (_, px) => at(px));
+  o.set(src, 0); o.set(bare || src, PW * PH);
+  const owner = new Int16Array(PW);   // which thing each dot of the row belongs to: the nearest one, where two overlap
+  for (let y = 0; y < PH; y++) {
+    const line = y * PW, iy = at(y);
+    for (const p of spec.open) { const e = rowCuts(p, xs, iy); for (let i = 0; i < e.length; i += 2) o.fill(0, line + e[i], line + e[i + 1]); }
+    let lo = PW, hi = 0;
+    for (const k of farFirst) {
+      const e = rowCuts(spec.items[k].p, xs, iy);
+      if (!e.length) continue;
+      if (hi === 0) owner.fill(-1);
+      lo = Math.min(lo, e[0]); hi = Math.max(hi, e[e.length - 1]);
+      for (let i = 0; i < e.length; i += 2) owner.fill(k, e[i], e[i + 1]);
+    }
+    for (let px = lo; px < hi; px++) {
+      const k = owner[px];
+      if (k < 0) continue;
+      if (!cutOut[k]) o[((2 + k) * PH + y) * PW + px] = src[line + px];   // a thing: its own row
+      if (bare) continue;
+      const [a, b] = spec.items[k].fill || spec.clean, u = Math.floor(px / d);   // and bare wall where it was
+      o[(PH + y) * PW + px] = src[line + Math.round((a + (u % (b - a))) * d) + px - Math.round(u * d)];
+    }
   }
   spec.items.forEach((it, k) => {   // things the art cut out itself
     if (!cutOut[k]) return;
     const [cx, cy, cw, ch] = it.cut.map((v) => Math.round(v * d)), x0 = Math.round(Math.min(...it.p.map((v) => v[0])) * d), y0 = Math.round(Math.min(...it.p.map((v) => v[1])) * d);
-    const wide = Math.min(cw, car.cuts.width - cx, PW - x0), high = Math.min(ch, car.cuts.height - cy, PH - y0);
-    for (let y = 0; y < high; y++) for (let px = 0; px < wide; px++) put(2 + k, x0 + px, y0 + y, cuts, cx + px, cy + y, car.cuts.width);
+    const wide = Math.max(0, Math.min(cw, car.cuts.width - cx, PW - x0)), high = Math.min(ch, car.cuts.height - cy, PH - y0);
+    for (let y = 0; y < high; y++) { const from = (cy + y) * car.cuts.width + cx; o.set(cuts.subarray(from, from + wide), ((2 + k) * PH + y0 + y) * PW + x0); }
   });
+  light(o, PW, PH, W, H, rows, spec.lamps || HUB_LAMPS[art] || [], kind);
   x.putImageData(out, 0, 0);
-  light(c, W, H, rows, spec.lamps || HUB_LAMPS[art] || [], kind);
   kinds.set(kind, c);
   return c;
 }
@@ -378,18 +391,20 @@ function gang(g, it, z0, tools) {
   return b;
 }
 
+function carTex(car, spec, tools, kind) { const c = sheet(car, spec, tools, kind, car.art), t = tools.imgTex(c); if (c !== sheetFront(car.img)) c.width = c.height = 0; return t; }
+const sheetKind = (night, lit) => (night ? 'night' : 'vault') + (lit ? '' : 'Off');
+export function warmCar(car, night, tools) { const spec = roomSpec(car.art, car.deep); if (spec) carTex(car, spec, tools, sheetKind(night, car.lit)); }
+
 export function buildHub(g, hub, tools) {
   const z0 = g.zPeople - 10, meshes = new Map();   // in front of the platform's face and its trim
   const texs = new Map(), tx = (c) => { let t = texs.get(c); if (!t) { t = tools.imgTex(c); texs.set(c, t); } return t; };
-  const sent = (car, c) => { const t = tx(c); if (c !== sheetFront(car.img)) c.width = c.height = 0; return t; };
-  const lit = hub.night ? 'night' : 'vault', off = lit + 'Off', last = hub.list.length - 1;
+  const last = hub.list.length - 1;
   const shade = [], spill = [], belly = [];
   hub.list.forEach((car, i) => {
     const spec = roomSpec(car.art, car.deep), W = car.w || car.img.width;
-    let m, on, dark;
-    if (spec) { m = room(g, car, spec, z0, tools); on = sent(car, sheet(car, spec, tools, lit, car.art)); dark = sent(car, sheet(car, spec, tools, off, car.art)); }
-    else { m = car.deck != null ? tail(g, car, z0, tools) : flat(g, car.img, car.x0, car.y0, z0, tools, car.w, car.h); on = dark = tx(car.img); }
-    meshes.set(car.id, { m: tools.mesh(m), tex: on, off: dark });
+    const m = spec ? room(g, car, spec, z0, tools) : car.deck != null ? tail(g, car, z0, tools) : flat(g, car.img, car.x0, car.y0, z0, tools, car.w, car.h);
+    const pics = {}, tex = (on) => { const k = sheetKind(hub.night, on); return pics[k] || (pics[k] = spec ? carTex(car, spec, tools, k) : tx(car.img)); };
+    meshes.set(car.id, { m: tools.mesh(m), tex });
     const xa = car.x0 - (i ? hub.gap / 2 + 1 : -6), xb = car.x0 + W + (i < last ? hub.gap / 2 + 1 : -6), span = Math.round(xb - xa);
     belly.push({ id: car.id, m: tools.mesh(under(g, xa, xb, car.row, z0, hub.night, tools)), tex: tx(underArt(span, tools)) });
     const wheels = car.bx.flatMap((b) => [-1, 1].map((sd) => car.x0 + b + sd * (hub.wheel ? hub.wheel.dx : 43) - xa));

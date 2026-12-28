@@ -87,17 +87,26 @@
 
   function rand(seed) { let s = seed >>> 0; return () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; }; }
 
-  function createEngine(ctx, D, dest) {
-    const M = D.MUSIC, voices = [];
-    const rate = ctx.sampleRate, r = rand(41);
-    const noise = ctx.createBuffer(1, rate, rate);
-    { const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = r() * 2 - 1; }
-    const ir = ctx.createBuffer(2, Math.floor(rate * M.reverb.sec), rate);
+  let numbers = null;
+  function noiseOf(D, rate) {
+    if (numbers && numbers.rate === rate) return numbers;
+    const M = D.MUSIC, r = rand(41), noise = new Float32Array(rate), ir = [];
+    for (let i = 0; i < noise.length; i++) noise[i] = r() * 2 - 1;
     for (let c = 0; c < 2; c++) {
-      const d = ir.getChannelData(c);
+      const d = new Float32Array(Math.floor(rate * M.reverb.sec));
       let lp = 0;
       for (let i = 0; i < d.length; i++) { lp += 0.35 * (r() * 2 - 1 - lp); d[i] = lp * Math.pow(1 - i / d.length, M.reverb.fall); }
+      ir.push(d);
     }
+    return numbers = { rate, noise, ir };
+  }
+  function createEngine(ctx, D, dest) {
+    const M = D.MUSIC, voices = [];
+    const rate = ctx.sampleRate, N = noiseOf(D, rate);
+    const noise = ctx.createBuffer(1, rate, rate);
+    noise.getChannelData(0).set(N.noise);
+    const ir = ctx.createBuffer(2, N.ir[0].length, rate);
+    for (let c = 0; c < 2; c++) ir.getChannelData(c).set(N.ir[c]);
     const out = ctx.createGain(), duck = ctx.createGain(), vol = ctx.createGain(), conv = ctx.createConvolver();
     conv.buffer = ir;
     conv.connect(out);
@@ -289,7 +298,7 @@
 
   const api = {
     midiOf: midiOf, parseBar: parseBar, barEvents: barEvents, loopBars: loopBars, barSec: barSec, layerLevel: layerLevel,
-    pick: pick, createEngine: createEngine, unlock: unlock, frame: frame, heard: heard, live: live,
+    pick: pick, createEngine: createEngine, prepare: function (D) { noiseOf(D, 48000); }, unlock: unlock, frame: frame, heard: heard, live: live,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.I4MUSIC = api;

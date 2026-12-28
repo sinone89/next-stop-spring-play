@@ -18,8 +18,8 @@ function disc(c, x, y, r, col) {   // a blocky disc
 }
 function noise(a, b) { const s = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return s - Math.floor(s); }
 import { planBoom, drawBoom, prewarm, KINDS } from './fxboom.js';
-import { drawLump } from './fxsheet.js?v=0.10w';
-import { drawStream, warmStream } from './fxflame.js?v=0.10w';
+import { drawLump } from './fxsheet.js?v=0.10y';
+import { drawStream, warmStream } from './fxflame.js?v=0.10y';
 import { dotsOf, widthOf, heightOf, put, putPart } from './dots.js';
 export function markHalf(rw, rh) { return Math.max(14, Math.min(40, Math.round(Math.max(rw, rh)) + 4)); }
 

@@ -17,7 +17,7 @@ import * as ART from './hd3dart.js?v=0.8.6';
 import * as ST from './hd3dstation.js?v=0.8.6';
 import * as TNM from './hd3dtunnelmesh.js?v=0.8.6';
 import * as VA from './hd3dvault.js?v=gfx2';
-import * as HUBC from './hd3dhub.js?v=0.10w';
+import * as HUBC from './hd3dhub.js?v=0.10y';
 import * as WM from './hd3dwarm.js?v=0.8.6';
 const hash = (a, b) => { let h = (a * 374761393 + b * 668265263) | 0; h = (h ^ (h >>> 13)) * 1274126177; return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
 const norm = (v) => { const l = Math.hypot(...v) || 1; return v.map((x) => x / l); };
@@ -1164,14 +1164,23 @@ function desertMeshes(g) {
   const park = { m: plateAt(PARK.x, PARK.x + pw, CAM.groundY - ph, PARK.z, 1, PARK.P), tex: parkTex, P: PARK.P };
   return [rows[0], rows[1], park, rows[2]];
 }
+function dropScene(b) {
+  for (const k of ['parts']) if (b[k]) for (const p of b[k]) freePlate(p);
+  for (const k of ['ground', 'shoulder', 'bankTop', 'bankFront', 'clutter', 'small', 'sleepers', 'rails', 'joints', 'grass', 'deck', 'puff', 'rags']) free(b[k]);
+  for (const m of b.under || []) free(m);
+  for (const m of Object.values(b.bridge || {})) free(m);
+  for (const T of [b.tunnel, b.join]) if (T) tun().dispose(T);
+  if (b.vault) { free(b.vault.m); free(b.vault.fan); free(b.vault.dust); }
+  if (b.hub) { b.hub.meshes.forEach((v) => free(v.m)); if (b.hub.bogie) free(b.hub.bogie.m); if (b.hub.bridge) free(b.hub.bridge.m); }
+}
+let vaultKept = null;
 function buildScene(g, F) {
-  for (const k of ['parts']) if (built[k]) for (const p of built[k]) freePlate(p);
-  for (const k of ['ground', 'shoulder', 'bankTop', 'bankFront', 'clutter', 'small', 'sleepers', 'rails', 'joints', 'grass', 'deck', 'puff', 'rags']) free(built[k]);
-  for (const m of built.under || []) free(m);
-  for (const m of Object.values(built.bridge || {})) free(m);
-  for (const T of [built.tunnel, built.join]) if (T) tun().dispose(T);
-  if (built.vault) { free(built.vault.m); free(built.vault.fan); free(built.vault.dust); }
-  if (built.hub) { built.hub.meshes.forEach((v) => free(v.m)); if (built.hub.bogie) free(built.hub.bogie.m); if (built.hub.bridge) free(built.hub.bridge.m); }
+  if (built.vault) { if (vaultKept && vaultKept !== built) dropScene(vaultKept); vaultKept = built; }
+  else dropScene(built);
+  if (F.vault && vaultKept) {
+    if (vaultKept.key === sceneKeyOf(F)) { built = vaultKept; return; }
+    dropScene(vaultKept); vaultKept = null;
+  }
   const T = F.train, out = { parts: [] };
   const keep = (p) => { out.parts.push(p); return p; };
   let b = new Builder();
@@ -1545,7 +1554,7 @@ function painterOf() {
   painter = false;
   if (typeof Worker !== 'function' || typeof OffscreenCanvas !== 'function') return painter;
   try {
-    painter = new Worker('src/floorpaint.js?v=0.10w', { type: 'module' });
+    painter = new Worker('src/floorpaint.js?v=0.10y', { type: 'module' });
     painter.onmessage = (e) => {
       const { key, out } = e.data;
       if (key.startsWith('valley|')) { valleyMade.set(key, out); return; }   // bitmaps: drawn as they are
@@ -1564,6 +1573,7 @@ export function prewarmGround(zid, art, spring, lv = 4) {
   if (!groundMade.has(j.key) && !groundAsked.has(j.key)) { groundAsked.add(j.key); painterOf().postMessage(j); }
   return j.key;
 }
+export function warmHubCar(car, night) { if (init()) HUBC.warmCar(car, night, { imgTex, canvas, pixels }); }
 export function wantFloors(list) {
   const keep = new Set(list.map((f) => prewarmGround(...f)));
   for (const k of floorKeys) if (!keep.has(k)) { floorKeys.delete(k); groundMade.delete(k); groundAsked.delete(k); }
@@ -1784,7 +1794,7 @@ export function render(F) {
       C.list.forEach((c, i) => {
         const p = h.meshes.get(c.id), u = h.belly[i];
         if (!p || !seen(c.cx)) return;
-        put(p.m, c.lit ? p.tex : p.off, c.cx);
+        put(p.m, p.tex(c.lit), c.cx);
         if (u) put(u.m, u.tex, c.cx);
       });
     }
