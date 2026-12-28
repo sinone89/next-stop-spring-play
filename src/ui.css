@@ -74,8 +74,9 @@ body #ui .uik .panel.uik-screen.shop4 {
   background: var(--bg); color: var(--fg); text-align: center; clip-path: polygon(80px 0, 100% 0, calc(100% - 80px) 100%, 0 100%); }
 #ui .uik .shop4 .tk:nth-child(2) { --bg: #1f263b; }
 #ui .uik .shop4 .tk:nth-child(3) { --bg: #1b2133; }
-#ui .uik .shop4 .tk.lit, #ui .uik .shop4 .tk-row:not(.closed) .tk:hover { --bg: #7be3b0; --fg: #0d1a14; --sub: #163a2b; --buy: #fff; }
-#ui .uik .shop4 .tk-row:not(.closed):has(.tk:hover) .tk.lit:not(:hover) { --bg: #232a40; --fg: #fff; --sub: #c7ccdb; --buy: #7be3b0; }
+#ui .uik .shop4 .tk.lit, #ui .uik .shop4 .tk-row:not(.closed) .tk:hover:not(.sold) { --bg: #7be3b0; --fg: #0d1a14; --sub: #163a2b; --buy: #fff; }
+#ui .uik .shop4 .tk-row:not(.closed):has(.tk:hover:not(.sold)) .tk.lit:not(:hover) { --bg: #232a40; --fg: #fff; --sub: #c7ccdb; --buy: #7be3b0; }
+#ui .uik .shop4 .tk.sold:not(.lit) .pic, #ui .uik .shop4 .tk.sold:not(.lit) .info { opacity: .45; }
 
 #ui .uik .shop4 .pic { position: relative; flex: 1 1 0; min-height: 0; width: 360px; display: flex; align-items: center; justify-content: center; overflow: hidden; }
 #ui .uik .shop4 .pic .ic { flex: none; margin: 0; image-rendering: pixelated; }
@@ -239,6 +240,19 @@ body #ui .uik .panel.shop4 .wallbox button:disabled:not(.lack) .amt, body #ui .u
 /* first-day hint in battle: under the top row, not on the ground the enemies walk on */
 #stage #guide.on:not(.low) { top: 150px; bottom: auto; }
 #hud.uik #tagchips { top: 134px; }
+/* a phone's fight (game.js fit): the picture's top --view-top px are cut off, and the plates and windows move down under it */
+#stage.fill #ui .ov { top: var(--view-top); }
+#stage.fill #ui .ov > * { transform: scale(var(--view-k)); }
+#stage.fill #ui .ov kbd { display: none; }
+body #stage.fill #ui .uik .panel.m4.pausew .keys .keycol { display: none; }
+body #stage.fill #ui .uik .panel.m4.pausew .keys .keyrow { justify-content: center; min-height: 42px; }
+#stage.fill #ui .ghost.turn .ov { top: 0; }
+#stage.fill #ui .ghost.turn .ov > * { transform: none; }
+/* under the radio line, and right of the train so it covers nobody */
+#stage.fill #guide.on:not(.low) { top: calc(324px + var(--view-top) * 0.34); left: 60%; }
+#stage.fill #hud.uik #tagchips { top: calc(134px + var(--view-top)); }
+#stage.fill #pskip { top: calc(142px + var(--view-top)); }
+#stage.fill #hud.uik #eqbar { left: var(--eq-left); bottom: var(--eq-bottom); transform: scale(var(--hud-k)); transform-origin: left bottom; }
 #hud.uik .chip { font: 20px/24px 'Galmuri9', sans-serif; }
 
 /* the bottom row of the vault town and the night stop, and the tree map above it */

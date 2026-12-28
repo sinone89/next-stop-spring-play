@@ -1,4 +1,4 @@
-import { drawLump, drawTongue, drawFlash, takePicture } from './fxsheet.js?v=0.11a';
+import { drawLump, drawTongue, drawFlash, takePicture } from './fxsheet.js?v=0.11b';
 
 const clamp01 = (v) => v < 0 ? 0 : v > 1 ? 1 : v;
 const easeOut = (u) => 1 - (1 - u) * (1 - u);
@@ -230,7 +230,7 @@ export function prewarm(ground) {
   warmed = true;
   if (typeof Worker !== 'function') return warmHere(ground);
   try {
-    const helper = new Worker('src/fxbake.js?v=0.11a', { type: 'module' });
+    const helper = new Worker('src/fxbake.js?v=0.11b', { type: 'module' });
     helper.onmessage = (e) => {
       const m = e.data;
       if (!m) return helper.terminate();

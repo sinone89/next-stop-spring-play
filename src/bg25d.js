@@ -1,4 +1,5 @@
 import { treeSprite } from './hd3dwarm.js?v=0.8.6';
+import { loadPic, loadData } from './load.js?v=1';
 
 const W = 1280, H = 720;
 let ctx = null, D = null, B = null;
@@ -431,8 +432,8 @@ export const setLow = (v) => { LOW = !!v; };
 export const isLow = () => LOW;
 const WAIT_MS = 60000;   // the same limit as art.js
 const withTimeout = (p, ms, what) => new Promise((res, rej) => { const t = setTimeout(() => rej(new Error('timeout ' + what)), ms); p.then((v) => { clearTimeout(t); res(v); }, (e) => { clearTimeout(t); rej(e); }); });
-const loadImgP = (url) => new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error('image ' + url)); i.src = url; });
-const loadJsonP = (url) => fetch(url).then((r) => { if (!r.ok) throw new Error('http ' + r.status + ' ' + url); return r.json(); });
+const loadImgP = (url) => loadPic(url).then((i) => { if (!i) throw new Error('image ' + url); return i; });
+const loadJsonP = (url) => loadData(url).then((j) => { if (!j) throw new Error('json ' + url); return j; });
 export async function loadSlots(Dd, enabled) {
   if (!enabled || typeof fetch !== 'function') return SLOT;
   const dir = (Dd.ART && Dd.ART.dir) || 'assets/';

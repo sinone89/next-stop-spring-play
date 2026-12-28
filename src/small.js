@@ -1,11 +1,11 @@
 
+import { loadPic, loadData } from './load.js?v=1';
+
 export const SMALL = { on: false, set: {} };
 const K = 0.5;                       // art px -> screen units
 const GUN_LAYERS = { back: 1, front: 1 };   // the arms and the gun: turned past the drawn angles and pushed back by recoil
 const FOLDERS = { aparine: 'aparine', hordea: 'hordea', ignea: 'ignea', puncta: 'puncta', puncta_hero: 'puncta', natans: 'natans' };
 
-function img(url) { return new Promise(function (res) { const im = new Image(); im.onload = function () { res(im); }; im.onerror = function () { res(null); }; im.src = url; }); }
-function json(url) { return fetch(url).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; }); }
 const DYES = { whites: '#fff', reds: '#ff3b2f' };
 function dyed(p, dye, e) {
   const had = p.dyed[dye].get(e);
@@ -24,12 +24,12 @@ function dyed(p, dye, e) {
 
 async function loadOne(base, folder, name, v) {
   const dir = base + folder + '/';
-  const data = await json(dir + name + '.json' + v);
+  const data = await loadData(dir + name + '.json' + v);
   if (!data || data.format !== 'seedtrain-layered-v2') return null;
   const sheets = {};
-  const rel = await json(dir + 'reload.json' + v);
+  const rel = await loadData(dir + 'reload.json' + v);
   const names = Object.keys(data.sheets).concat(rel ? Object.keys(rel.sheets) : []);
-  const got = await Promise.all(names.map(function (n) { return img(dir + n + v); }));
+  const got = await Promise.all(names.map(function (n) { return loadPic(dir + n + v); }));
   for (let i = 0; i < names.length; i++) {
     if (!got[i]) return null;   // a missing sheet: this person keeps the old pictures
     sheets[names[i]] = got[i];
@@ -238,7 +238,48 @@ function underlay(ctx, layers, rgb, key) {
   ctx.drawImage(pad, B.x - B.m, B.y - B.m);
 }
 
-export function draw(ctx, p, o) {
+const INK = '#150c14';
+const INK_BOX = { x: 110, up: 170, down: 30 };   // units round the feet that hold anybody with their gun
+const INK_PADS = 12, inkPads = [];   // taken in turn: a canvas whose picture was just handed to the screen is slow to draw on again
+let inkTurn = 0, inking = false;
+export function inkRound(ctx, x, y, paint) {
+  if (inking || typeof document === 'undefined' || !ctx.getTransform) return paint(ctx);
+  const m = ctx.getTransform(), xs = [], ys = [];
+  for (const cx of [x - INK_BOX.x, x + INK_BOX.x]) for (const cy of [y - INK_BOX.up, y + INK_BOX.down]) {
+    xs.push(m.a * cx + m.c * cy + m.e); ys.push(m.b * cx + m.d * cy + m.f);
+  }
+  const line = Math.max(1, Math.floor(Math.hypot(m.a, m.b) / 2));   // canvas px: one art dot
+  const left = Math.floor(Math.min.apply(null, xs)) - line, top = Math.floor(Math.min.apply(null, ys)) - line;
+  const w = Math.ceil(Math.max.apply(null, xs)) + line - left, h = Math.ceil(Math.max.apply(null, ys)) + line - top;
+  if (!(w > 0 && h > 0)) return paint(ctx);
+  inkTurn = (inkTurn + 1) % INK_PADS;
+  const pair = inkPads[inkTurn] || (inkPads[inkTurn] = [document.createElement('canvas'), document.createElement('canvas')]);
+  const g = pair.map(function (pad) {
+    if (pad.width < w) pad.width = w;
+    if (pad.height < h) pad.height = h;
+    const c = pad.getContext('2d');
+    c.setTransform(1, 0, 0, 1, 0, 0); c.globalCompositeOperation = 'source-over'; c.clearRect(0, 0, pad.width, pad.height);
+    return c;
+  });
+  const person = g[0], ink = g[1];
+  person.setTransform(m.a, m.b, m.c, m.d, m.e - left, m.f - top);
+  person.imageSmoothingEnabled = ctx.imageSmoothingEnabled;
+  let out;
+  inking = true;
+  try { person.save(); out = paint(person); person.restore(); } finally { inking = false; }
+  ink.imageSmoothingEnabled = false;
+  for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if (dx || dy) ink.drawImage(pair[0], 0, 0, w, h, dx * line, dy * line, w, h);
+  ink.globalCompositeOperation = 'source-in'; ink.fillStyle = INK; ink.fillRect(0, 0, pair[1].width, pair[1].height);
+  ink.globalCompositeOperation = 'source-over'; ink.drawImage(pair[0], 0, 0, w, h, 0, 0, w, h);
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(pair[1], 0, 0, w, h, left, top, w, h);   // person and line at once: fading them does not show the dark through them
+  ctx.restore();
+  return out;
+}
+
+export function draw(ctx, p, o) { inkRound(ctx, o.x, o.y, function (g) { drawBare(g, p, o); }); }
+function drawBare(ctx, p, o) {
   const data = p.data, pose = data.poses[o.pose] ? o.pose : 'stand';
   const fr = frameRec(p, pose, o.frame || 0);
   const rl = o.reload != null && p.reload && p.reload.guns[o.gun] ? p.reload.guns[o.gun][o.reload] : null;

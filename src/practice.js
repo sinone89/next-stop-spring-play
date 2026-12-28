@@ -8,6 +8,7 @@
     aim: '표적을 꾹 누르면 총이 나갑니다',
     reload: 'R 키를 눌러 탄을 채우세요',
     walk: 'A · D 키로 빛나는 곳까지 가세요',
+    reloadTouch: '장전 단추를 눌러 탄을 채우세요', walkTouch: '조이패드를 밀어 빛나는 곳까지 가세요',
     gear: '장비는 알아서 나갑니다. 지켜보세요', gearSub: '아래 칸이 다 차면 저절로 또 나갑니다',
     climb: '올라탄 적부터 쏘세요!', wall: '← 꼬리칸이 부서지면 끝',
     good: '좋아요!', tag: '연습',
@@ -220,6 +221,10 @@
     g.lineWidth = 2; g.strokeStyle = color || AMBER; g.stroke();
     g.fillStyle = PAPER; g.fillText(text, x, y + 1);
   }
+  function tapIcon(x, y, down) {
+    g.fillStyle = down ? 'rgba(123,227,176,.75)' : 'rgba(123,227,176,.3)'; g.beginPath(); g.arc(x, y, down ? 20 : 24, 0, Math.PI * 2); g.fill();
+    g.lineWidth = 3; g.strokeStyle = GREEN; g.stroke();
+  }
   function progress() {
     const n = P.steps.length;
     g.font = '700 18px ' + FACE; g.textAlign = 'center'; g.textBaseline = 'middle';
@@ -232,21 +237,27 @@
     });
   }
 
-  function drawStep() {
+  function drawStep(at) {
     const b = P.b, S = P.steps[P.i], h = b.hero, deck = D.FIELD.deckY, t = P.t, hero = [h.x, deck - 45, 68];
-    const down = (t % 1) < 0.5, boost = P.flash > 0 ? 14 : 0, line = TEXT[S.id];
+    const down = (t % 1) < 0.5, boost = P.flash > 0 ? 14 : 0, line = TEXT[at && TEXT[S.id + 'Touch'] ? S.id + 'Touch' : S.id];
+    const pointer = at ? tapIcon : mouseIcon;
     if (S.id === 'aim') {
       const ex = S.e.x, ey = S.e.y - S.e.h / 2, r = Math.max(44, S.e.h * 0.8);
       dim(0.7, [hero, [ex, ey, r + 34]]);
       ring(ex, ey, r, AMBER);
       const k = Math.min(1, ((t % 2.2) / 2.2) * 2.2);        // show how: the mouse goes to the target and presses
       const mx = h.x + 90 + (ex + 72 - h.x - 90) * k, my = deck - 40 + (ey + 16 - deck + 40) * k;
-      mouseIcon(mx, my, k >= 1);
+      pointer(mx, my, k >= 1);
       say(ex, ey - r - 54, line);
     } else if (S.id === 'reload') {
-      dim(0.7, [hero, [110, 566, 140], [318, 570, 50]]);     // the ammo card, bottom left
-      keycap(h.x + 74, deck - 100, 'R', down);
-      keycap(318, 570, 'R', down);
+      if (at) {                                              // the load button itself is drawn over this canvas
+        dim(0.7, [hero, [at.load.x, at.load.y, at.load.r + 30]]);
+        ring(at.load.x, at.load.y, at.load.r + 8, GREEN);
+      } else {
+        dim(0.7, [hero, [110, 566, 140], [318, 570, 50]]);   // the ammo card, bottom left
+        keycap(h.x + 74, deck - 100, 'R', down);
+        keycap(318, 570, 'R', down);
+      }
       if (h.reloadT > 0 && h.reloadTotal > 0) {
         g.strokeStyle = AMBER; g.lineWidth = 6; g.beginPath();
         g.arc(h.x + 74, deck - 100, 40 + boost, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (1 - h.reloadT / h.reloadTotal)); g.stroke();
@@ -254,7 +265,7 @@
       say(h.x + 190, deck - 180, line);
     } else if (S.id === 'walk') {
       const tx = S.tx, dir = tx < h.x ? -1 : 1;
-      dim(0.7, [hero, [tx, deck - 30, 58]]);
+      dim(0.7, at ? [hero, [tx, deck - 30, 58], [at.stick.x, at.stick.y, at.stick.r + 30]] : [hero, [tx, deck - 30, 58]]);
       ring(tx, deck - 6, 30 + boost, GREEN);
       for (let n = 0; n < 3; n++) {
         const x = h.x + dir * (44 + n * 24);
@@ -263,31 +274,44 @@
         g.fillStyle = GREEN; g.beginPath(); g.moveTo(x + dir * 10, deck - 30); g.lineTo(x - dir * 6, deck - 42); g.lineTo(x - dir * 6, deck - 18); g.fill();
         g.globalAlpha = 1;
       }
-      keycap(h.x - 30, deck + 70, 'A', dir < 0 && down);
-      keycap(h.x + 30, deck + 70, 'D', dir > 0 && down);
+      if (at) ring(at.stick.x, at.stick.y, at.stick.r + 8, GREEN);
+      else {
+        keycap(h.x - 30, deck + 70, 'A', dir < 0 && down);
+        keycap(h.x + 30, deck + 70, 'D', dir > 0 && down);
+      }
       say(h.x + 120, deck - 170, line);
     } else if (S.id === 'gear') {
-      dim(0.55, [hero, [60, 668, 70], [500, 530, 100], [720, 560, 170]]);
-      ring(60, 668, 56, AMBER);
+      const slot = at ? [at.gear.x, at.gear.y] : [60, 668];  // the first gear slot
+      dim(0.55, [hero, [slot[0], slot[1], 70], [500, 530, 100], [720, 560, 170]]);
+      ring(slot[0], slot[1], at ? 56 * at.k : 56, AMBER);
       g.strokeStyle = AMBER; g.lineWidth = 3; g.setLineDash([10, 10]); g.lineDashOffset = -t * 40;
-      g.beginPath(); g.moveTo(110, 650); g.lineTo(360, 625); g.lineTo(482, 540); g.stroke(); g.setLineDash([]);
+      g.beginPath();
+      if (at) { g.moveTo(slot[0], slot[1] - 56 * at.k); g.lineTo(482, 540); } else { g.moveTo(110, 650); g.lineTo(360, 625); g.lineTo(482, 540); }
+      g.stroke(); g.setLineDash([]);
       say(640, 300, line);
       g.font = '500 20px ' + FACE; g.fillStyle = PAPER; g.textAlign = 'center';
       g.fillText(TEXT.gearSub, 640, 350);
     } else if (S.id === 'climb') {
       const e = S.e, ex = e.x, ey = e.y - e.h / 2;
-      dim(0.7, [hero, [ex, ey, 74], [196, 50, 190]]);
+      const k = at ? at.k : 1, wx = at ? at.left - 20 * k : 0, wy = at ? at.top : 0;   // where the tail car plate stands
+      dim(0.7, [hero, [ex, ey, 74], [wx + 196 * k, wy + 50 * k, 190 * k]]);
       ring(ex, ey, 40, RED);
-      mouseIcon(ex + 64, ey - 16, down);
+      pointer(ex + 64, ey - 16, down);
       say(ex + 160, ey - 130, line, RED);
-      g.strokeStyle = RED; g.lineWidth = 4; box(13, 9, 366, 82, 8); g.stroke();
+      g.strokeStyle = RED; g.lineWidth = 4; box(wx + 13 * k, wy + 9 * k, 366 * k, 82 * k, 8); g.stroke();
       g.font = '700 20px ' + FACE; g.fillStyle = PAPER; g.textAlign = 'left';
-      g.fillText(TEXT.wall, 394, 50);
+      g.fillText(TEXT.wall, wx + 394 * k, wy + 50 * k);
     }
+    pips(at);
+  }
+  function pips(at) {
+    g.save();
+    if (at) g.translate(0, at.top + 76 - 660);   // under the distance bar
     progress();
+    g.restore();
   }
 
-  function frame(dt, visible) {
+  function frame(dt, visible, at) {
     if (!stage || !P.b) { if (stage) show(false); return; }
     show(!!visible);
     if (!shown) return;
@@ -295,8 +319,8 @@
     P.flash = Math.max(0, P.flash - dt);
     g.setTransform(2, 0, 0, 2, 0, 0); g.clearRect(0, 0, 1280, 720);
     if (P.phase === 'intro' || P.phase === 'end') dim(0.6, []);
-    else if (P.phase === 'step') drawStep();
-    else { say(640, 300, TEXT.good, GREEN); progress(); }
+    else if (P.phase === 'step') drawStep(at);
+    else { say(640, 300, TEXT.good, GREEN); pips(at); }
   }
 
   window.I4PRACTICE = { GUIDE_IDS: GUIDE_IDS, start: start, step: step, frame: frame,

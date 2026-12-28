@@ -1,19 +1,19 @@
 import { Pane } from '../vendor/tweakpane/tweakpane-4.0.5.min.js';
-import { A, loadArt, frameOf, frameCopy, drawSheet, drawSingle, drawTip, drawArm } from './art.js?v=0.7.7.8';
+import { A, loadArt, frameOf, frameCopy, drawSheet, drawSingle, drawTip, drawArm } from './art.js?v=0.7.7.9';
 import { markDots, dotsOf, widthOf, heightOf, put, putPart, cssPic } from './dots.js';   // pictures with more than one dot a screen point (D.ART.dense)
 import { attackPose, stepAt, seqLen } from './foeanim.js?v=e7';   // dev-brief-5: attack / death timing of the new enemy art
-import * as FXF from './fx-foe.js?v=0.11a';   // quality pass A: how enemies look when hit, packed, against the car, dying
-import { createGearFx, GEAR_PARTS } from './gearfx.js?v=0.7.7.12';   // v0.10: how the gear looks and moves on the car (looks only)
-import * as BG from './bg25d.js?v=0.7.7.8';   // v0.7.3: the 2.5D ground (looks only; ?bg=flat = the v0.7.2 flat background)
-import * as HD from './hd3d.js?v=0.8.11';
+import * as FXF from './fx-foe.js?v=0.11b';   // quality pass A: how enemies look when hit, packed, against the car, dying
+import { createGearFx, GEAR_PARTS } from './gearfx.js?v=0.7.7.13';   // v0.10: how the gear looks and moves on the car (looks only)
+import * as BG from './bg25d.js?v=0.7.7.9';   // v0.7.3: the 2.5D ground (looks only; ?bg=flat = the v0.7.2 flat background)
+import * as HD from './hd3d.js?v=0.8.12';
 import { drawStationGuest, stationDress, drawStationPerson, seenFor } from './stationguest.js?v=0.8.6';
-import { loadSmall, person, hasGun, geo, upperDy, walkFrame, gazeStep, reloadFrame, kickOffset, poseFor, glide, draw as drawSmall } from './small.js?v=0.11a';   // the new layered small sprites (assets/small)
+import { loadSmall, person, hasGun, geo, upperDy, walkFrame, gazeStep, reloadFrame, kickOffset, poseFor, glide, draw as drawSmall, inkRound } from './small.js?v=0.11b';   // the new layered small sprites (assets/small)
 import { loadSeats, drawSeats } from './titleseats.js?v=3';   // the first screen's resting poses
-import * as UI from './ui.js?v=0.11a';   // dev/ui: the pixel frames and the labels of the reworked screens (ui.css)
-import { createBossFx, BOSSFX } from './bossfx.js?v=0.11a';   // boss entrance / death / elite tag (looks only)
+import * as UI from './ui.js?v=0.11b';   // dev/ui: the pixel frames and the labels of the reworked screens (ui.css)
+import { createBossFx, BOSSFX } from './bossfx.js?v=0.11b';   // boss entrance / death / elite tag (looks only)
 import * as HW from './hubwalk.js';   // the hub's people: walking, foot shadows, the light of the place
-import { sheetFront } from './hd3dhub.js?v=0.11a';
-import { createPresent, createPace } from './present.js?v=0.11a';   // the one shrink onto the screen, sharper than the browser's
+import { sheetFront } from './hd3dhub.js?v=0.11b';
+import { createPresent, createPace } from './present.js?v=0.11b';   // the one shrink onto the screen, sharper than the browser's
 
 const D = window.I4DATA;
 const C = window.I4CORE;
@@ -52,10 +52,13 @@ function paceStep(ms) {
   if (k) { paceK = k >= fullK ? 0 : k; fit(); }
 }
 let fitDpr = 0;   // the ratio the last fit used: it can change without a resize event
+const fill = { on: false, wide: false, top: 0, k: 1, left: 0, right: W, bottom: H, stickRight: 0, pauseLeft: W };
+let pad = null, padView = null, padShown = false, padTap = false, safeNow = null, wasTall = false, eqLeft = '';
+function phoneFight() { return PHONE && scene === 'battle' && (overlay === 'settings' ? settingsBack : overlay) !== 'lose'; }   // the lost screen shows the whole picture
+function fightWide(dpr) { return phoneFight() ? C.battleFit(window.innerWidth * dpr, window.innerHeight * dpr, W, H, D.PHONE.maxCrop) : null; }
 function fit() {
-  const dpr = fitDpr = window.devicePixelRatio || 1, v = C.fitView(window.innerWidth * dpr, window.innerHeight * dpr, W, H, D.SCREEN.minK, D.SCREEN.maxK);
-  stage.style.left = v.x / dpr + 'px'; stage.style.top = v.y / dpr + 'px';
-  stage.style.transform = 'scale(' + v.s / dpr + ')';
+  const dpr = fitDpr = window.devicePixelRatio || 1;
+  let v = C.fitView(window.innerWidth * dpr, window.innerHeight * dpr, W, H, D.SCREEN.minK, D.SCREEN.maxK);
   pixelK = v.k;
   if (exactK && v.s <= D.SCREEN.maxK) pixelK = v.s;   // the first screen
   fullK = v.k;
@@ -64,7 +67,36 @@ function fit() {
   if (PHONE) HD.tune(Object.assign({ world: D.PHONE.world / pixelK }, D.PHONE.cost));
   const cw = Math.round(W * pixelK), ch = Math.round(H * pixelK);
   for (const c of [cv, cvTop]) if (c.width !== cw || c.height !== ch) { c.width = cw; c.height = ch; }
+  const drawn = v, wide = fightWide(dpr);
+  if (wide) v = wide;
+  stage.style.left = v.x / dpr + 'px'; stage.style.top = v.y / dpr + 'px';
+  stage.style.transform = 'scale(' + v.s / dpr + ')';
   present.size(v.w, v.h, QS.get('q') === 'low');
+  if (PHONE) phoneFit(dpr, drawn, v, !!wide);
+}
+function phoneFit(dpr, v, at, wide) {
+  fill.on = phoneFight(); fill.wide = wide;
+  Object.assign(fill, { top: 0, k: 1, left: 0, right: W, bottom: H, stickRight: 0, pauseLeft: W });
+  const tall = window.innerHeight > window.innerWidth;
+  if (tall !== wasTall) { wasTall = tall; padDrop(); }   // the phone was turned: every finger counts as lifted
+  if (fill.on && window.I4TOUCH) {
+    if (!pad) {
+      pad = window.I4TOUCH.newPad();
+      padView = window.I4TOUCH.createView(document, { move: T('pad.move'), fire: T('pad.fire'), load: T('pad.load'), pause: T('pad.pause') });
+      safeNow = window.I4TOUCH.safeArea(document);
+    }
+    const L = window.I4TOUCH.layout({ left: at.x / dpr, top: at.y / dpr, width: at.w / dpr, height: at.h / dpr },
+      { w: window.innerWidth, h: window.innerHeight }, safeNow(), D.PHONE.pad);
+    pad.setLayout(L); padView.place(L);
+    Object.assign(fill, L.hud);
+    if (wide) fill.k = clamp(v.s / at.s, D.PHONE.minHudK, 1);
+  }
+  stage.classList.toggle('fill', fill.on);
+  stage.style.setProperty('--view-top', fill.top + 'px');
+  stage.style.setProperty('--view-k', String((H - fill.top) / H));
+  stage.style.setProperty('--hud-k', String(fill.k));
+  stage.style.setProperty('--eq-bottom', (H - fill.bottom + 6) + 'px');
+  if (!eqLeft) stage.style.setProperty('--eq-left', Math.round(fill.stickRight + 190) + 'px');   // until the gun plate is measured
 }
 function snapPx(v) { return Math.round(v * pixelK) / pixelK; }   // onto a whole canvas pixel: a picture moved by a fraction gets soft edges
 window.addEventListener('resize', fit);
@@ -85,8 +117,7 @@ let lastSettle = null;      // settleDay result + .day + .next ('shop' | 'charm'
 let charmChoices = [];
 let charmMsg = '';
 let finalResult = null;     // core.endRun result ({ shells, lines, village, final })
-let shopBoughtId = null;
-let shopBoughtNote = '';
+let shopNotes = {};         // card id -> what buying it did (which cards are sold is in run.shop, core.shopSold)
 let shopMsg = '';
 let shopRepairMsg = '';
 let pendingReplace = null;
@@ -293,7 +324,7 @@ function guideFrame(dt) {
   guideShown = key;
   guideEl.className = r.id ? (inBattle ? 'on' : 'on low') : '';
   stage.classList.toggle('guidelow', !!r.id && !inBattle);   // the panel makes room for the line under it
-  if (r.id) guideEl.textContent = Tk('guide', line);
+  if (r.id) guideEl.textContent = Tk('guide', PHONE && (line === 'aim' || line === 'walk' || line === 'reload') ? line + 'Touch' : line);   // thumbs, not a mouse
 }
 function guideDid(id) { if (C.guideDone(village, id)) C.saveVillage(store(), village); }
 
@@ -411,7 +442,7 @@ function finishWin() {
   lastSettle.next = C.afterSettle(run);
   if (lastSettle.next === 'shop') {
     C.openShop(run, tune);
-    shopBoughtId = null; shopMsg = ''; shopRepairMsg = '';
+    shopNotes = {}; shopMsg = ''; shopRepairMsg = '';
     C.saveRun(store(), run, 'shop');
   } else if (lastSettle.next === 'charm') {
     charmChoices = C.drawCharms(run); charmMsg = '';
@@ -437,7 +468,7 @@ function doEnd(outcome) {
 }
 function goShop() {
   if (!run.shop) C.openShop(run, tune);
-  shopBoughtId = null; shopMsg = ''; shopRepairMsg = '';
+  shopNotes = {}; shopMsg = ''; shopRepairMsg = '';
   C.saveRun(store(), run, 'shop');
   scene = 'shop'; overlay = null;
   renderUI();
@@ -751,12 +782,13 @@ function homeTalk() {
 function resetInput() {
   keys.left = keys.right = keys.shift = false;
   input.fire = false; input.reload = false;
+  if (pad) pad.releaseAll();
 }
 
 function tryBuy(id) {
   const card = C.cardById(id);
   if (!card || !run.shop) return;
-  if (run.shop.bought) { shopMsg = T('shop.bought'); sfx('deny'); renderUI(); return; }
+  if (C.shopSold(run, id)) { shopMsg = T('shop.bought'); sfx('deny'); renderUI(); return; }
   const note = cardModeText(card);   // what this purchase does, read before the state changes
   const r = C.buyCard(run, id, tune);
   if (!r.ok && r.reason === 'needReplace') {   // slots (or companion seats) are full: ask which one goes
@@ -765,7 +797,7 @@ function tryBuy(id) {
   finishBuy(r, id, note);
 }
 function finishBuy(r, id, note) {
-  if (r.ok) { shopBoughtId = id; shopBoughtNote = note || ''; shopMsg = ''; sfx('buy'); C.saveRun(store(), run, 'shop'); guideDid('shop'); }
+  if (r.ok) { shopNotes[id] = note || ''; shopMsg = ''; sfx('buy'); C.saveRun(store(), run, 'shop'); guideDid('shop'); }
   else { shopMsg = r.reason === 'noMoney' ? T('shop.noMoney') : Tk('reason', r.reason); sfx('deny'); }
   renderUI();
 }
@@ -1166,6 +1198,7 @@ function talkSkipAll() {
   I4S3.talkSkip(talk.s); endTalk();
 }
 const TALK_SKIP_RECT = { x: W - 150, y: 24, w: 126, h: 46 };
+function talkSkipRect() { const R = TALK_SKIP_RECT; return fill.on ? { x: Math.min(R.x, fill.right - R.w), y: R.y + fill.top, w: R.w, h: R.h } : R; }
 const V5C = { panel: 'rgba(17,19,26,0.95)', card: '#1d2232', mint: '#7be3b0', ink: '#0d1a14', sub: '#8b91a5', gold: '#ffd27a', warm: '#ff8d6b', rule: '#3a4260', off: '#2b3148' };
 function stFont(size, weight) { return (weight || 700) + ' ' + size + "px 'Noto Sans KR', Galmuri11, sans-serif"; }
 function stText(str, x, y, size, color, align, weight) {
@@ -1200,7 +1233,7 @@ function wrapKo(str, maxW, size, bold, face) {   // wrap by characters (Korean h
   if (cur) out.push(cur);
   return out;
 }
-function bustTop() { const F = D.TALKFX; return H - F.boxBottom - F.boxH + F.bustSink - I4S3.BUST.cell * F.bustK; }   // screen y of a bust cell's top edge
+function bustTop() { const F = D.TALKFX, y = H - F.boxBottom - F.boxH + F.bustSink - I4S3.BUST.cell * F.bustK; return fill.on ? Math.max(y, fill.top) : y; }   // screen y of a bust cell's top edge (a phone's fight: never above the cut)
 function drawBust(b, x, drop, dim, k, jig, flip) {   // the whole above-chest picture; drop = how far the listener sinks
   const F = D.TALKFX, C0 = I4S3.BUST.cell, S = F.bustK, sl = F.slideIn * (1 - k);
   ctx.save(); ctx.globalAlpha = k;
@@ -1292,7 +1325,7 @@ function drawTalk() {
     const bob = Math.round(Math.sin(talk.t * 5) * F.markBob);
     stText('▼', bx + bw - 40, by + bh - 20 + bob, 20, V5C.mint, 'center', 900);
   }
-  const R = TALK_SKIP_RECT, over = mouse.x >= R.x && mouse.x <= R.x + R.w && mouse.y >= R.y && mouse.y <= R.y + R.h;
+  const R = talkSkipRect(), over = mouse.x >= R.x && mouse.x <= R.x + R.w && mouse.y >= R.y && mouse.y <= R.y + R.h;
   stBox(R.x, R.y, R.w, R.h, 10, over ? V5C.mint : V5C.panel, over ? '' : V5C.rule, 2);
   stText(T('talk.skip'), R.x + R.w / 2, R.y + 30, 19, over ? V5C.ink : '#ffffff', 'center', 800);
 }
@@ -1565,7 +1598,7 @@ function act(name, arg) {
     case 'reroll': {
       if (scene !== 'shop') break;
       const r = C.reroll(run, tune);
-      if (r.ok) { shopMsg = ''; sfx('place'); C.saveRun(store(), run, 'shop'); }
+      if (r.ok) { shopNotes = {}; shopMsg = ''; sfx('place'); C.saveRun(store(), run, 'shop'); }
       else { shopMsg = r.reason === 'noMoney' ? T('shop.noMoney') : ''; sfx('deny'); }
       renderUI();
       break;
@@ -1982,7 +2015,8 @@ function renderUI() {
   if (overlay === 'settings') h += viewSettings();
   if (overlay === 'route' && routeView) h = viewRoute();   // the map covers the whole screen: nothing behind it stays clickable
   const sig = scene + '|' + (overlay || '') + '|' + facPanel, fresh = sig !== uiSig && h !== '';
-  const turn = !!uiSig && uiSig.split('|')[0] !== scene && uiSig.indexOf('loading|') !== 0;   // another place, not just another window
+  const resized = PHONE && !!fightWide(window.devicePixelRatio || 1) !== fill.wide;
+  const turn = !!uiSig && (uiSig.split('|')[0] !== scene || resized) && uiSig.indexOf('loading|') !== 0;   // another place, not just another window
   let ghost = null;
   if (sig !== uiSig && uiSig && (turn || ui.querySelector('.panel'))) {   // what is leaving fades out as a ghost copy
     ghost = document.createElement('div'); ghost.className = turn ? 'ghost turn' : 'ghost'; ghost.innerHTML = ui.innerHTML;
@@ -1997,7 +2031,10 @@ function renderUI() {
   uiSig = sig;
   ui.innerHTML = h;
   ui.classList.toggle('pop', fresh);
+  let was = null;   // where the picture stood, if this change moves it
+  if (PHONE && (resized || phoneFight() !== fill.on)) { was = stage.getBoundingClientRect(); fit(); }
   if (ghost && turn) {
+    if (was) keepPlace(ghost, was);
     leaving = { el: ghost, at: performance.now(), ms: settings.shake === 'off' ? TURN_MS.still : TURN_MS.full };
     ghost.style.animationDuration = leaving.ms + 'ms';
     ui.appendChild(ghost);
@@ -2013,6 +2050,12 @@ function renderUI() {
   }
   if (fresh && scene === 'settle') rollNumbers();
   fitShopPics();
+  padSync();
+}
+function keepPlace(el, was) {
+  const now = stage.getBoundingClientRect(), s = now.width / W;
+  el.style.transformOrigin = '0 0';
+  el.style.transform = 'translate(' + (was.left - now.left) / s + 'px,' + (was.top - now.top) / s + 'px) scale(' + was.width / now.width + ')';
 }
 function fitShopPics() {
   ui.querySelectorAll('.tk .pic > .ic[style], .v5p .v5-gear .pic > .ic[style], .v5p .v5-new .pic > .ic[style]').forEach(function (i) {
@@ -2163,7 +2206,7 @@ function winHtml(cls, title, body, right, tip) {
 function tokenChip() { return '<div class="m4-chip"><span>' + esc(T('eve.shells')) + '</span>' + TICKET_ICO + '<b>' + (village.shells || 0) + '</b></div>'; }
 function viewPause() {
   const fight = scene === 'battle', walk = scene === 'night' || scene === 'eve';
-  const keysLine = fight ? T('pause.controls') : walk ? T('pause.streetControls') : '';
+  const keysLine = fight ? T(PHONE ? 'pause.controlsTouch' : 'pause.controls') : walk ? T('pause.streetControls') : '';
   const out = scene === 'eve' ? btn('title', T('title.back'), '') : btn('toDepot', T('title.toEve'), fight ? 'warn' : '');
   return winHtml('pausew', esc(T('pause.title')),
     (keysLine ? keyRowsHtml(keysLine) : '') +
@@ -2358,7 +2401,7 @@ function cardModeText(card) {
 function gunCardLv(card) {
   const g = C.gunInfo(run);
   if (g.id !== card.gun) return 1;
-  return shopBoughtId === card.id ? g.lv : Math.min(D.GUN_LIFE.levelMax, g.lv + 1);
+  return C.shopSold(run, card.id) ? g.lv : Math.min(D.GUN_LIFE.levelMax, g.lv + 1);
 }
 function gunPicHtml(gun) {
   const icon = D.ART.gunIcon[gun], nm = icon || D.ART.armOf[gun];
@@ -2412,13 +2455,13 @@ function shopPicHtml(c) {
 function shopCardHtml(shop, id, place, lit) {
   const c = C.cardById(id);
   const col = D.RARITY[c.rarity].color;
-  const sold = shopBoughtId === id;
+  const sold = C.shopSold(run, id);
   const own = c.kind === 'companion' ? null : C.slotOf(run, id);
   const lvShown = c.kind === 'gun' ? gunCardLv(c) : (own ? own.lv : 1);
   const price = C.cardPrice(run, c);
-  const can = !shop.bought && (run.money >= price || C.buyMode(run, c) === 'replace');
-  const short = !shop.bought && !can;
-  const mode = sold ? shopBoughtNote : cardModeText(c);
+  const can = !sold && (run.money >= price || C.buyMode(run, c) === 'replace');
+  const short = !sold && !can;
+  const mode = sold ? shopNotes[id] : cardModeText(c);
   return '<div class="tk k-' + c.kind + (sold ? ' sold' : '') + (lit ? ' lit' : '') + '" data-card="' + id + '" style="' + place + '">' +
     '<div class="pic">' + shopPicHtml(c) + '</div>' +
     '<div class="info"><div class="name">' + esc(c.name) + '</div>' +
@@ -2471,24 +2514,22 @@ function viewShop() {
     return '<span style="color:' + D.RARITY[o.rarity].color + '">' + esc(o.name) + ' ' + o.pct + '%</span>';
   }).join(' · ');
   const n = shop.cards.length, pitch = n > 3 ? 308 : 410, x0 = Math.round((1280 - (pitch * n + 80)) / 2);
-  const litId = shopBoughtId || shop.cards[Math.min(1, n - 1)];   // the mint poster: what was taken, else the middle one
+  const sold = shop.cards.filter(function (id) { return C.shopSold(run, id); });
+  const middle = shop.cards[Math.min(1, n - 1)];
+  const mid = sold.indexOf(middle) < 0 ? middle : shop.cards.filter(function (id) { return sold.indexOf(id) < 0; })[0];
   let h = '<div class="ov uik"><div class="panel uik-screen shop4' + (n > 3 ? ' n4' : '') + '">';
-  h += '<div class="tk-row' + (shop.bought ? ' closed' : '') + '">';
+  h += '<div class="tk-row' + (n && sold.length === n ? ' closed' : '') + '">';
   if (!n) h += '<div class="sp-none">' + esc(T('shop.empty')) + '</div>';
-  shop.cards.forEach(function (id, i) { h += shopCardHtml(shop, id, 'left:' + (x0 + i * pitch) + 'px;width:' + (pitch + 80) + 'px', id === litId); });
+  shop.cards.forEach(function (id, i) { h += shopCardHtml(shop, id, 'left:' + (x0 + i * pitch) + 'px;width:' + (pitch + 80) + 'px', id === mid); });
   h += '</div>';
   h += '<h1 class="sp-title">' + esc(T('shop.title')) + '<span>' + esc(run.day + T('shop.night') + ' · ' + T('shop.rule')) + '</span></h1>';
   h += '<div class="sp-wallet"><div class="have"><span>' + esc(T('hud.money')) + '</span>' + iconHtml('misc', 'scrap') + '<b>' + run.money + '</b></div>' +
     '<div class="sp-odds"' + tipAttr(T('shop.odds')) + '>' + esc(T('shop.oddsShort')) + ' · ' + odds + '</div></div>';
   if (shopMsg || shopRepairMsg) h += '<div class="sp-msg">' + esc(shopMsg || shopRepairMsg) + '</div>';
   h += '<div class="sp-floor">' + trainBandHtml() + '<div class="uik-foot">';
-  if (!shop.bought) {
-    const cost = C.rerollCost(run);
-    h += shopBtn('reroll', undefined, T('shop.reroll'), cost, run.money < cost ? 'lack' : '', run.money < cost, true);
-    h += btn('skip', T('shop.skip'), 'weak');
-  } else {
-    h += btn('next', T('shop.next'), 'main big');
-  }
+  const cost = C.rerollCost(run);
+  h += shopBtn('reroll', undefined, T('shop.reroll'), cost, run.money < cost ? 'lack' : '', run.money < cost, true);
+  h += shop.bought ? btn('next', T('shop.next'), 'main big') : btn('skip', T('shop.skip'), 'weak');
   return h + '</div></div></div></div>';
 }
 
@@ -3324,7 +3365,46 @@ function toStage(ev) {
   const r = cv.getBoundingClientRect();
   return { x: (ev.clientX - r.left) * W / r.width, y: (ev.clientY - r.top) * H / r.height };
 }
+const PAD_SKIP = '#ui, #tagtip, #pcard, #pskip, button, #cheat, #tune';   // a press on these is theirs
+function cardUp() { const p = practicing() && window.I4PRACTICE.phase; return p === 'intro' || p === 'end'; }   // the practice card has the screen
+function padOn() { return !!pad && fill.on && scene === 'battle' && !!battle && !battle.result && !overlay && !talk && !arriving() && !cardUp(); }
+function phoneSpots() {
+  if (!fill.on || !pad) return null;
+  const s = pad.layout().spot, k = fill.k;
+  return { top: fill.top, left: fill.left, k: k, load: s.load, stick: s.stick, gear: { x: (parseFloat(eqLeft) || fill.stickRight + 150) + 48 * k, y: fill.bottom - 6 - 44 * k } };
+}
+function padDrop() { if (pad) { pad.releaseAll(); input.fire = false; } }   // every finger counts as lifted
+function padSync() {
+  if (!pad) return;
+  const on = padOn();
+  if (on !== padShown) { padShown = on; if (!on) padDrop(); padView.show(on); document.body.classList.toggle('padfight', on); }
+  if (!on) return;
+  const h = battle.hero, reloading = h.reloadT > 0 && h.reloadTotal > 0;
+  padView.paint(pad.read(), { ammo: h.ammo[h.gun], mag: B.gunStats(battle).mag, reload: reloading ? 1 - h.reloadT / h.reloadTotal : -1 });
+}
+function padAct(a) {
+  if (!a) return;
+  if (a.type === 'aim') { mouse.x = a.at.x; mouse.y = a.at.y; }
+  else if (a.type === 'nudge') { mouse.x = clamp(mouse.x + a.dx, 0, W); mouse.y = clamp(mouse.y + a.dy, fill.top, H); }
+  else if (a.type === 'reload') input.reload = true;
+  else if (a.type === 'pause' && canPause()) { overlay = 'pause'; resetInput(); renderUI(); }
+}
+window.addEventListener('pointerdown', function (ev) {
+  padTap = false;
+  if (!padOn() || ev.button !== 0 || (ev.target.closest && ev.target.closest(PAD_SKIP))) return;
+  padTap = true; initAudio();
+  padAct(pad.down(ev.pointerId, ev.clientX, ev.clientY));
+}, true);
+window.addEventListener('pointermove', function (ev) { if (pad && pad.owns(ev.pointerId)) padAct(pad.move(ev.pointerId, ev.clientX, ev.clientY)); }, true);
+window.addEventListener('pointerup', function (ev) { if (pad && pad.owns(ev.pointerId)) padAct(pad.up(ev.pointerId, ev.clientX, ev.clientY)); }, true);
+window.addEventListener('pointercancel', function (ev) { if (pad) pad.cancel(ev.pointerId); }, true);
+if (PHONE) {
+  window.addEventListener('touchstart', function (ev) { if (padOn() && !(ev.target.closest && ev.target.closest(PAD_SKIP))) ev.preventDefault(); }, { passive: false, capture: true });
+  window.addEventListener('contextmenu', function (ev) { if (padOn()) ev.preventDefault(); });
+  window.addEventListener('orientationchange', padDrop);
+}
 window.addEventListener('pointermove', function (ev) {
+  if (padOn()) return;   // the thumbs aim for themselves
   const p = toStage(ev);
   mouse.x = p.x; mouse.y = p.y;
   tipAt = { clientX: ev.clientX, clientY: ev.clientY };
@@ -3332,12 +3412,13 @@ window.addEventListener('pointermove', function (ev) {
 document.addEventListener('pointerleave', function () { tipAt = null; });
 cv.addEventListener('pointerdown', function (ev) {
   initAudio();
+  if (padTap) return;   // the pad already took this press
   const p = toStage(ev);
   mouse.x = p.x; mouse.y = p.y;
   if (ev.button !== 0) return;
   if (arriving()) { skipArrive(); return; }
   if (talk) {   // v0.7.7: a dialogue scene eats the click (skip button or advance)
-    const R = TALK_SKIP_RECT;
+    const R = talkSkipRect();
     if (p.x >= R.x && p.x <= R.x + R.w && p.y >= R.y && p.y <= R.y + R.h) talkSkipAll(); else talkPress();
     return;
   }
@@ -3358,7 +3439,7 @@ cv.addEventListener('pointerdown', function (ev) {
     street.targetId = o ? o.id : null;
   }
 });
-window.addEventListener('pointerup', function (ev) { if (ev.button === 0) input.fire = false; });
+window.addEventListener('pointerup', function (ev) { if (ev.button === 0 && !padOn()) input.fire = false; });
 stage.addEventListener('contextmenu', function (ev) { ev.preventDefault(); });
 window.addEventListener('blur', function () { resetInput(); });
 document.addEventListener('visibilitychange', function () {
@@ -3671,7 +3752,7 @@ function drawArriveGhosts() {
   ctx.globalAlpha = 1;
 }
 function drawWaveBand(a, tt, jx, jy) {
-  const y = 226, h = 50, half = 190, g = ctx.createLinearGradient(W / 2 - half, 0, W / 2 + half, 0);
+  const y = 226 + lineDrop(), h = 50, half = 190, g = ctx.createLinearGradient(W / 2 - half, 0, W / 2 + half, 0);
   g.addColorStop(0, 'rgba(120,22,22,0)'); g.addColorStop(0.22, 'rgba(120,22,22,0.86)'); g.addColorStop(0.78, 'rgba(120,22,22,0.86)'); g.addColorStop(1, 'rgba(120,22,22,0)');
   ctx.globalAlpha = a;
   ctx.fillStyle = g; ctx.fillRect(W / 2 - half, y, half * 2, h);
@@ -4365,6 +4446,7 @@ function updateFx(dt) {
 const STEP = 1 / 60;
 function stepBattle(dt) {
   input.moveX = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
+  if (padOn()) { const thumbs = pad.read(); input.moveX = thumbs.moveX || input.moveX; input.fire = thumbs.fire; }
   input.aimX = mouse.x + BG.lag() + bossPan(); input.aimY = mouse.y;   // v0.7.3: the camera lag shifts the picture only, never the aim
   if (sweepActive()) { input.fire = false; input.reload = false; }   // v0.7.5: no firing while the camera sweeps (the first wave time is unchanged)
   const hx = battle.hero.x;
@@ -4428,7 +4510,7 @@ function update(dt) {
   updateTalk(dt);
   updateFace(dt);
   guideFrame(guideDt);
-  if (window.I4PRACTICE) window.I4PRACTICE.frame(guideDt, practicing() && !overlay && !talk);
+  if (window.I4PRACTICE) window.I4PRACTICE.frame(guideDt, practicing() && !overlay && !talk, phoneSpots());
   if (scene === 'title') titleUpdate(dt);
 }
 let lastT = performance.now(), valleyAt = 0;
@@ -4443,6 +4525,7 @@ function frame(now) {
   if (cheatPanel) cheatPanel.refresh(run, scene);
   Music.frame(D, { scene: scene, overlay: overlay, talk: !!talk, battle: battle, zone: zoneKey(), speed: Cheat.state.speed, final: finalResult && finalResult.final && finalResult.final.outcome }, settings.music);
   draw();
+  padSync();
   tipShow();
   requestAnimationFrame(frame);
 }
@@ -4787,17 +4870,18 @@ function drawStation(S, x, fy, face, sec, g = ctx) {   // the sheet faces right;
 }
 function placeTint(x) { return HW.placeLight(D.HUB.light, x, hubLay().cars, scene === 'night', run && run.night ? C.stationNow(run) : '', hubOpenCar, function (id) { return HUBA.on && hubNewRoom(S3ART.rooms[hubArtId(id)]); }); }
 function withEdge(x, fy, paint, span, tint) {   // somebody on the hub: the shadow under the feet, the thin light round them at night, then the person in the light of the place
-  if (!HUBA.on) { PPL().edge(ctx, paint, x, fy, darkPlace(), false); paint(ctx); return; }
+  const inked = function (g) { inkRound(g, x, fy, paint); };
+  if (!HUBA.on) { PPL().edge(ctx, inked, x, fy, darkPlace(), false); inked(ctx); return; }
   HW.footShadow(ctx, x + (span ? span.dx : 0), fy, span ? span.w : 30);
-  PPL().edge(ctx, paint, x, fy, darkPlace(), false);
-  HW.drawLit(ctx, pixelK, x, fy, tint || placeTint(x), paint);
+  PPL().edge(ctx, inked, x, fy, darkPlace(), false);
+  inkRound(ctx, x, fy, function (g) { HW.drawLit(g, pixelK, x, fy, tint || placeTint(x), paint); });   // round the lit person, so the line stays dark
 }
-function drawHubWorker(S, who, x, fy, now = hubT) {   // the stop folk: breathing turns slowly; every few seconds their other act for a moment
+function drawHubWorker(S, who, x, fy, now = hubT, g = ctx) {   // the stop folk: breathing turns slowly; every few seconds their other act for a moment
   const work = Object.keys(S.acts).find(function (n) { return n !== 'breathe'; });
   const u = now % 6.5, busy = work && u < 2;
   const a = S.acts[busy ? work : 'breathe'];
   const f = a[0] + Math.floor(busy ? u * D.HUB.art.actFps : now * 2) % a[1];
-  ctx.drawImage(S.img, f * S.cw, 0, S.cw, S.ch, snapPx(x - (S.ax + (S.shift[f] || 0)) / S.d), snapPx(fy - (S.ay + 1) / S.d), S.cw / S.d, S.ch / S.d);
+  g.drawImage(S.img, f * S.cw, 0, S.cw, S.ch, snapPx(x - (S.ax + (S.shift[f] || 0)) / S.d), snapPx(fy - (S.ay + 1) / S.d), S.cw / S.d, S.ch / S.d);
 }
 function hubDrop(x) {   // where the soles are, from the floor line (+ = lower): on the train D.HUB.foot.up above the floor's near edge, eased down onto the platform
   if (!HUBA.on) return D.HERO.art.footDrop;
@@ -4988,7 +5072,8 @@ function drawNightGuest(x, feetY) {   // returns the top of the figure: the gues
   if (S) {   // breathing, nodding, turning round when they come into view (stationguest.js)
     const now = performance.now() / 1000, kind = run.night.guest;
     const dressedS = Object.assign({}, S, { img: stationDress(S.img, kind, C.stationNow(run), S.ch) });
-    return drawStationPerson(ctx, dressedS, kind, x, feetY + D.HERO.art.footDrop, now + 3, seenFor(run.night, x - streetCam() < W - 40, now));
+    const sole = feetY + D.HERO.art.footDrop;
+    return inkRound(ctx, x, sole, function (g) { return drawStationPerson(g, dressedS, kind, x, sole, now + 3, seenFor(run.night, x - streetCam() < W - 40, now)); });
   }
   return drawStationGuest(ctx, run.night.guest, x, feetY + D.HERO.art.footDrop, -1, performance.now() / 1000);
 }
@@ -5050,7 +5135,7 @@ function drawStreet() {
     if (!bayI) text20(T('night.dock'), dx + 10, fy + 60, '#c5ccd6', 'center');   // v0.7.7.2b: the stand-in texts only when there is no art
     const folk = run && run.night && HUBA.folk[STOP_FOLK[C.stationNow(run)]];   // waits where the stop's own act is done
     const ground = HUBA.on ? fy + D.HUB.foot.ground : (deep ? fy - 6 : fy + 2) + D.HERO.art.footDrop;   // one foot line on the platform
-    if (folk) { const now = performance.now() / 1000, sx = px + D.HUB.platform.stationDx, seen = seenFor(run.night.used, sx - cam < W - 40, now), paint = function (g) { drawStationPerson(g, folk, STOP_FOLK[C.stationNow(run)], sx, ground, now, seen); }; if (HUBA.on) { HW.footShadow(ctx, sx, ground, 30); HW.drawLit(ctx, pixelK, sx, ground, placeTint(sx), paint); } else paint(ctx); }
+    if (folk) { const now = performance.now() / 1000, sx = px + D.HUB.platform.stationDx, seen = seenFor(run.night.used, sx - cam < W - 40, now), paint = function (g) { drawStationPerson(g, folk, STOP_FOLK[C.stationNow(run)], sx, ground, now, seen); }; if (HUBA.on) { HW.footShadow(ctx, sx, ground, 30); inkRound(ctx, sx, ground, function (g) { HW.drawLit(g, pixelK, sx, ground, placeTint(sx), paint); }); } else inkRound(ctx, sx, ground, paint); }
     if (run && run.night && !run.night.guestDone) { if (HUBA.on) HW.footShadow(ctx, dx + 20, ground, 30); const gt = drawNightGuest(dx + 20, ground - D.HERO.art.footDrop), lift = 50 + Math.round(Math.sin(performance.now() / 320) * 3); drawGuestTag(T('night.guestShort'), dx + 20, gt - lift + 2); hudTips.push({ x: dx - 20 - cam, y: gt - lift, w: 80, h: fy - gt + lift, s: T('night.guestHere') }); }   // the mark floats clear of the head
     if (!bayI) text20(T('hub.platform'), px + 40, fy + 60, '#c5ccd6', 'center');
     if (!HUBA.on) rect(px - 2, fy - 90, 6, 90, '#23262d');   // the rear door frame (stand-in only)
@@ -5497,12 +5582,12 @@ function hdEndLayers(m, g, dk) {
   const draw = () => {
     const x = DOCK.cx + GREET.dx - (dk.off || 0) - dk.rem * g.s(z);   // the matrix already carries the camera, so not dk.cx
     ctx.save(); ctx.translate(x, fy); ctx.scale(GREET.k, GREET.k); ctx.translate(-x, -fy);
-    drawStation(S, x, fy, -1, sec);   // looking back at the train coming in from the left
+    inkRound(ctx, x, fy, function (g) { drawStation(S, x, fy, -1, sec, g); });   // looking back at the train coming in from the left
     ctx.restore();
     const R = HUBA.folk[STOP_FOLK.final];   // someone who got here before us, sitting on the luggage
-    if (R) { const tx = x + 170; ctx.save(); ctx.translate(tx, fy); ctx.scale(GREET.k, GREET.k); ctx.translate(-tx, -fy); drawHubWorker(R, '', tx, fy, t); ctx.restore(); }
+    if (R) { const tx = x + 170; ctx.save(); ctx.translate(tx, fy); ctx.scale(GREET.k, GREET.k); ctx.translate(-tx, -fy); inkRound(ctx, tx, fy, function (g) { drawHubWorker(R, '', tx, fy, t, g); }); ctx.restore(); }
     const B = HUBA.ppl.bicola;   // someone else from the valley comes out at the far end of the deck
-    if (B) { const bx2 = x + 300; ctx.save(); ctx.translate(bx2, fy); ctx.scale(GREET.k * 0.94, GREET.k * 0.94); ctx.translate(-bx2, -fy); drawStation(B, bx2, fy, -1, t + 2.3); ctx.restore(); }
+    if (B) { const bx2 = x + 300; ctx.save(); ctx.translate(bx2, fy); ctx.scale(GREET.k * 0.94, GREET.k * 0.94); ctx.translate(-bx2, -fy); inkRound(ctx, bx2, fy, function (g) { drawStation(B, bx2, fy, -1, t + 2.3, g); }); ctx.restore(); }
   };
   return [{ canvas: hdBoard('greeter', cv.width, cv.height, m, draw), z, shadow: true, fx: false, behind: true, solid: true }];
 }
@@ -6155,8 +6240,9 @@ function calmStand(who, x, fy, face, seed, armed) {   // arrived at Green Valley
   if (k < 1) { ctx.save(); ctx.globalAlpha *= 1 - k * k; armed(); ctx.restore(); }
   else PPL().shadow(ctx, px, y);
   ctx.save(); ctx.globalAlpha *= k;
-  if (k === 1) PPL().edge(ctx, function (g) { drawStation(S, px, y, face, now + seed, g); }, px, y, false, false);
-  drawStation(S, px, y, face, now + seed);
+  const still = function (g) { inkRound(g, px, y, function (h) { drawStation(S, px, y, face, now + seed, h); }); };
+  if (k === 1) PPL().edge(ctx, still, px, y, false, false);
+  still(ctx);
   ctx.restore();
   return true;
 }
@@ -7855,10 +7941,11 @@ function drawCrosshair(b) {
   ctx.beginPath(); ctx.arc(mouse.x, mouse.y, r, 0, Math.PI * 2); ctx.stroke();
   ctx.strokeStyle = col; ctx.lineWidth = 2;
   ctx.beginPath(); ctx.arc(mouse.x, mouse.y, r, 0, Math.PI * 2); ctx.stroke();
+  const tick = padShown ? Math.max(r, D.PHONE.sight) : r, reach = padShown ? 20 : 10;
   for (let i = 0; i < 4; i++) {
     const a = i * Math.PI / 2;
-    ctx.beginPath(); ctx.moveTo(mouse.x + Math.cos(a) * (r + 3), mouse.y + Math.sin(a) * (r + 3));
-    ctx.lineTo(mouse.x + Math.cos(a) * (r + 10), mouse.y + Math.sin(a) * (r + 10)); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(mouse.x + Math.cos(a) * (tick + 3), mouse.y + Math.sin(a) * (tick + 3));
+    ctx.lineTo(mouse.x + Math.cos(a) * (tick + reach), mouse.y + Math.sin(a) * (tick + reach)); ctx.stroke();
   }
   rect(mouse.x - 1.5, mouse.y - 1.5, 3, 3, col);
   if (h.reloadT > 0 && h.reloadTotal > 0) {
@@ -7938,8 +8025,16 @@ function stIcon(name, x, y, h) {
 }
 const hudSee = {};
 const HUD_SUB = '#c3c8d8';   // small text on these plates: still readable while the plate is faded
+const hudT = { x: 0, y: 0, k: 1 };
+function hudGroup(ax, bx, draw) {
+  if (!fill.on) { draw(); return; }
+  hudT.k = fill.k; hudT.x = bx - ax * fill.k; hudT.y = fill.top;
+  ctx.save(); ctx.translate(hudT.x, hudT.y); ctx.scale(hudT.k, hudT.k); draw(); ctx.restore();
+  hudT.x = 0; hudT.y = 0; hudT.k = 1;
+}
 function hudPlate(key, b, x, y, w, h, floor) {
-  const inside = function (px, py) { return px > x - 24 && px < x + w + 24 && py > y - 24 && py < y + h + 24; };
+  const T0 = hudT, x0 = T0.x + x * T0.k, y0 = T0.y + y * T0.k, x1 = x0 + w * T0.k, y1 = y0 + h * T0.k;   // where it stands on the picture
+  const inside = function (px, py) { return px > x0 - 24 && px < x1 + 24 && py > y0 - 24 && py < y1 + 24; };
   let under = inside(mouse.x, mouse.y);
   for (let i = 0; !under && i < b.enemies.length; i++) { const e = b.enemies[i]; under = !e.dead && inside(e.x, e.y - 30); }
   const a = lerp(hudSee[key] === undefined ? 0.92 : hudSee[key], under ? floor || 0.34 : 0.92, 0.2);
@@ -7952,7 +8047,7 @@ function drawCharmList(b, charms) {
   const head = T('hud.charms') + ' ' + charms.length, names = charms.map(function (id) { return Tk('charm', id); });
   const headW = stWidth(head, 14, 800) + 28, listW = Math.max.apply(null, [stWidth(head, 14, 800)].concat(names.map(function (s) { return stWidth(s, 14); }))) + 28;
   const y = 142, fullH = 36 + names.length * 23, overW = charmSeen.open ? listW : headW, overH = charmSeen.open ? fullH : 30;
-  const over = mouse.x >= 20 && mouse.x <= 20 + overW && mouse.y >= y && mouse.y <= y + overH;
+  const mx = (mouse.x - hudT.x) / hudT.k, my = (mouse.y - hudT.y) / hudT.k, over = mx >= 20 && mx <= 20 + overW && my >= y && my <= y + overH;
   charmSeen.open = b.time - charmSeen.at < 3 || over;
   if (!charmSeen.open) { hudPlate('charms', b, 20, y, headW, 30); stText(head, 34, y + 21, 14, V5C.gold, 'left', 800); return; }
   hudPlate('charms', b, 20, y, listW, fullH);
@@ -8005,9 +8100,10 @@ function drawWalletHud(b) {
 }
 function drawNotice(b, wt) {
   if (b.boss && !b.boss.dead) {
-    stBox(W / 2 - 192, 92, 384, 60, 12, V5C.panel, '#8d55c4', 2);
-    stText(Tk('boss', bossKind(b.boss)), W / 2, 118, 16, '#ffffff', 'center', 800);
-    stBar(W / 2 - 176, 128, 352, 14, b.boss.hp / b.boss.maxHp, b.boss.flash > 0 ? '#ffffff' : '#b07ae0');
+    const up = fill.on ? 82 : 0;
+    stBox(W / 2 - 192, 92 - up, 384, 60, 12, V5C.panel, '#8d55c4', 2);
+    stText(Tk('boss', bossKind(b.boss)), W / 2, 118 - up, 16, '#ffffff', 'center', 800);
+    stBar(W / 2 - 176, 128 - up, 352, 14, b.boss.hp / b.boss.maxHp, b.boss.flash > 0 ? '#ffffff' : '#b07ae0');
     return;
   }
   const day = b.kind === 'elite' ? T('hud.eliteDay') : b.kind === 'boss' && !(b.boss && b.boss.dead) ? T('hud.bossDay') : '';
@@ -8065,31 +8161,55 @@ function drawGunHud(b) {
   if (pips) for (let i = 0; i < g.mag; i++) stBox(blocks + i * 12, y + 46, 9, 26, 2, i < ammo ? V5C.mint : V5C.off);
 }
 
+function drawGunCard(b) {
+  const name = D.GUNS[b.hero.gun].name, low = gunLowText();
+  const w = Math.ceil(Math.max(150, stWidth(name, 16, 800) + 32, gunPipsWidth() + (low ? 10 + stWidth(low, 13, 800) : 0) + 32));
+  const x = fill.stickRight + 14, y = fill.bottom - 6 - 58 * fill.k;
+  hudT.k = fill.k; hudT.x = x; hudT.y = y;
+  ctx.save(); ctx.translate(x, y); ctx.scale(fill.k, fill.k);
+  stBox(0, 0, w, 58, 12, V5C.panel);
+  stText(name, 16, 24, 16, '#ffffff', 'left', 800);
+  gunPips(16, 34);
+  ctx.restore();
+  hudT.x = 0; hudT.y = 0; hudT.k = 1;
+  const left = Math.round(x + w * fill.k + 8) + 'px';
+  if (left !== eqLeft) { eqLeft = left; stage.style.setProperty('--eq-left', left); }
+}
+
+function lineDrop() { return fill.on ? Math.round(fill.top * 0.34) : 0; }
+function underCut(c, dx, draw) {
+  if (!fill.on) { draw(); return; }
+  c.save(); c.translate(dx, fill.top); draw(); c.restore();
+}
+
 function zoneTail(b, wt) {
   return ' · ' + Tk('zone.weather', wt) + (C.inTreeRoad(run, b.day) ? ' · ' + T('hud.treeRoad') : '') + (run.record.retries > 0 ? ' · ' + T('hud.retries') + ' ' + run.record.retries : '');
 }
 function drawHud(b) {
-  drawTailHud(b);
-  drawWalletHud(b);
-  drawTripBar(b);
+  hudGroup(20, fill.left, function () { drawTailHud(b); });
+  hudGroup(W - 20, fill.pauseLeft, function () { drawWalletHud(b); });
+  const bossUp = fill.on && b.boss && !b.boss.dead && !talk;   // a phone's low picture: the boss bar takes the route bar's place
+  if (!bossUp) hudGroup(W / 2, W / 2, function () { drawTripBar(b); });
   const wt = b.weather ? b.weather.type : 'none';
   if (!talk) {   // v0.7.7.3 (26): no zone line or notice while a dialogue is open (same rule as the night bar, item 23)
     if (!dayBandUp()) {   // round 2 (C-r3): the day strip lies over the zone chip; it comes back when the strip is gone
       const zone = Tk('zone', b.zone), rest = zoneTail(b, wt).replace(/^ · /, '');
       const zw = stWidth(zone, 14, 900);
-      hudPlate('sky', b, 20, 106, zw + stWidth(rest, 14) + 34, 28);
-      stText(zone, 32, 125, 14, V5C.warm, 'left', 900);
-      stText(rest, 42 + zw, 125, 14, '#c3c8d8');
+      hudGroup(20, fill.left, function () {
+        hudPlate('sky', b, 20, 106, zw + stWidth(rest, 14) + 34, 28);
+        stText(zone, 32, 125, 14, V5C.warm, 'left', 900);
+        stText(rest, 42 + zw, 125, 14, '#c3c8d8');
+      });
     }
-    drawNotice(b, wt);
+    hudGroup(W / 2, W / 2, function () { drawNotice(b, wt); });
   }
   if (wt === 'wind') {   // round 2 (C-r5): three wind signs covered the top right, where enemies come from
     const early = b.time < D.WIND_HINT_SEC, centreTaken = b.kind === 'elite' || (b.kind === 'boss' && !(b.boss && b.boss.dead));
-    if (centreTaken) drawWindArrow(b.weather.windDir > 0 ? 1 : -1, W - 44, 180, early);   // other days the pill at the top says it
+    if (centreTaken) hudGroup(W - 20, fill.right, function () { drawWindArrow(b.weather.windDir > 0 ? 1 : -1, W - 44, 180, early); });   // other days the pill at the top says it
   }
   const charms = talk ? [] : run.charms || [];   // the dialogue box's skip button sits here
-  if (charms.length && !faceCut && !(bannerKind === 'day' && bannerT > 0)) drawCharmList(b, charms);   // not under the day / zone name band, nor under the face window (v0.9a)
-  if (!talk) drawGunHud(b);   // v0.7.7.2 (13): a dialogue box is open: the gun / ammo block stays off the box
+  if (charms.length && !faceCut && !(bannerKind === 'day' && bannerT > 0)) hudGroup(20, fill.left, function () { drawCharmList(b, charms); });   // not under the day / zone name band, nor under the face window (v0.9a)
+  if (!talk) (fill.on ? drawGunCard : drawGunHud)(b);   // v0.7.7.2 (13): a dialogue box is open: the gun / ammo block stays off the box
   if (tuneBox.classList.contains('open') || (cheatPanel && cheatPanel.open)) text20('v' + D.VER_TAG, W - 12, 712, '#aab0b8', 'right');
 }
 
@@ -8363,9 +8483,12 @@ function drawPicture() {
     const above = !talk && bannerT > 0 && bannerKind === 'day' ? topCtx : mainCtx;   // v0.7.7.7b: the day band and the face cover the tag tickets
     if (above === topCtx) { topInk = true; topCtx.setTransform(pixelK, 0, 0, pixelK, 0, 0); }
     const lost = battle.result === 'lose', bossBand = bannerKind === 'boss' && bannerT > 0;   // v0.9a (25): nothing over the lose screen, no face over the boss band
-    if (!lost) { ctx = above; drawBanner(); ctx = mainCtx; }
-    if (!talk && !lost && !bossBand && !dayBandUp()) drawFaceCut();   // v0.7.7.2 (13): no battle speech bubble over a dialogue box
+    if (!lost) underCut(above, 0, function () { ctx = above; drawBanner(); ctx = mainCtx; });
+    if (!talk && !lost && !bossBand && !dayBandUp()) underCut(mainCtx, fill.left - D.FACE.x, drawFaceCut);   // v0.7.7.2 (13): no battle speech bubble over a dialogue box
+    const drop = lineDrop();
+    if (drop) { ctx.save(); ctx.translate(0, drop); }
     if (!talk && !lost && !overlay) { drawStory(); if (storyT <= 0 || storyHeld()) I4RADIO.draw(D, { ctx: ctx, W: W, font: function (s) { return stFont(s, 700); }, text: function (str, x, y, s, color, align) { stText(str, x, y, s, color, align, 700); }, rect: rect, plate: function (x, y, w, h) { sayPlate(x, y, w, h); } }); }
+    if (drop) ctx.restore();
     if (!overlay && !battle.result && !sweepActive()) { ctx = above; drawCrosshair(battle); ctx = mainCtx; }   // the crosshair stays on top of the band
   }
   drawTalk();

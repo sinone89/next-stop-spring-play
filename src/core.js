@@ -51,6 +51,13 @@
     const k = s === Math.floor(s) && s <= maxK ? s : Math.min(maxK, Math.max(minK, Math.ceil(s)));
     return { x: Math.floor((dw - w) / 2), y: Math.floor((dh - h) / 2), w: w, h: h, s: s, k: k };
   }
+  function battleFit(dw, dh, W, H, maxCrop) {
+    if (!(dw * H > dh * W)) return null;
+    let s = dw / W, top = H - dh / s;
+    if (top > maxCrop) { s = dh / (H - maxCrop); top = maxCrop; }
+    const w = s * W, h = s * H;
+    return { x: Math.floor((dw - w) / 2), y: Math.floor(dh - h), w: w, h: h, s: s, top: top };
+  }
   function faceCrop(iw, ih, face, S) {
     const cx = face ? face[0] + face[2] / 2 : iw / 2, cy = face ? face[1] + face[3] / 2 : 0;
     return { x: Math.max(0, Math.min(iw - S, Math.round(cx - S / 2))), y: Math.max(0, Math.min(ih - S, Math.round(cy - S * 0.56))) };
@@ -903,13 +910,18 @@
   }
   function reroll(state, tune) {
     if (!state.shop) return { ok: false, reason: 'noShop' };
-    if (state.shop.bought) return { ok: false, reason: 'bought' };
     const cost = rerollCost(state);
     if (state.money < cost) return { ok: false, reason: 'noMoney' };
     state.money -= cost;
     state.shop.rerolls += 1;
     state.shop.cards = drawShop(state, tune);
+    state.shop.sold = [];   // the new cards are all on sale
     return { ok: true, cost: cost };
+  }
+  function shopSold(state, cardId) {
+    const s = state.shop;
+    if (!s) return false;
+    return (s.sold || (s.bought ? s.cards : [])).indexOf(cardId) >= 0;
   }
   function rarityOdds(state) {
     const w = rarityWeights(state);
@@ -932,7 +944,7 @@
     opts = opts || {};
     const shop = state.shop;
     if (!shop) return { ok: false, reason: 'noShop' };
-    if (shop.bought) return { ok: false, reason: 'bought' };
+    if (shopSold(state, cardId)) return { ok: false, reason: 'bought' };
     if (shop.cards.indexOf(cardId) < 0) return { ok: false, reason: 'notOffered' };
     const card = cardById(cardId);
     if (!card) return { ok: false, reason: 'notOffered' };
@@ -979,6 +991,7 @@
     }
     state.money += refund - price;
     if (state.stBuff && state.stBuff.freeCard) state.stBuff.freeCard = false;
+    shop.sold = (shop.sold || []).concat(cardId);
     shop.bought = true;
     const out = { ok: true, mode: mode, card: card };
     if (mode === 'gunSwap') out.removed = removed;   // the gun that is gone (no refund)
@@ -1763,7 +1776,7 @@
     countByType: countByType, compositionCost: compositionCost, previewDay: previewDay, previewSegment: previewSegment,
     hasCharm: hasCharm,
     newRun: newRun, wallMax: wallMax, heroGun: heroGun, heroMoveSpeed: heroMoveSpeed, companionStats: companionStats, yardSlots: yardSlots,
-    cardById: cardById, cardEligible: cardEligible, drawShop: drawShop, openShop: openShop, rerollCost: rerollCost, reroll: reroll,
+    cardById: cardById, cardEligible: cardEligible, drawShop: drawShop, openShop: openShop, rerollCost: rerollCost, reroll: reroll, shopSold: shopSold,
     rarityOdds: rarityOdds, companionBuyMode: companionBuyMode, buyCard: buyCard,
     validRun: validRun, shopBuy: buyCard, buyReplace: buyReplace, buyMode: buyMode, repair: repair, slotOf: slotOf, refundOf: refundOf,
     slotCountFor: slotCountFor, equipEffect: equipEffect, equipIntervalMul: equipIntervalMul, equipStats: equipStats,
@@ -1786,7 +1799,7 @@
     starShells: starShells, finalSettle: finalSettle, finishRun: finishRun, endRun: endRun, markRoad: markRoad, titleZone: titleZone,
     newVillage: newVillage, buildCost: buildCost, build: build, statCost: statCost, buyStat: buyStat, statTotal: statTotal, statBonus: statBonus, emptyStats: emptyStats, cleanStats: cleanStats, migrateSaves: migrateSaves,
     serialize: serialize, deserialize: deserialize, saveRun: saveRun, loadRun: loadRun, clearRun: clearRun,
-    fitView: fitView, faceCrop: faceCrop, gearAimRad: gearAimRad, turnToward: turnToward, poseFrame: poseFrame, magScale: magScale, armTip: armTip, pointCovered: pointCovered,
+    fitView: fitView, battleFit: battleFit, faceCrop: faceCrop, gearAimRad: gearAimRad, turnToward: turnToward, poseFrame: poseFrame, magScale: magScale, armTip: armTip, pointCovered: pointCovered,
     saveVillage: saveVillage, loadVillage: loadVillage, clearVillage: clearVillage,
     newSettings: newSettings, loadSettings: loadSettings, saveSettings: saveSettings,
     guideBegin: guideBegin, guideEnd: guideEnd, guideDone: guideDone, newGuideTrack: newGuideTrack, guideStep: guideStep,

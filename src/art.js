@@ -1,20 +1,12 @@
 
 import { markDots, put } from './dots.js';
+import { loadPic, loadData } from './load.js?v=1';
 
 export const A = { on: false, it: {}, dmg: null, pieces: {}, fail: [], count: 0, img: {}, gear: {} };   // img: plain pictures (v0.7.6), gear: aimable gear heads
 
 function ver(url) { return url + '?v=' + window.I4DATA.VER_TAG; }
-function loadImg(url) {
-  return new Promise(function (res) {
-    const im = new Image();
-    im.onload = function () { res(im); };
-    im.onerror = function () { res(null); };
-    im.src = ver(url);
-  });
-}
-function loadJson(url) {
-  return fetch(ver(url)).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; });
-}
+function loadImg(url) { return loadPic(ver(url)); }
+function loadJson(url) { return loadData(ver(url)); }
 const WAIT_MS = 60000;
 function withTimeout(p, ms) {
   return Promise.race([p, new Promise(function (r) { setTimeout(function () { r(null); }, ms); })]);

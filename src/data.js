@@ -2,7 +2,7 @@
   'use strict';
   const D = {};
 
-  D.VER_TAG = '0.11a';                     // v0.7: the one place to bump per release; index.html's ?v= tags must match (a test checks it)
+  D.VER_TAG = '0.11b';                     // v0.7: the one place to bump per release; index.html's ?v= tags must match (a test checks it)
   D.VERSION = 'v' + D.VER_TAG;
 
   D.SAVE_VERSION = 4;   // v0.8b: village.stats / village.unlocked (version 3 saves are migrated once, see core.migrateSaves)
@@ -52,7 +52,9 @@
   };
 
   D.SCREEN = { W: 1280, H: 720, minK: 2, maxK: 3 };   // v0.7.7.5: the canvas is drawn at a whole multiple between minK and maxK (1 only in an exactly 1280x720 window)
-  D.PHONE = { maxK: 1.7, steps: [1.3, 1], tipEvery: 8, pace: { frames: 45, windows: 2 }, world: 1, cost: { smap: 1024, samples: 2, front: false } };
+  D.PHONE = { maxK: 1.7, steps: [1.3, 1], tipEvery: 8, pace: { frames: 45, windows: 2 }, world: 1, cost: { smap: 1024, samples: 2, front: false },
+    maxCrop: 144, minHudK: 0.75, sight: 34,
+    pad: { edge: 22, stick: { x: 70, y: 78, r: 60, grab: 90, dead: 8, knob: 24 }, fire: { x: 44, y: 66, r: 46 }, load: { x: 26, y: 152, r: 30 }, pause: { y: 10, r: 23 } } };
   D.FIELD = {
     groundY: 600,          // feet line of ground enemies
     deckY: 470,            // feet line of the hero, companions, deck enemies (top of the tail car)
@@ -495,8 +497,7 @@ D.ART.gearMouth = { grenade: [26, -27], harpoonL: [49, -5] };
 
   D.SHOP = {
     charmNames: 3,          // names shown in the band under the cards; the rest are counted
-    cardsPerDay: 3,
-    buysPerDay: 1,
+    cardsPerDay: 3,         // each card on the counter can be bought once; a reroll lays new ones
     rerollBase: 4,          // reroll cost = base + step * rerolls already done today
     rerollStep: 2,
     equipPrice: { common: 16, rare: 26, epic: 40 },        // v0.8: by rarity
@@ -1079,7 +1080,8 @@ D.ART.gearMouth = { grenade: [26, -27], harpoonL: [49, -5] };
     'pause.resume': '계속 (Esc)',
     'pause.settings': '설정',
     'pause.controls': 'A/D 걷기 · 마우스 조준 · 누르고 있으면 연사 · R 장전 · 장비는 자동 사용 · Esc 멈춤',
-    'pause.streetControls': 'A/D 걷기 · E 들어가기·말 걸기 · 마우스 눌러서 가기 · Esc 멈춤',
+    'pause.controlsTouch': '왼쪽 조이패드 걷기 · 화면 눌러 조준·사격 · 누르고 있으면 연사 · 장전 단추 · 장비는 자동 사용',
+    'pause.streetControls':'A/D 걷기 · E 들어가기·말 걸기 · 마우스 눌러서 가기 · Esc 멈춤',
 
     'set.title': '설정',
     'set.volume': '소리 크기',
@@ -1100,11 +1102,15 @@ D.ART.gearMouth = { grenade: [26, -27], harpoonL: [49, -5] };
     'guide.aim': '마우스로 겨누고, 누르고 있으면 계속 쏴.',
     'guide.walk': 'A · D 로 걸어.',
     'guide.reload': 'R 로 장전해. 다 쓰면 저절로 돼.',
+    'guide.aimTouch': '화면을 눌러 겨눠. 누르고 있으면 계속 쏴.',
+    'guide.walkTouch': '왼쪽 조이패드를 밀어서 걸어.',
+    'guide.reloadTouch': '장전 단추를 눌러. 다 쓰면 저절로 돼.',
+    'pad.move': '이동', 'pad.fire': '사격', 'pad.load': '장전', 'pad.pause': '멈춤',
     'guide.gear': '장비는 알아서 움직여. 아래 칸이 차면 또 나가.',
     'guide.climb': '올라탄 적부터 쏴! 꼬리칸이 부서지면 끝이야.',
     'guide.settle': '고철로 상점에서 사. 적을 잡을수록 더 받아.',
-    'guide.shop': '하루에 한 장만 사. 총은 닳으면 권총이 돼.',
-    'guide.shopPals': '하루에 한 장만 사. 동료 짝 장비가 더 잘 나와.',
+    'guide.shop': '고철만큼 사. 총은 닳으면 권총이 돼.',
+    'guide.shopPals': '고철만큼 사. 동료 짝 장비가 더 잘 나와.',
     'guide.eve': '져도 기차표는 남아. 그걸로 강해지자.',
 
     'start.heroLockedHint': '{name} — 금고역 식당칸에서 기차표 {n}장으로 열 수 있어',
@@ -1218,11 +1224,11 @@ D.ART.gearMouth = { grenade: [26, -27], harpoonL: [49, -5] };
     'settle.wall': '꼬리칸 상태',
 
     'shop.title': '장터 상인',
-    'shop.rule': '하루 한 장 산다',
+    'shop.rule': '같은 카드는 한 번',
     'shop.reroll': '다시 뽑기',
     'shop.skip': '안 사고 넘기기',
     'shop.next': '다음 날로',
-    'shop.bought': '오늘은 이미 샀다',
+    'shop.bought': '이미 산 카드다',
     'shop.noMoney': '고철이 모자란다',
     'shop.odds': '카드가 나올 확률',
     'shop.owned': '지금 가진 것',
@@ -1295,7 +1301,7 @@ D.ART.gearMouth = { grenade: [26, -27], harpoonL: [49, -5] };
     'reason.noCard': '바꿀 장비가 없다',
     'reason.needReplace': '칸이 다 찼다. 바꿀 장비를 고른다',
     'reason.noSlot': '그 칸에는 장비가 없다',
-    'reason.bought': '오늘은 이미 샀다',
+    'reason.bought': '이미 산 카드다',
     'reason.ineligible': '지금은 살 수 없는 카드다',
     'reason.repairUsed': '꼬리칸 수리는 하루 한 번이다',
     'reason.repairFull': '꼬리칸이 가득 차 있다',
