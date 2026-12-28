@@ -76,8 +76,8 @@ export const HUB_ROOMS = {
     depth: 50, clean: [106, 112], floor: [172, 150],
     open: [[[45, 82], [114, 82], [114, 172], [37, 172]]], back: [[41, 82], [114, 82], [114, 161], [38, 161]],
     items: [{ p: [[89, 116], [103, 116], [104, 121], [99, 142], [99, 149], [89, 149], [90, 161], [95, 162], [95, 166], [74, 166], [74, 161], [79, 160], [79, 149], [68, 148], [68, 141], [84, 139], [86, 121]], base: 165, thick: 9 }],
-    solids: [{ r: [124, 97, 282, 172], proud: 7, ends: [1], top: 83, skin: 138 }, { r: [10, 99, 34, 127], proud: 9, ends: [-1] }],
-    ends: [[282, 1, 172, 191], [5, -1, 141, 191]],
+    solids: [{ r: [124, 97, 282, 172], proud: 7, ends: [1], top: 83, bevel: [274, 91], skin: 138 }, { r: [10, 99, 34, 127], proud: 9, ends: [-1] }],
+    ends: [[282, 1, 172, 191], [5, -1, 141, 191]], fill: [256, 130, 278, 171], fillSkin: [257, 104, 269, 130],
   },
   yard: {
     depth: 100, clean: [74, 84], floor: [172, 140], openTop: true,
@@ -202,6 +202,7 @@ export function sheet(car, spec, tools, kind, art) {
   return c;
 }
 
+const DOOR_Z = 14, DOOR_X = 12;   // the wall behind an end arch: just behind the walkers' plane, inside the end post
 function room(g, car, spec, z0, tools) {
   const W = car.w || car.img.width, H = car.h || car.img.height, b = new tools.Builder(), D = spec.depth, zb = z0 + D;
   const P = (ix, iy, z) => g.world(car.x0 + ix, car.y0 + iy, z);                 // shows at (ix, iy) when centred
@@ -230,6 +231,13 @@ function room(g, car, spec, z0, tools) {
     quad(1, [P(fl[0], fl[1], z0), P(bl[0], bl[1], zb), P(bll[0], bll[1], zb), P(fll[0], fll[1], z0)], side, 0.74, [1, 0, 0]);
     quad(1, [P(br[0], br[1], zb), P(fr[0], fr[1], z0), P(frr[0], frr[1], z0), P(brr[0], brr[1], zb)], side, 0.84, [-1, 0, 0]);
     quad(1, [P(fl[0], fl[1], z0), P(fr[0], fr[1], z0), P(br[0], br[1], zb), P(bl[0], bl[1], zb)], [[w0, fl[1]], [w1, fl[1]], [w1, fl[1] + 14], [w0, fl[1] + 14]], 0.62, [0, 1, 0]);
+    const za = z0 + DOOR_Z, k = DOOR_Z / D, inL = fll[0] + (bll[0] - fll[0]) * k, inR = frr[0] + (brr[0] - frr[0]) * k, low = fb - 30;   // low: the bare lower panel, repeated up the wall
+    if (!spec.solids) for (const [x0, x1] of [[DOOR_X, inL], [inR, W - DOOR_X]]) {
+      for (let y = fl[1] + 34, i = 0; y < ff; y += 26, i++) {
+        const y1 = Math.min(ff, y + 26), a = i % 2 ? low + 26 : low, e = a + (i % 2 ? -1 : 1) * (y1 - y);
+        quad(1, [P(x0, y, za), P(x1, y, za), P(x1, y1, za), P(x0, y1, za)], [[w0, a], [w0 + x1 - x0, a], [w0 + x1 - x0, e], [w0, e]], 0.62);
+      }
+    }
   }
   spec.items.forEach((it, i) => {
     const xs = it.p.map((v) => v[0]), ys = it.p.map((v) => v[1]), [x0, x1] = [Math.min(...xs), Math.max(...xs)], r = [x0, Math.min(...ys), x1, Math.max(...ys)], t = Math.max(0, Math.min(1, (ff - it.base) / (ff - fb))), z = z0 + D * t;
@@ -241,6 +249,10 @@ function room(g, car, spec, z0, tools) {
     rect(2 + i, r, z - 0.5, 1);
   });
   rect(0, [0, 0, W, H], z0, 1);
+  if (spec.fill) {   // a hole in the picture that is no window: a dark plate right behind it
+    const [x0, y0, x1, y1] = spec.fill, [u0, v0, u1, v1] = spec.fillSkin;
+    quad(0, [P(x0, y0, z0 + 2), P(x1, y0, z0 + 2), P(x1, y1, z0 + 2), P(x0, y1, z0 + 2)], [[u0, v0], [u1, v0], [u1, v1], [u0, v1]], 0.7);
+  }
   for (const [x0, y0, x1, y1] of spec.frames || []) {
     rect(0, [x0, y0, x1, y1], zb, 0.66, Q);
     for (const x of [x0 + 8, x1 - 8]) quad(0, [Q(x, y0 + 8, z0), Q(x, y0 + 8, zb), Q(x, y0 + 14, zb), Q(x, y0 + 14, z0)], [[x0 + 8, y0 + 36], [x0 + 14, y0 + 36], [x0 + 14, y0 + 60], [x0 + 8, y0 + 60]], 0.82, [-1, 0, 0]);
@@ -250,15 +262,19 @@ function room(g, car, spec, z0, tools) {
     rect(0, so.r, za, 1);
     for (const n of so.ends) {   // its end face: the picture just inside that edge, tiled back to the car's depth
       const x = n > 0 ? x1 : x0, u0 = so.skin ?? (n > 0 ? x1 - 14 : x0 + 2);
-      const A = P(x, y0, za), B = P(x, y1, za);
+      const A = P(x, n > 0 && so.bevel ? so.bevel[1] : y0, za), B = P(x, y1, za);
       for (let z = za, i = 0; z < zb; z += 12, i++) {
         const z2 = Math.min(zb, z + 12), a = u0 + (i % 2 ? 12 : 0), e = a + (i % 2 ? -1 : 1) * (z2 - z);
         quad(0, [[A[0], A[1], z], [A[0], A[1], z2], [B[0], B[1], z2], [B[0], B[1], z]], [[a, y0 + 3], [e, y0 + 3], [e, y1 - 3], [a, y1 - 3]], n > 0 ? 0.62 : 0.54, [n, 0, 0]);
       }
     }
     if (so.top !== undefined) {
-      const L = P(x0, so.top, za), R = P(x1, so.top, za);
-      quad(0, [[L[0], L[1], zb], [R[0], R[1], zb], R, L], [[x0, so.top + 2], [x1, so.top + 2], [x1, so.top + 12], [x0, so.top + 12]], 1.12, [0, -1, 0]);
+      const xe = so.bevel ? so.bevel[0] : x1, L = P(x0, so.top, za), R = P(xe, so.top, za);
+      quad(0, [[L[0], L[1], zb], [R[0], R[1], zb], R, L], [[x0, so.top + 2], [xe, so.top + 2], [xe, so.top + 12], [x0, so.top + 12]], 1.12, [0, -1, 0]);
+      if (so.bevel) {   // the roof's cut corner runs back with it: a square top edge stuck out as a spike with nothing under it
+        const S = P(x1, so.bevel[1], za);
+        quad(0, [[R[0], R[1], zb], [S[0], S[1], zb], S, R], [[xe - 40, so.top + 2], [xe - 30, so.top + 2], [xe - 30, so.top + 12], [xe - 40, so.top + 12]], 0.86, [0.7, -0.7, 0]);
+      }
     }
   }
   for (const [x, n, y0, y1] of spec.ends || []) {
@@ -349,45 +365,56 @@ function spillArt(w, tools) {
 }
 
 function gangArt(w, tools) {
-  const h = 128, c = tools.canvas(w, h), x = c.getContext('2d');
+  const h = 128, c = tools.canvas(w, GANG_T), x = c.getContext('2d');
   const tone = ['#1d2029', '#2b303b', '#3d4453', '#4b5364', '#3d4453', '#2b303b', '#1d2029', '#14161d'];
   for (let px = 0; px < w; px++) { x.fillStyle = tone[px % tone.length]; x.fillRect(px, 0, 1, h); }
   x.fillStyle = '#596071'; x.fillRect(0, 0, w, 3); x.fillStyle = '#15171d'; x.fillRect(0, 3, w, 3);
   for (let y = 96; y < h; y++) for (let px = 0; px < w; px++) if (bayer(px, y) < (y - 96) / 40) { x.fillStyle = '#12141a'; x.fillRect(px, y, 1, 1); }
-  x.fillStyle = '#6b7282'; x.fillRect(0, h - 4, w, 1);   // unused row for the plate's edge
+  x.fillStyle = '#6b7282'; x.fillRect(0, h - 4, w, 4);   // the plate's edge
+  const band = (y, list) => list.forEach((k, i) => { x.fillStyle = k; x.fillRect(0, y + i, w, 1); });
+  x.fillStyle = '#1d2029'; x.fillRect(0, 128, w, 28);
+  for (let y = 134; y < 150; y++) for (let px = 0; px < w; px++) if (bayer(px, y) < (y - 134) / 18) { x.fillStyle = '#14161d'; x.fillRect(px, y, 1, 1); }
+  band(128, ['#4b5364', '#2b303b', '#2b303b', '#2b303b', '#2b303b', '#0f1116']); band(150, ['#3d4453', '#2b303b', '#2b303b', '#2b303b', '#2b303b', '#0f1116']);
+  for (let px = 8; px < w - 4; px += 24) { x.fillStyle = '#2b303b'; x.fillRect(px, 134, 3, 16); x.fillStyle = '#0f1116'; x.fillRect(px + 3, 134, 1, 16); }
+  for (let px = 3; px < w; px += 12) { x.fillStyle = '#596071'; x.fillRect(px, 131, 1, 1); x.fillRect(px, 152, 1, 1); }
+  band(156, ['#596071', '#4b5364', '#4b5364', '#3d4453', '#3d4453', '#2b303b', '#2b303b', '#14161d']);   // the coupler bar
+  x.fillStyle = '#596071'; x.fillRect(0, 164, w, 16);   // the plate from above: raised treads
+  for (let y = 0; y < 16; y += 4) for (let px = (y % 8) / 2; px < w; px += 8) { x.fillStyle = '#7a8292'; x.fillRect(px, 165 + y, 3, 1); x.fillStyle = '#434a59'; x.fillRect(px, 166 + y, 3, 1); }
+  band(180, ['#8a91a0', '#6b7282', '#4b5364', '#6b7282']);   // the handrail
   return c;
 }
+const GANG_T = 184;   // height of the passage's picture
 export const GANG_H = 112, RAIL_H = 28;   // RAIL_H: next to an open flat car the passage is a footbridge with a low handrail, no bellows
-export const gangKey = (it) => it.fl + ':' + it.fr + (it.open ? ':open' : '');
+export const gangKey = (it) => it.fl + ':' + it.fr + (it.open ? ':open' : '') + (it.reach ? ':' + it.reach : '');
 function gang(g, it, z0, tools) {
-  const b = new tools.Builder(), half = it.w / 2 + 10, xa = 640 - half, xb = 640 + half, za = z0 + 3, zb = z0 + 38;
+  const b = new tools.Builder(), half = it.w / 2 + 10, over = it.reach || 0, xa = 640 - half, xb = 640 + half + over, za = z0 + 3, zb = z0 + 38;
   const at = (ix, row) => g.world(ix, row, z0), X = (ix) => at(ix, it.fl)[0];
   const xs = [xa, 640 - it.w / 2 + 6, 640 + it.w / 2 - 6, xb], ys = [it.fl, it.fl, it.fr, it.fr];
   const col = (k) => [k, k, k], uv = (u0, v0, u1, v1) => [[u0, v0], [u1, v0], [u1, v1], [u0, v1]];
-  const gu = (ix) => (ix - xa) / (2 * half);
+  const gu = (ix) => (ix - xa) / (it.tw || 2 * half), gv = (row) => row / GANG_T, R0 = gu(xb);
   for (let i = 0; i < 3; i++) {
     const a = xs[i], c = xs[i + 1], ya = at(a, ys[i])[1], yc = at(c, ys[i + 1])[1];
     const ta = at(a, ys[i] - GANG_H)[1], tc = at(c, ys[i + 1] - GANG_H)[1];
     if (it.open) {
       for (const [up, k] of [[RAIL_H, 0.8], [RAIL_H / 2, 0.5]]) {   // two bars along the far side
         const ra = at(a, ys[i] - up)[1], rc = at(c, ys[i + 1] - up)[1], la = at(a, ys[i] - up + 3)[1], lc = at(c, ys[i + 1] - up + 3)[1];
-        b.quad([[X(a), ra, zb], [X(c), rc, zb], [X(c), lc, zb], [X(a), la, zb]], [0, 0, -1], uv(0, 0.9727, 1, 0.9727), col(k));
+        b.quad([[X(a), ra, zb], [X(c), rc, zb], [X(c), lc, zb], [X(a), la, zb]], [0, 0, -1], uv(0, gv(180), 0.5, gv(183)), col(k));
       }
-    } else b.quad([[X(a), ta, zb], [X(c), tc, zb], [X(c), yc, zb], [X(a), ya, zb]], [0, 0, -1], uv(gu(a), 0, gu(c), 0.94), col(1));               // back wall
-    b.quad([[X(a), ya, zb], [X(c), yc, zb], [X(c), yc, za], [X(a), ya, za]], [0, -1, 0], uv(gu(a), 0.0, gu(c), 0.02), col(1.05));                 // plate
-    b.quad([[X(a), ya, za], [X(c), yc, za], [X(c), yc + 6, za], [X(a), ya + 6, za]], [0, 0, -1], uv(gu(a), 0.97, gu(c), 0.975), col(0.9));        // its front lip
+    } else b.quad([[X(a), ta, zb], [X(c), tc, zb], [X(c), yc, zb], [X(a), ya, zb]], [0, 0, -1], uv(gu(a), 0, gu(c), gv(120)), col(1));               // back wall
+    b.quad([[X(a), ya, zb], [X(c), yc, zb], [X(c), yc, za], [X(a), ya, za]], [0, -1, 0], uv(gu(a), gv(164), gu(c), gv(180)), col(1.05));                 // plate
+    b.quad([[X(a), ya, za], [X(c), yc, za], [X(c), yc + 6, za], [X(a), ya + 6, za]], [0, 0, -1], uv(gu(a), gv(125), gu(c), gv(127)), col(0.9));        // its front lip
     if (it.open) continue;
-    b.quad([[X(a), ta, za], [X(c), tc, za], [X(c), tc, zb], [X(a), ta, zb]], [0, 1, 0], uv(gu(a), 0.0, gu(c), 0.3), col(0.55));                   // hood, from below
-    b.quad([[X(a), ta - 7, za], [X(c), tc - 7, za], [X(c), tc + 2, za], [X(a), ta + 2, za]], [0, 0, -1], uv(gu(a), 0.0, gu(c), 0.05), col(0.75)); // hood edge
+    b.quad([[X(a), ta, za], [X(c), tc, za], [X(c), tc, zb], [X(a), ta, zb]], [0, 1, 0], uv(gu(a), 0, gu(c), gv(38)), col(0.55));                   // hood, from below
+    b.quad([[X(a), ta - 7, za], [X(c), tc - 7, za], [X(c), tc + 2, za], [X(a), ta + 2, za]], [0, 0, -1], uv(gu(a), 0, gu(c), gv(6)), col(0.75)); // hood edge
   }
-  if (it.open) for (const [ix, fl] of [[640 - it.w / 2 + 8, it.fl], [640, (it.fl + it.fr) / 2], [640 + it.w / 2 - 8, it.fr]]) {   // its posts
+  if (it.open) for (const [ix, fl] of [[640 - it.w / 2 + 8, it.fl], [640 + over / 2, (it.fl + it.fr) / 2], [xb - 2, it.fr]]) {   // its posts
     const t = at(ix, fl - RAIL_H - 2)[1], f = at(ix, fl)[1];
-    b.quad([[X(ix - 2), t, zb - 1], [X(ix + 2), t, zb - 1], [X(ix + 2), f, zb - 1], [X(ix - 2), f, zb - 1]], [0, 0, -1], uv(0, 0.9727, 1, 0.9727), col(0.65));
+    b.quad([[X(ix - 2), t, zb - 1], [X(ix + 2), t, zb - 1], [X(ix + 2), f, zb - 1], [X(ix - 2), f, zb - 1]], [0, 0, -1], uv(0, gv(181), 0.02, gv(182)), col(0.65));
   }
   const low = Math.max(it.fl, it.fr), cy = at(640, low + 24)[1], sy = at(640, low + 4)[1];
-  b.quad([[X(xa), sy, za + 12], [X(xb), sy, za + 12], [X(xb), cy + 8, za + 12], [X(xa), cy + 8, za + 12]], [0, 0, -1], uv(0, 0.955, 1, 0.975), col(0.3));   // the dark frame under the plate: nothing far shows through
-  b.quad([[X(xa), cy, za + 4], [X(xb), cy, za + 4], [X(xb), cy + 8, za + 4], [X(xa), cy + 8, za + 4]], [0, 0, -1], uv(0, 0.955, 1, 0.975), col(0.45));   // coupler bar
-  b.quad([[X(634), cy - 3, za + 3], [X(646), cy - 3, za + 3], [X(646), cy + 12, za + 3], [X(634), cy + 12, za + 3]], [0, 0, -1], uv(0, 0.955, 0.2, 0.975), col(0.6));
+  b.quad([[X(xa), sy, za + 6], [X(xb), sy, za + 6], [X(xb), cy + 8, za + 6], [X(xa), cy + 8, za + 6]], [0, 0, -1], uv(0, gv(128), R0, gv(156)), col(0.7));   // the dark frame under the plate: nothing far shows through (in front of the vault's platform edge too)
+  b.quad([[X(xa), cy, za + 4], [X(xb), cy, za + 4], [X(xb), cy + 8, za + 4], [X(xa), cy + 8, za + 4]], [0, 0, -1], uv(0, gv(156), R0, gv(164)), col(0.75));   // coupler bar
+  b.quad([[X(634), cy - 3, za + 3], [X(646), cy - 3, za + 3], [X(646), cy + 12, za + 3], [X(634), cy + 12, za + 3]], [0, 0, -1], uv(0, gv(156), 0.1, gv(164)), col(0.9));
   return b;
 }
 
@@ -412,8 +439,8 @@ export function buildHub(g, hub, tools) {
     if (hub.night && spec) spill.push({ id: car.id, m: tools.mesh(ground(g, car.x0 + 14, car.x0 + W - 14, car.row, z0, tools.bankY - 1.2, g.zRail - 118, g.zRail - 22, tools)), tex: tx(spillArt(W - 28, tools)) });
   });
   const board = (it, z) => ({ m: tools.mesh(flat(g, it.img, 640 - it.img.width / 2, it.y0, z, tools)), tex: tools.imgTex(it.img) });
-  const gangs = new Map(), gtex = tx(gangArt(Math.round(hub.gap) + 20, tools));
-  for (const it of hub.gangs) { const k = gangKey(it); if (!gangs.has(k)) gangs.set(k, { m: tools.mesh(gang(g, Object.assign({ w: hub.gap }, it), z0, tools)), tex: gtex }); }
+  const gangs = new Map(), tw = Math.round(hub.gap) + 20 + Math.max(0, ...hub.gangs.map((it) => it.reach || 0)), gtex = tx(gangArt(tw, tools));
+  for (const it of hub.gangs) { const k = gangKey(it); if (!gangs.has(k)) gangs.set(k, { m: tools.mesh(gang(g, Object.assign({ w: hub.gap, tw }, it), z0, tools)), tex: gtex }); }
   const wheel = hub.wheel && { m: tools.mesh(farWheels(g, hub.wheel, z0, hub.night, tools)), tex: tools.imgTex(hub.wheel.img) };
   let backShade = null;
   if (!hub.night) {

@@ -1,5 +1,5 @@
 import { playWarm } from './fxboom.js';
-import { sharePictures, bakeLarge } from './fxsheet.js?v=0.10y';
+import { sharePictures, bakeLarge } from './fxsheet.js?v=0.10z';
 
 self.document = { createElement: () => new OffscreenCanvas(1, 1) };
 

@@ -2,18 +2,18 @@ import { Pane } from '../vendor/tweakpane/tweakpane-4.0.5.min.js';
 import { A, loadArt, frameOf, frameCopy, drawSheet, drawSingle, drawTip, drawArm } from './art.js?v=0.7.7.8';
 import { markDots, dotsOf, widthOf, heightOf, put, putPart, cssPic } from './dots.js';   // pictures with more than one dot a screen point (D.ART.dense)
 import { attackPose, stepAt, seqLen } from './foeanim.js?v=e7';   // dev-brief-5: attack / death timing of the new enemy art
-import * as FXF from './fx-foe.js?v=0.10y';   // quality pass A: how enemies look when hit, packed, against the car, dying
-import { createGearFx, GEAR_PARTS } from './gearfx.js?v=0.7.7.10';   // v0.10: how the gear looks and moves on the car (looks only)
+import * as FXF from './fx-foe.js?v=0.10z';   // quality pass A: how enemies look when hit, packed, against the car, dying
+import { createGearFx, GEAR_PARTS } from './gearfx.js?v=0.7.7.11';   // v0.10: how the gear looks and moves on the car (looks only)
 import * as BG from './bg25d.js?v=0.7.7.8';   // v0.7.3: the 2.5D ground (looks only; ?bg=flat = the v0.7.2 flat background)
-import * as HD from './hd3d.js?v=0.8.9';
+import * as HD from './hd3d.js?v=0.8.10';
 import { drawStationGuest, stationDress, drawStationPerson, seenFor } from './stationguest.js?v=0.8.6';
-import { loadSmall, person, hasGun, geo, upperDy, walkFrame, gazeStep, reloadFrame, kickOffset, poseFor, glide, draw as drawSmall } from './small.js?v=0.10y';   // the new layered small sprites (assets/small)
+import { loadSmall, person, hasGun, geo, upperDy, walkFrame, gazeStep, reloadFrame, kickOffset, poseFor, glide, draw as drawSmall } from './small.js?v=0.10z';   // the new layered small sprites (assets/small)
 import { loadSeats, drawSeats } from './titleseats.js?v=3';   // the first screen's resting poses
-import * as UI from './ui.js?v=0.10y';   // dev/ui: the pixel frames and the labels of the reworked screens (ui.css)
-import { createBossFx, BOSSFX } from './bossfx.js?v=0.10y';   // boss entrance / death / elite tag (looks only)
+import * as UI from './ui.js?v=0.10z';   // dev/ui: the pixel frames and the labels of the reworked screens (ui.css)
+import { createBossFx, BOSSFX } from './bossfx.js?v=0.10z';   // boss entrance / death / elite tag (looks only)
 import * as HW from './hubwalk.js';   // the hub's people: walking, foot shadows, the light of the place
-import { sheetFront } from './hd3dhub.js?v=0.10y';
-import { createPresent, createPace } from './present.js?v=0.10y';   // the one shrink onto the screen, sharper than the browser's
+import { sheetFront } from './hd3dhub.js?v=0.10z';
+import { createPresent, createPace } from './present.js?v=0.10z';   // the one shrink onto the screen, sharper than the browser's
 
 const D = window.I4DATA;
 const C = window.I4CORE;
@@ -658,7 +658,7 @@ function drawHDTitle() {
     bridge: !!(D.BG && D.BG.zones[zid] && D.BG.zones[zid].bridge), sceneKey: [hd.hz, zid, 'title', BG.groundArt(zid) ? 1 : 0, treeNow(), springNow(), t3 ? pixelK : 0].join('|'), tree: treeNow(), spring: springNow(), title3d: t3 ? title3d(t) : null,
     camX: titleHD.cam, trainX: titleHD.cam, dips: [0, 0], wheelDust: 0, sway: 0, dmg: null, haze, haze2: hdFar[hdKey(zid)], shadowK: hd.shadowK, fogK: 0.7, bigMist: TH.ruinMist, sky,
     ground: BG.groundArt(zid), props: () => BG.propLanes(zid), train: null, tail: null, fronts: [], couplers: [], dock: null, station: null,
-    layers: [{ canvas: board, z: g.zRail - 2, shadow: true }], fx: hd.fx,
+    layers: [{ canvas: board, z: g.zRail - 2, shadow: true, rimY: titlePt(0, titleCars().oyT + 96)[1] + vy }], fx: hd.fx,
     lights: [{ x: lamp[0], y: lamp[1], z: g.zRail - 12, reach: 220, glow: 40 + 3 * flame, c: [1, 0.36, 0.16], power: 1 + 0.12 * flame },
       { x: head[0] - 6, y: head[1], z: g.zRail - 12, reach: 240, glow: 46 + 2 * flame, c: [1, 0.74, 0.34], power: 0.9 + 0.05 * flame }],
     orb: BG.skyArtOn(zid) ? { x: W * HD_SKY.orbX, y: hd.hz * HD_SKY.orbY, r: 150 } : null,
@@ -8847,7 +8847,7 @@ function hubCars(cam) {   // the train in the vault and at a stop as boxes (hd3d
     list.push({ id: c.id, art, img: r.img, w: r.w, h: r.h, d: r.d, deep: r.deep, bare: r.bare, cuts: r.cuts, x0: 640 - r.w / 2, y0: hubCarTop(c) + drop, cx, row, bx: r.bogieX,
       deck: art === 'tail' ? r.floorY : null, lit: art !== 'empty' && !used(c.id) });
     if (bg) for (const bx of r.bogieX) bogies.push(c.x0 + bx - cam);
-    if (next) gangs.push({ cx: c.x1 + gap / 2 - cam, fl: row, fr: hubCarFeet(next) + drop, open: hubOpenCar(c.id) || hubOpenCar(next.id) });
+    if (next) gangs.push({ cx: c.x1 + gap / 2 - cam, fl: row, fr: hubCarFeet(next) + drop, open: hubOpenCar(c.id) || hubOpenCar(next.id), reach: hubArtId(next.id) === 'tail' ? HA.tailReach : 0 });
   });
   return { night, gap, list, bogies, gangs,
     wheel: wh && { img: wh, dx: HA.wheelDx, y: D.HUB.floorY + HA.wheelCentreDy + drop },

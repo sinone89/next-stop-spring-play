@@ -2,7 +2,7 @@
   'use strict';
   const D = {};
 
-  D.VER_TAG = '0.10y';                     // v0.7: the one place to bump per release; index.html's ?v= tags must match (a test checks it)
+  D.VER_TAG = '0.10z';                     // v0.7: the one place to bump per release; index.html's ?v= tags must match (a test checks it)
   D.VERSION = 'v' + D.VER_TAG;
 
   D.SAVE_VERSION = 4;   // v0.8b: village.stats / village.unlocked (version 3 saves are migrated once, see core.migrateSaves)
@@ -1775,7 +1775,7 @@ D.ART.gearMouth = { grenade: [26, -27], harpoonL: [49, -5] };
     light: { car: [255, 150, 64, 0.11], carNew: [255, 182, 122, 0.07], gang: [16, 16, 32, 0.2], dusk: [34, 30, 54, 0.1], night: [34, 52, 108, 0.22], market: [255, 164, 66, 0.13] },   // the wash on people: r, g, b, strength
     art: { dir: 'assets/hub/', peopleDir: 'assets/hub_people/', guestDir: 'assets/station_people/', rooms: ['loco', 'blow', 'tower', 'hut', 'fire', 'farm', 'sail', 'workshop', 'training', 'yard', 'tail', 'empty'],
            propIds: ['blow', 'farm', 'fire', 'hut', 'sail', 'tower', 'training', 'workshop', 'yard'], propLv: 2, propInset: 30,
-           railTop: 505, wheelCentreDy: 33, bogieTopOff: 34, wheelDx: 43, bridgeBottomDy: 17, plateGap: 4, tailPlateLift: 40,   // measured from the common chassis line (floorY): rail head, wheel centre, bogie top, bridge bottom
+           railTop: 505, wheelCentreDy: 33, bogieTopOff: 34, wheelDx: 43, bridgeBottomDy: 17, plateGap: 4, tailPlateLift: 40, tailReach: 22,   // measured from the common chassis line (floorY): rail head, wheel centre, bogie top, bridge bottom
            farBottom: 270, nearBottom: 145, nightLevel: 0.55, nightFarDy: 60, nightDim: 0.3, nightSkyTint: '10,22,66', nightSkyDim: 0.5, nightFarDim: 0.3, moonAlpha: 0.95, moonCy: 96, actFps: 4, restAim: 0.75,   // restAim (v0.7.7.4): at a stop the companions hold the gun low (radians down), not at the hero
            guestRim: '#ffcf7a', guestBody: 'rgba(14,20,44,0.85)' },   // v0.7.7.2b: the night stop's sky = darker and bluer with the moon on top; the guest = a navy silhouette with a lantern-side rim
     camRate: 5,             // camera follow smoothing (1/s): slightly late

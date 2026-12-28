@@ -17,7 +17,7 @@ import * as ART from './hd3dart.js?v=0.8.6';
 import * as ST from './hd3dstation.js?v=0.8.6';
 import * as TNM from './hd3dtunnelmesh.js?v=0.8.6';
 import * as VA from './hd3dvault.js?v=gfx2';
-import * as HUBC from './hd3dhub.js?v=0.10y';
+import * as HUBC from './hd3dhub.js?v=0.10z';
 import * as WM from './hd3dwarm.js?v=0.8.6';
 const hash = (a, b) => { let h = (a * 374761393 + b * 668265263) | 0; h = (h ^ (h >>> 13)) * 1274126177; return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
 const norm = (v) => { const l = Math.hypot(...v) || 1; return v.map((x) => x / l); };
@@ -278,7 +278,7 @@ void main() {
 }`;
 const BFS = `#version 300 es
 precision highp float;
-in vec2 v_uv; uniform sampler2D u_tex; uniform bool u_lit; uniform vec3 u_tint; uniform vec2 u_texel; uniform float u_dusk; uniform vec4 u_rim; out vec4 o;
+in vec2 v_uv; uniform sampler2D u_tex; uniform bool u_lit; uniform vec3 u_tint; uniform vec2 u_texel; uniform float u_dusk, u_rimY; uniform vec4 u_rim; out vec4 o;
 void main() {
   vec4 c = textureLod(u_tex, v_uv, 0.0); if (c.a < 0.01) discard;
   if (u_lit) {
@@ -287,7 +287,7 @@ void main() {
     c.rgb = mix(c.rgb, c.rgb * vec3(1.14, 1.03, 0.90), u_dusk);
     c.rgb = mix(c.rgb, lu * vec3(1.24, 1.04, 0.88), 0.14 * u_dusk);
     if (c.a > 0.9) {
-      if (textureLod(u_tex, v_uv - u_texel, 0.0).a < 0.3) c.rgb += u_rim.a > 0.5 ? u_rim.rgb : mix(vec3(0.20, 0.12, 0.05), vec3(0.46, 0.27, 0.10), u_dusk);
+      if (v_uv.y < u_rimY && textureLod(u_tex, v_uv - u_texel, 0.0).a < 0.3) c.rgb += u_rim.a > 0.5 ? u_rim.rgb : mix(vec3(0.20, 0.12, 0.05), vec3(0.46, 0.27, 0.10), u_dusk);
       else if (u_dusk > 0.5 && textureLod(u_tex, v_uv + u_texel * vec2(0.8, 1.0), 0.0).a < 0.3) c.rgb *= 0.55;
     }
   }
@@ -569,28 +569,35 @@ function sideWall(b, P, z, depth, x, dir, y, e, inner) {
 const freePlate = (p) => { if (p) { free(p.front); free(p.side); free(p.pane); free(p.solid); free(p.dark); } };
 
 const FRONT3D = [
-  { x0: 24, x1: 440, wall: 58, bottom: 124, skin: [186, 74, 258, 104], door: [186, 72, 258, 107], metal: [104, 11, 160, 17],
+  { x0: 24, x1: 440, wall: 58, bottom: 124, skin: [186, 74, 258, 104], leaf: [112, 55, 150, 58], lite: [296, 20, 300, 30], metal: [104, 11, 160, 17],
     holes: [[99, 17, 167, 49, 4], [182, 17, 268, 49, 4], [284, 17, 354, 49, 4], [176, 70, 269, 107, 8]],   // [.., how deep it sits back]
     proud: [[35, 62, 45, 107], [74, 62, 83, 107], [146, 62, 156, 107], [296, 62, 306, 107], [362, 62, 372, 107], [421, 62, 431, 107],
       [23, 51, 440, 62], [163, 62, 290, 69], [23, 107, 440, 124], [391, 64, 411, 80]],
-    slopes: [[27, 50, 83, 14], [425, 50, 368, 14]], glass: [284, 18, 354, 48] },
-  { x0: 24, x1: 440, wall: 48, bottom: 139, skin: [405, 62, 428, 106], door: [357, 66, 397, 119], metal: [60, 49, 100, 56],
+    slopes: [[27, 51, 83, 14], [425, 51, 368, 14]], glass: [284, 18, 354, 32], end: [352, 360],
+    runs: [[[30, 53, 116, 59], [23, 62], [23, 51], [27, 51]], [[30, 53, 116, 59], [425, 51], [441, 51], [441, 62]]] },
+  { x0: 24, x1: 440, wall: 48, bottom: 139, skin: [405, 62, 428, 106], leaf: [60, 56, 100, 58], lite: [186, 86, 190, 92], metal: [60, 49, 100, 56],
     holes: [[126, 68, 157, 96, 7], [182, 68, 213, 96, 7], [295, 68, 326, 96, 7], [356, 66, 398, 119, 9]],
     proud: [[64, 62, 107, 68], [64, 96, 107, 102], [120, 62, 126, 102], [157, 62, 163, 102], [126, 62, 157, 68], [126, 96, 157, 102],
       [176, 62, 182, 102], [213, 62, 219, 102], [182, 62, 213, 68], [182, 96, 213, 102], [233, 62, 276, 68], [233, 96, 276, 102],
       [289, 62, 295, 102], [326, 62, 332, 102], [295, 62, 326, 68], [295, 96, 326, 102],
       [349, 58, 356, 121], [398, 58, 405, 121], [356, 58, 398, 66], [20, 48, 442, 58], [36, 58, 51, 121], [23, 122, 440, 139]],
-    dome: { x0: 22, x1: 428, rows: [[48, 0], [37, 0.07], [28, 0.2], [23, 0.45]] } },   // roof rows against depth, front half
+    end: [413, 420], runs: [[[120, 50, 215, 57], [20, 58], [20, 48], [22, 48]], [[120, 50, 215, 57], [428, 48], [442, 48], [442, 58]]],
+    dome: { col: [345, 352], rows: [[48, 0, 22, 429], [37, 0.07, 23.5, 426.5], [28, 0.2, 31.5, 418.5], [23, 0.45, 40.5, 408.5]] } },   // [row, how deep, left end, right end], front half
 ];
-const LOCO3D = { x0: 6, x1: 282, wall: 99, bottom: 190, skin: [141, 112, 152, 144], door: [192, 108, 251, 158], metal: [10, 175, 56, 183],
+const LOCO3D = { x0: 6, x1: 282, wall: 99, bottom: 190, skin: [141, 112, 152, 144], leaf: [10, 182, 56, 185], lite: [10, 181, 56, 183], metal: [10, 175, 56, 183],
   holes: [[46, 80, 114, 165, 34], [254, 103, 272, 165, 14]],
   proud: [[133, 108, 191, 158], [192, 108, 251, 158], [142, 81, 150, 97], [185, 81, 193, 97], [232, 81, 240, 97], [262, 81, 267, 97],
     [122, 97, 282, 103], [114, 80, 122, 170], [273, 102, 282, 170], [1, 173, 282, 192], [62, 178, 80, 195], [200, 178, 218, 195]],
-  deep: [[52, 56, 126, 70], [116, 69, 126, 96], [124, 82, 280, 96]], ends: [[282, 1]] };   // middle box: the cab's back wall holds its roof up
+  runs: [[[74, 60, 102, 78], [55, 58], [125, 58], [134, 69], [134, 86]], [[152, 84, 206, 95], [124, 82], [275, 82], [284, 90], [284, 99]]],   // cab roof, hood roof
+  end: [188, 192, 102, 164], ends: [[283, 1]], fill: [254, 103, 273, 172] };   // fill: the picture is see-through behind the rear platform
 function frontCar3d(g, img, sx, sy, spec, fit = null, size = null) {
   const q = fit ? fit.s : 1, [W, H] = size || [img.width, img.height], z0 = g.zNear, D = (g.zFar - g.zNear) * q, k = 1 / g.s(z0);
   const P = (ix, iy, z) => [640 + (sx + ix * q - 640) * k, g.hz + (sy + iy * q - g.hz) * k, z];
   const uvr = (u0, v0, u1, v1) => [[u0 / W, v0 / H], [u1 / W, v0 / H], [u1 / W, v1 / H], [u0 / W, v1 / H]];
+  const few = (u0, u1, ix, za, zb) => {
+    const n = Math.abs(sx + ix * q - 640) * Math.abs(g.s(za) - g.s(zb)) / g.s(z0) / q, w = Math.min(u1 - u0, Math.max(2, n)), c = (u0 + u1) / 2;
+    return [c - w / 2, c + w / 2];
+  };
   const front = new Builder(), pane = new Builder(), solid = new Builder(), dark = new Builder();
   const face = (b, [x0, y0, x1, y1], z) => b.quad([P(x0, y0, z), P(x1, y0, z), P(x1, y1, z), P(x0, y1, z)], [0, 0, -1], uvr(x0, y0, x1, y1));
   const box = (r, za, zb, faceOn) => {
@@ -608,63 +615,65 @@ function frontCar3d(g, img, sx, sy, spec, fit = null, size = null) {
     for (const [y, n] of [[y0, 1], [y1, -1]]) dark.quad([P(x0, y, z0 + R), P(x1, y, z0 + R), P(x1, y, z0), P(x0, y, z0)], [0, n, 0], uvr(t[0], t[1], t[2], t[1] + 6));
   }
   for (const r of spec.proud) box(r, z0 - 7 * q, z0, solid);
-  for (const r of spec.deep || []) box(r, z0, z0 + D, null);   // a roof or a stack that runs the whole depth: its top and sides show
-  const wallAt = (b, x, n, ya, yb, za, zb, [u0, v0, u1, v1]) => {
-    const tw = (u1 - u0) * q, th = v1 - v0;
-    for (let z = za, i = 0; z < zb; z += tw, i++) for (let y = ya; y < yb; y += th) {
-      const w = Math.min(tw, zb - z), h = Math.min(th, yb - y), a = i % 2 ? u1 : u0, c = i % 2 ? u1 - w / q : u0 + w / q;
-      b.quad([P(x, y, z), P(x, y, z + w), P(x, y + h, z + w), P(x, y + h, z)], [n, 0, 0], uvr(a, v0, c, v0 + h));
-    }
-  };
+  for (const [[u0, v0, u1, v1], ...pts] of spec.runs || []) for (let i = 0; i + 1 < pts.length; i++) {   // clockwise corners: the normal points out
+    const [[ax, ay], [bx, by]] = [pts[i], pts[i + 1]], l = Math.hypot(bx - ax, by - ay), up = ay === by;
+    solid.quad([P(ax, ay, z0 + D), P(bx, by, z0 + D), P(bx, by, z0), P(ax, ay, z0)], [(by - ay) / l, (ax - bx) / l, 0],
+      up ? uvr(u0, v0, u1, v1) : [[u0 / W, v0 / H], [u0 / W, v1 / H], [u1 / W, v1 / H], [u1 / W, v0 / H]]);
+  }
   const bar = (x, n, ya, yb, za, zb, out) => {
-    const m = spec.metal;
-    solid.quad([P(x + n * out, ya, za), P(x + n * out, ya, zb), P(x + n * out, yb, zb), P(x + n * out, yb, za)], [n, 0, 0], uvr(m[0], m[1], m[2], m[3]));
+    const m = spec.metal, [u0, u1] = few(m[0], m[2], x, za, zb), tall = yb - ya > (zb - za) / q;   // the metal runs along the post
+    solid.quad([P(x + n * out, ya, za), P(x + n * out, ya, zb), P(x + n * out, yb, zb), P(x + n * out, yb, za)], [n, 0, 0],
+      tall ? [[m[0] / W, m[1] / H], [m[0] / W, m[3] / H], [m[2] / W, m[3] / H], [m[2] / W, m[1] / H]] : uvr(u0, m[1], u1, m[3]));
     dark.quad([P(x, ya, za), P(x + n * out, ya, za), P(x + n * out, yb, za), P(x, yb, za)], [0, 0, -1], uvr(m[0], m[1] + 1, m[0] + 6, m[3]));
   };
   for (const [x, n] of spec.ends || [[spec.x0, -1], [spec.x1, 1]]) {
-    const { wall, bottom, metal: m } = spec, beam = bottom - 17;
-    wallAt(solid, x, n, wall, beam, z0, z0 + D, spec.skin);
-    wallAt(dark, x, n, beam, bottom, z0, z0 + D, m);
-    const [d0, d1, d2, d3] = spec.door, za = z0 + D * 0.26, zb = z0 + D * 0.62, top = wall + 6, foot = beam;
-    solid.quad([P(x + n * 2, top, za), P(x + n * 2, top, zb), P(x + n * 2, foot, zb), P(x + n * 2, foot, za)], [n, 0, 0], uvr(d0, d1, d2, d3));
-    for (const z of [za - 5 * q, zb]) bar(x, n, top - 4, foot, z, z + 5 * q, 5);
-    bar(x, n, top - 8, top - 3, za - 5 * q, zb + 5 * q, 6);
-    bar(x, n, beam - 3, beam + 3, z0, z0 + D, 6);                        // the sill of the end
-    for (const z of [z0 + D * 0.74, z0 + D * 0.92]) bar(x, n, wall - 8, bottom + 4, z, z + 4 * q, 8);
-    for (let y = wall - 2; y < bottom; y += 11) bar(x, n, y, y + 3, z0 + D * 0.74, z0 + D * 0.92, 7);
-    for (const z of [z0, z0 + D - 7 * q]) bar(x, n, wall - 4, bottom, z, z + 7 * q, 4);
+    const { wall, bottom } = spec, beam = bottom - 17, [e0, e1, r0 = wall, r1 = beam] = spec.end;
+    for (const [ya, yb, va, vb] of [[wall, beam, r0, r1], [beam, bottom, beam, bottom]])
+      solid.quad([P(x, ya, z0), P(x, ya, z0 + D), P(x, yb, z0 + D), P(x, yb, z0)], [n, 0, 0], uvr(e0, va, e1, vb));
+    const [l0, l1, l2, l3] = spec.leaf, za = z0 + D * 0.3, zb = z0 + D * 0.7, top = wall + 6, leaf = uvr(l0, l1, l2, l3), [g0, g1, g2, g3] = spec.lite;
+    solid.quad([P(x + n, top, za), P(x + n, top, zb), P(x + n, beam, zb), P(x + n, beam, za)], [n, 0, 0], leaf);
+    solid.quad([P(x + n * 2, top + 6, za + 5 * q), P(x + n * 2, top + 6, zb - 5 * q), P(x + n * 2, top + 18, zb - 5 * q), P(x + n * 2, top + 18, za + 5 * q)], [n, 0, 0], uvr(g0, g1, g2, g3));
+    if (!fit) {   // seen close up, on the fighting screen: the door's frame and its handle
+      for (const z of [za - 4, zb]) bar(x, n, top - 4, beam, z, z + 4, 2);
+      bar(x, n, top - 4, top, za, zb, 2);
+      solid.quad([P(x + n * 3, top + 25, zb - 11), P(x + n * 3, top + 25, zb - 5), P(x + n * 3, top + 29, zb - 5), P(x + n * 3, top + 29, zb - 11)], [n, 0, 0], uvr(g0, g1, g2, g3));
+    }
+    bar(x, n, beam - 3, beam + 3, z0, z0 + D, 3);
+    for (const z of [z0, z0 + D - 9 * q]) bar(x, n, wall - 4, bottom, z, z + 9 * q, 2);
   }
-  if (spec.dome) {
-    const { x0, x1, rows } = spec.dome, zz = (f) => z0 + D * f;
+  if (spec.dome) {   // a roof rounded along the car and at both ends: rings of the picture's own outline, each one deeper
+    const { col, rows } = spec.dome, zz = (f) => z0 + D * f, uv = (x, y) => [x / W, y / H];
     for (let i = 0; i + 1 < rows.length; i++) {
-      const [ya, fa] = rows[i], [yb, fb] = rows[i + 1];
-      for (const [za, zb] of [[zz(fa), zz(fb)], [zz(1 - fa), zz(1 - fb)]]) {
-        solid.quad([P(x0, yb, zb), P(x1, yb, zb), P(x1, ya, za), P(x0, ya, za)], [0, -0.8, -0.6], uvr(x0, yb, x1, ya));
-      }
-      for (const [x, n] of [[x0 + 2, -1], [x1 - 2, 1]]) {   // the rounded gable of the end
-        for (const [za, zb] of [[zz(fa), zz(fb)], [zz(1 - fa), zz(1 - fb)]])
-          solid.quad([P(x, ya, za), P(x, yb, zb), P(x, spec.wall, zb), P(x, spec.wall, za)], [n, 0, 0], uvr(spec.skin[0], spec.skin[1], spec.skin[2], spec.skin[1] + (spec.wall - ya) + 6));
-        solid.quad([P(x + n * 4, ya - 2, zz(fa)), P(x + n * 4, yb - 2, zz(fb)), P(x + n * 4, yb + 2, zz(fb)), P(x + n * 4, ya + 2, zz(fa))], [n, 0, 0], uvr(spec.metal[0], spec.metal[1], spec.metal[2], spec.metal[3]));
+      const [ya, fa, la, ra] = rows[i], [yb, fb, lb, rb] = rows[i + 1];
+      for (const [za, zb] of [[zz(fa), zz(fb)], [zz(1 - fa), zz(1 - fb)]])
+        solid.quad([P(lb, yb, zb), P(rb, yb, zb), P(ra, ya, za), P(la, ya, za)], [0, -0.8, -0.6], [uv(lb, yb), uv(rb, yb), uv(ra, ya), uv(la, ya)]);
+      for (const [xa, xb, n] of [[la, lb, -1], [ra, rb, 1]]) {   // the end of the roof, closed from front to back
+        const h = ya - yb, w = Math.abs(xa - xb), l = Math.hypot(h, w);
+        solid.quad([P(xb, yb, zz(fb)), P(xb, yb, zz(1 - fb)), P(xa, ya, zz(1 - fa)), P(xa, ya, zz(fa))], [n * h / l, -w / l, 0], uvr(col[0], yb + 1, col[1], ya - 1));
       }
     }
-    const [ry, rf] = rows[rows.length - 1];   // the flat of the roof
-    solid.quad([P(x0, ry, zz(1 - rf)), P(x1, ry, zz(1 - rf)), P(x1, ry, zz(rf)), P(x0, ry, zz(rf))], [0, -1, 0], uvr(x0, ry, x1, ry + 9));
+    const [ry, rf, rl, rr] = rows[rows.length - 1];   // the flat of the roof
+    solid.quad([P(rl, ry, zz(1 - rf)), P(rr, ry, zz(1 - rf)), P(rr, ry, zz(rf)), P(rl, ry, zz(rf))], [0, -1, 0], uvr(rl, ry + 1, rr, ry + 9));
   }
   if (spec.slopes) {   // the glass house ends lean in: their panes run back across the whole depth
     spec.slopes.forEach(([ex, ey, tx, ty], s) => {
       const n = s ? 1 : -1, at = (u) => [ex + (tx - ex) * u, ey + (ty - ey) * u], g0 = spec.glass, m = spec.metal;
-      for (let i = 0; i < 2; i++) {
-        const za = z0 + D * i / 2, zb = z0 + D * (i + 1) / 2;
-        pane.quad([P(tx, ty, za), P(tx, ty, zb), P(ex, ey, zb), P(ex, ey, za)], [n * 0.6, -0.8, 0], uvr(g0[0], g0[1], g0[2], g0[3]));
+      for (let i = 0; i < 4; i++) {   // two panes across, two up
+        const za = z0 + D * (i & 1) / 2, zb = za + D / 2, [ax, ay] = at((i >> 1) / 2), [bx, by] = at((i >> 1) / 2 + 0.5), [u0, u1] = few(g0[0], g0[2], (ax + bx) / 2, za, zb);
+        pane.quad([P(bx, by, za), P(bx, by, zb), P(ax, ay, zb), P(ax, ay, za)], [n * 0.6, -0.8, 0], uvr(u0, g0[1], u1, g0[3]));
       }
-      for (const f of [0, 0.34, 0.66, 1]) {   // glazing bars
-        const za = z0 + (D - 6 * q) * f, zb = za + 6 * q, [ax, ay] = at(0), [bx, by] = at(1);
-        solid.quad([P(bx + n * 3, by - 3, za), P(bx + n * 3, by - 3, zb), P(ax + n * 3, ay - 3, zb), P(ax + n * 3, ay - 3, za)], [n * 0.6, -0.8, 0], uvr(m[0], m[1], m[2], m[3]));
+      for (const f of [0, 0.34, 0.66, 1]) {   // up the slope
+        const za = z0 + (D - 6 * q) * f, zb = za + 6 * q, [ax, ay] = at(0), [bx, by] = at(1), long = [[m[2] / W, m[1] / H], [m[2] / W, m[3] / H], [m[0] / W, m[3] / H], [m[0] / W, m[1] / H]];
+        solid.quad([P(bx + n * 2, by - 3, za), P(bx + n * 2, by - 3, zb), P(ax + n * 2, ay - 3, zb), P(ax + n * 2, ay - 3, za)], [n * 0.6, -0.8, 0], long);
+        dark.quad([P(bx + n * 2, by - 3, za), P(ax + n * 2, ay - 3, za), P(ax, ay, za), P(bx, by, za)], [0, 0, -1], uvr(m[0], m[3] - 2, m[2], m[3] - 1));
       }
-      for (const u of [0.02, 0.98]) { const [ax, ay] = at(u); solid.quad([P(ax + n * 3, ay - 5, z0), P(ax + n * 3, ay - 5, z0 + D), P(ax + n * 3, ay + 1, z0 + D), P(ax + n * 3, ay + 1, z0)], [n, -0.4, 0], uvr(m[0], m[1], m[2], m[3])); }
+      for (const u of [0.03, 0.5, 0.97]) {   // across it
+        const [ax, ay] = at(u - 0.03), [bx, by] = at(u + 0.03), [u0, u1] = few(m[0], m[2], ax, z0, z0 + D);
+        solid.quad([P(bx + n * 2, by - 3, z0), P(bx + n * 2, by - 3, z0 + D), P(ax + n * 2, ay - 3, z0 + D), P(ax + n * 2, ay - 3, z0)], [n * 0.6, -0.8, 0], uvr(u0, m[1] + 1, u1, m[3]));
+        dark.quad([P(ax + n * 2, ay - 3, z0), P(ax + n * 2, ay - 3, z0 + D), P(ax, ay, z0 + D), P(ax, ay, z0)], [n, 0, 0], uvr(u0, m[3] - 2, u1, m[3] - 1));
+      }
     });
     const [, , lx, ty] = spec.slopes[0], rx = spec.slopes[1][2], m = spec.metal;
-    wallAt(dark, spec.x0, -1, 50, spec.wall, z0, z0 + D, m); wallAt(dark, spec.x1, 1, 50, spec.wall, z0, z0 + D, m);
     solid.quad([P(lx, ty, z0 + D), P(rx, ty, z0 + D), P(rx, ty, z0), P(lx, ty, z0)], [0, -1, 0], uvr(m[0], m[1], m[2], m[3]));
   }
   let base = img;
@@ -672,11 +681,16 @@ function frontCar3d(g, img, sx, sy, spec, fit = null, size = null) {
     const d = q * fit.pk, src = d <= 1 && img.width > W ? fitCanvas(img, W / img.width) : img;
     base = fitCanvas(src, d * W / src.width);
   }
+  if (spec.fill) {   // what the picture leaves see-through is the dark inside of the car
+    const b = canvas(base.width, base.height), y = b.getContext('2d'), [x0, y0, x1, y1] = spec.fill, fx = b.width / W, fy = b.height / H;
+    y.drawImage(base, 0, 0); y.globalCompositeOperation = 'destination-over'; y.fillStyle = '#1a1c24';
+    y.fillRect(Math.round(x0 * fx), Math.round(y0 * fy), Math.round((x1 - x0) * fx), Math.round((y1 - y0) * fy)); base = b;
+  }
   const c = canvas(base.width, base.height), x = c.getContext('2d');
   x.drawImage(base, 0, 0);
   const kx = base.width / W, ky = base.height / H, cut = (x0, y0, x1, y1) => x.clearRect(Math.round(x0 * kx), Math.round(y0 * ky), Math.round(x1 * kx) - Math.round(x0 * kx), Math.round(y1 * ky) - Math.round(y0 * ky));
   for (const [x0, y0, x1, y1] of spec.holes) cut(x0, y0, x1, y1);
-  if (spec.dome) cut(spec.dome.x0, spec.dome.rows[spec.dome.rows.length - 1][0], spec.dome.x1, spec.wall);
+  if (spec.dome) { const r = spec.dome.rows; cut(r[0][2], r[r.length - 1][0], r[0][3], spec.wall); }
   face(front, [0, 0, W, H], z0);
   return { car: true, front: mesh(front), pane: mesh(pane), solid: mesh(solid), dark: mesh(dark), tex: imgTex(base), holeTex: imgTex(c) };
 }
@@ -1554,7 +1568,7 @@ function painterOf() {
   painter = false;
   if (typeof Worker !== 'function' || typeof OffscreenCanvas !== 'function') return painter;
   try {
-    painter = new Worker('src/floorpaint.js?v=0.10y', { type: 'module' });
+    painter = new Worker('src/floorpaint.js?v=0.10z', { type: 'module' });
     painter.onmessage = (e) => {
       const { key, out } = e.data;
       if (key.startsWith('valley|')) { valleyMade.set(key, out); return; }   // bitmaps: drawn as they are
@@ -2005,9 +2019,10 @@ export function render(F) {
   const peak = Math.max(0.01, ...ZL.sun), rim = built.t3 ? ZL.sun.map((v) => v / peak * (0.10 + 0.32 * ZL.dusk)) : null;
   gl.useProgram(bprog); gl.uniform1i(BU.u_tex, 0); gl.uniform3fv(BU.u_view, bgView); gl.uniform1f(BU.u_d, g.d); gl.uniform1f(BU.u_hz, g.hz); gl.uniform1f(BU.u_dusk, ZL.dusk);
   gl.uniform2f(BU.u_texel, 1.4 / 1280 * (cell ? cell[1][0] - cell[0][0] : 1), 1.4 / 720 * (cell ? cell[2][1] - cell[0][1] : 1));
-  gl.uniform4f(BU.u_rim, 0, 0, 0, 0);
+  gl.uniform4f(BU.u_rim, 0, 0, 0, 0); gl.uniform1f(BU.u_rimY, 9);
   for (const bd of boards) if (!bd.l.fx && !bd.l.behind) {
     if (rim) gl.uniform4f(BU.u_rim, rim[0], rim[1], rim[2], bd.l.rim ? 1 : 0);
+    gl.uniform1f(BU.u_rimY, bd.l.rimY ? bd.l.rimY / 720 : 9);   // below this screen line no rim: the running gear hangs in the cars' shade
     drawBoard(bd, !bd.l.own);   // own: its own light (a person's muzzle flash), in board order
   }
   gl.useProgram(prog);
