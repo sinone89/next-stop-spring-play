@@ -2,7 +2,7 @@
   'use strict';
   const D = {};
 
-  D.VER_TAG = '0.11f';                     // v0.7: the one place to bump per release; index.html's ?v= tags must match (a test checks it)
+  D.VER_TAG = '0.12';                     // v0.7: the one place to bump per release; index.html's ?v= tags must match (a test checks it)
   D.VERSION = 'v' + D.VER_TAG;
 
   D.SAVE_VERSION = 4;   // v0.8b: village.stats / village.unlocked (version 3 saves are migrated once, see core.migrateSaves)
@@ -54,6 +54,7 @@
   D.SCREEN = { W: 1280, H: 720, minK: 2, maxK: 3 };   // v0.7.7.5: the canvas is drawn at a whole multiple between minK and maxK (1 only in an exactly 1280x720 window)
   D.PHONE = { maxK: 1.7, steps: [1.3, 1], tipEvery: 8, pace: { frames: 45, windows: 2 }, world: 1, cost: { smap: 1024, samples: 2, front: false },
     maxCrop: 144, minHudK: 0.75, sight: 34,
+    markPx: 48,   // 12-29: the least size of a red mark on screen (diameter, CSS px). A finger must find it
     pad: { edge: 22, stick: { x: 70, y: 78, r: 60, grab: 90, dead: 8, knob: 24 }, fire: { x: 44, y: 66, r: 46 }, load: { x: 26, y: 152, r: 30 }, pause: { y: 10, r: 23 } } };
   D.FIELD = {
     groundY: 600,          // feet line of ground enemies
@@ -88,7 +89,7 @@
   D.DAYS_TOTAL = 30;
   D.SEG_DAYS = 5;
   D.ELITE_DAYS = [5, 10, 20, 25];
-  D.BOSS_DAYS = { 15: 'shark', 30: 'storm' };
+  D.BOSS_DAYS = { 15: 'digger', 30: 'storm' };
 
   D.DIFF = {
     budgetBase: 16, budgetPerDay: 3.5, budgetPerSeg: 16,
@@ -117,6 +118,7 @@
     aliveNormal: [35, 55], aliveWave: [70, 100],        // design targets for the bot report (not enforced)
     floor: { from: 0.5, day1: 16, day10: 30, day20: 36, zoneX: 1030, maxMul: 4, gap: 0.3, lead: 3.5, minSpeed: 80, drip1: 1.2, drip20: 0.6, warm: 3, warmMinX: 1150, lateFrom: 5, lateMul: 1.25 },
   };
+  D.SWARM.countMul = [[1, 0.9], [4, 0.75], [6, 1]];   // 12-29 들판 시험판: 새 적 움직임이 있는 1~5일만 등장 수를 줄인다(1~3일 0.9배, 4~5일 0.75배, 6일부터 예전 수). 줄을 지우면 모두 예전 수
   D.WAVES = {
     firstSpawn: 0.5, endMargin: 3,                      // v0.6.1: first spawn at 0.5 s (was 1.0); no spawn in the last 3 s before the bar is full (they would only fall away)
     trickleSec: 1.5, waveEvery: 10, waveLenBase: 5, waveLenPerDay: 0.08, waveLenMax: 10,   // v0.6.1: 5 / 15 / 7 -> 1.5 / 10 / 5
@@ -241,8 +243,8 @@ D.ART.gearMouth = { grenade: [26, -27], harpoonL: [49, -5] };
   D.WARN = { glowPx: 60, glowA: 0.45, glowHz: 2, arrows: 3, arrowStep: 0.16, arrowCycle: 0.6, shakePx: 2, airY: 250, groundY: 560, midY: 400 };
   D.CUTIN = { inT: 0.25, stay: 1.4, outT: 0.25, bossStay: 1.7, bossWait: 1.1, bossBandY: 150, darkT: 0.3, darkA: 0.45, stampBig: 0.08, stampShake: 0.14, faceSx: 0, faceSy: 0, faceW: 222, faceH: 112, faceX: 128, bandY: 280, bandH: 84, arriveStay: 0.8, arriveFade: 0.4 };
   D.HIT5 = { bigFrac: 0.04, pushT: 0.12, flashT: 0.12, lean: 3, leanH: 100, tintA: 0.45, brace: 7, braceHold: 0.12, braceDustT: 0.22, braceFoot: 10, vigHp: 0.25, vigHz: 1, vigA: 0.55 };
-  D.STOPFEEL = { endK: 0.1, lurchPx: 2, lurchT: 0.28, stopAt: 0.92 };
-  D.GROUND = { px: 760, ref: 380, boost: 1, laneK: 1, slow: 0.22, ease: 1.6, blockedK: 0.35 };
+  D.STOPFEEL = { endK: 0.1, lurchPx: 2, lurchT: 0.28, stopAt: 0.92, soundLag: 0.4, clunkAt: 0.92 };   // clunkAt: s into the stop sound where the car jerks, with the clunk   // soundLag: s from the jolt to the start of the stop sound, whose clunk (0.92-0.98 s into the file) then falls where the train stands (3D view: 2.4-2.55 s after the bar is full)
+  D.GROUND = { px: 760, ref: 380, boost: 1, laneK: 1, slow: 0.22, ease: 1.6 };
   D.ART.gearKick = { px: 2, t: 0.08 };
   D.ART.gearRecoil = { turret: [1, 0.05], grenade: [6, 0.22], harpoonL: [7, 0.25], flame: [1, 0.06], fuelcan: [4, 0.18], mine: [4, 0.18] };
   D.ART.gearLight = {
@@ -303,7 +305,7 @@ D.ART.gearMouth = { grenade: [26, -27], harpoonL: [49, -5] };
     vary: { kMin: 0.8, kMax: 1.2, treeKMax: 1.25, aMin: 0.92 },   // v0.7.5 (4-5/4-6): per-prop scale, mirror and a little see-through (about -8% brightness) by the lane seed
     horizon: { fogPx: 40, fogA: 0.85 },
     mountains: [ { k: 0.05, h: 62, mix: 0.12, base: 6 }, { k: 0.11, h: 44, mix: 0.4, base: 2 } ],   // k = share of the camera move; mix = how far toward the dark (0 = fog colour)
-    speedLine: { minLen: 40, maxLen: 90, alpha: 0.2, endA: 0.07, endPx: 8, topPad: 10 },
+    speedLine: { minLen: 110, maxLen: 200, pace: 1.5, tail: [[0, 0.5, 0.07], [0.5, 0.82, 0.14], [0.82, 1, 0.26]], topPad: 10 },
     treeLanes: [ { s: 0.64, cell: 120, dens: 0.8, fog: 0.22, kinds: [['tgreen', 1]] }, { s: 0.84, cell: 100, dens: 1.0, fog: 0.05, kinds: [['tgreen', 1]] } ],
     art: {
       mul: { sky: 0.9, far: 0.6, ground: 0.85 },   // the zone art is brighter than the look we want: one darkened copy per layer at load (tuned by eye)
@@ -425,6 +427,11 @@ D.ART.gearMouth = { grenade: [26, -27], harpoonL: [49, -5] };
     D.ART.enemySheet[k] = run; D.ART.enemyAct[k] = act;
     if (D.ART.sheet.indexOf(run) < 0) D.ART.sheet.push(run, act);
   });
+  ['truck', 'cart', 'bike', 'ant', 'shield', 'patrol', 'flyer', 'bear', 'gate', 'hooktruck', 'scorpion'].forEach(function (k) {
+    const file = 'enemies/' + (k === 'flyer' ? 'drone' : k) + '_mark';
+    D.ART.enemyAct[k + '_mark'] = file; D.ART.sheet.push(file);
+  });
+  D.ART.enemyAct.flyer_load = 'enemies/drone_load'; D.ART.sheet.push('enemies/drone_load');   // 감시 드론이 떨어뜨리는 짐
 
   D.ELITE = { scale: 1.4, hpMul: 4, reward: 15, count: { 5: 1, 10: 1, 20: 2, 25: 2 }, at: [0.20, 0.45], spread: 0.05 };
   D.BOSSES = {
@@ -433,6 +440,7 @@ D.ART.gearMouth = { grenade: [26, -27], harpoonL: [49, -5] };
              lift: 40,   // v0.9a: it comes up this far behind the walking rows (px above groundY), so more of the body shows over the swarm
              diveWarn: 0.7, eruptT: 0.6, ramSpeed: 460, stuckT: 2.6, digT: 0.8,
              diveEvery: 6.5, diveSpeed: 460, diveDmg: 9, reward: 30, waveMul: 0.45 },
+    digger: { name: '굴착 기계', hp: 2185, x: 1190, y: 268, w: 420, h: 360, reward: 30, waveMul: 0.45, zone: 'sand' },
     storm: { name: '약탈단 열차', hp: 1100, x: 1080, y: 464, w: 326, h: 108, xFar: 1080, xNear: 760, moveSpeed: 30, holdNear: 6, holdFar: 3,
              cars: [{ dx: -105, w: 115, h: 108, role: 'engine' }, { dx: 5, w: 105, h: 85, role: 'car' }, { dx: 110, w: 106, h: 85, role: 'car' }],
              summonEvery: 4.0, summonTypes: ['grunt', 'runner', 'swift', 'flyer'], summonCount: [1, 3],
@@ -462,7 +470,8 @@ D.ART.gearMouth = { grenade: [26, -27], harpoonL: [49, -5] };
   D.ZONE_POOL = ['sand', 'storm', 'star'];
   D.ROUTE = { width: [1, 2, 3, 3, 3, 3, 1] };
   D.WEATHER = { sandX: 900, windAccel: 240, darkRadius: 380,
-    darkBodyA: 0.42, darkRimA: 0.6, darkRim: { color: '#b9c8e6', d: 1, hollow: true } };
+    darkBodyA: 0.42, darkRimA: 0.6, darkRim: { color: '#b9c8e6', d: 1, hollow: true },
+    antSee: { body: 0.34, glow: 0.5, dust: 0.32 } };
 
   D.CHARMS = {
     windReload: { name: '송풍기', desc: '장전을 시작하면 가까운 땅 위의 적이 조금 밀려난다', radius: 160, push: 50 },
@@ -1006,12 +1015,6 @@ D.ART.gearMouth = { grenade: [26, -27], harpoonL: [49, -5] };
       bikeLoop:   { src: 'E5_bikeLoop', loop: true, vol: 0.5 },
       robotLoop:  { src: 'E5_robotLoop', loop: true, vol: 0.5 },
     },
-    phrases: {
-      J1: { src: 'J1_arrive', vol: 1.8, after: 1.3 },
-      J2: { src: 'J2_bigwin', vol: 1.8, after: 0.3 },
-      J3: { src: 'J3_again',  vol: 1.8, after: 2.3 },
-      J4: { src: 'J4_depart', vol: 1.8, after: 2.3 },
-    },
     person: { hordea: 'hordea', ignea: 'ignea', natans: 'natans', aparine: 'aparine' },
     guns: ['shoot', 'shotgun', 'rifle', 'harpoon', 'sniperShot', 'compShot'],
     swarm: {
@@ -1022,7 +1025,7 @@ D.ART.gearMouth = { grenade: [26, -27], harpoonL: [49, -5] };
     },
     howl: { types: ['grunt', 'runner'], at: 4, max: 2 },   // a wave with this many beasts is called out; at most `max` times a day
     first: { bear: 'bear', scorpion: 'scorpion', hooktruck: 'hookTruck', gate: 'gatekeeper' },   // once, when it first comes on screen
-    boss: { shark: { come: 'wormArrive', hit: 'wormAttack' }, storm: { come: 'raiderHorn', hit: 'raiderCannon' } },
+    boss: { shark: { come: 'wormArrive', hit: 'wormAttack' }, digger: { come: 'wormArrive', hit: 'wormAttack' }, storm: { come: 'raiderHorn', hit: 'raiderCannon' } },
     zone: { home: ['trainRoll', 'windField'], sand: ['trainRoll', 'windSand'], storm: ['trainRoll', 'windCanyon'], star: ['tunnel'], warm: ['trainRoll', 'greenValley'] },
     scene: { eve: ['vault'], night: ['station'], final: ['greenValley'], plant: ['greenValley'] },
     windows: ['settings', 'rooms', 'log', 'build', 'fac', 'guest', 'route', 'pause', 'replace', 'start'],   // open / close (route: map)
@@ -1064,7 +1067,7 @@ D.ART.gearMouth = { grenade: [26, -27], harpoonL: [49, -5] };
         home: { src: 'assets/music/home_v1.mp3', once: true, gain: 0.6 },
       },
     },
-    volume: 0.25,       // master gain at the default setting: the music sits about 9 dB under a busy battle (12-26: 0.15 measured 14 dB under)
+    volume: 0.40,       // master gain at the default setting (12-26: 0.15 -> 0.25; 12-29: 0.25 -> 0.40: from 9-10 dB to about 5 dB under a busy battle)
     levelNow: 7,
     voices: 24,         // notes that may sound at once
     fade: 1.2,          // s, one song into the next
@@ -1073,7 +1076,8 @@ D.ART.gearMouth = { grenade: [26, -27], harpoonL: [49, -5] };
     screenW: 1280,
     layerAt: [0, 2, 7], // enemies on screen: the tune joins at 2, the crowd layer at 7
     layerDrop: 2,       // a layer leaves only when this many fewer are left
-    duck: { talk: 0.55, pause: 0.6, boom: 0.5, boomSec: 0.7, boomQuiet: 4, phraseLead: 1, sounds: ['bomb', 'mine', 'bolt', 'frontHit', 'bump'] },
+    duck: { talk: 0.55, pause: 0.6, boom: 0.75, boomSec: 0.7, boomQuiet: 4, sounds: ['bomb', 'mine', 'bolt', 'frontHit', 'bump'] },
+    moments: { arriveOut: 1.5, bossOut: 1, bossGap: 0.5, loseSec: 2, loseRate: 0.7 },
     reverb: { sec: 2.4, fall: 2.6 },
     chords: {
       D: { bass: 38, tones: [57, 62, 66] }, Dadd9: { bass: 38, tones: [57, 64, 66] }, G: { bass: 43, tones: [55, 59, 62] },
@@ -1332,7 +1336,6 @@ D.ART.gearMouth = { grenade: [26, -27], harpoonL: [49, -5] };
     'hud.tripFrom': '출발',
     'hud.signalPost': '일째 신호소',
     'hud.finalStop': '푸른골',
-    'hud.blocked': '철길이 막혔다',
     'hud.killScrap': '처치 {n} · 고철 +{x}',
     'battle.waveWarn': '몰려온다!',
     'battle.yardCount': '포탑 +{n}',
@@ -1461,7 +1464,7 @@ D.ART.gearMouth = { grenade: [26, -27], harpoonL: [49, -5] };
     'final.arriveText': '이번 역은 푸른골입니다. 씨앗 상자를 모두 내려 주세요.',
     'final.days': '버틴 날',
     'final.elites': '물리친 강한 적',
-    'final.midBoss': '거대 지렁이',
+    'final.midBoss': '굴착 기계',
     'final.arrival': '도착',
     'final.boxes': '씨앗 상자 보너스',
     'final.pearls': '남은 고철 ÷ ' + D.SHELLS.pearlDiv,
@@ -1702,7 +1705,7 @@ D.ART.gearMouth = { grenade: [26, -27], harpoonL: [49, -5] };
     'night.stationDone': '이번 정차에 했다',
     'night.routeStation': '구간 끝 역',
     'story.depart': '씨앗을 보관하는 금고역을 출발합니다. 철길 끝 푸른골까지는 30일 걸립니다.',
-    'story.midboss': '거대 지렁이를 물리쳤습니다. 이제 푸른골까지 절반 남았습니다.',
+    'story.midboss': '굴착 기계를 물리쳤습니다. 이제 푸른골까지 절반 남았습니다.',
     'station.hello.tank': '물은 넉넉해요. 열차도 한 모금 해요.',
     'station.hello.market': '어서 와요! 오늘은 볼 게 많아요.',
     'station.hello.mine': '캐는 건 좋은데, 소리가 멀리 가.',

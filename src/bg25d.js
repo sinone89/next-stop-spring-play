@@ -790,7 +790,7 @@ export function init(context, data, railY) {
   V.hz = B.hz; V.sqx = B.sqx; V.turnK = B.turnK; CACHE_MAX = B.cacheMax;
   st.base = 380;
   const r = rng(4242);
-  for (let i = 0; i < B.lines.count; i++) lines.push({ x: r() * W, y: lineY(r()), len: B.speedLine.minLen + r() * (B.speedLine.maxLen - B.speedLine.minLen), k: 0.8 + r() * 0.5, on: false });
+  for (let i = 0; i < B.lines.count; i++) lines.push({ x: r() * W, y: lineY(r()), len: B.speedLine.minLen + r() * (B.speedLine.maxLen - B.speedLine.minLen), k: 0.85 + r() * 0.3, on: false });
   for (let i = 0; i < B.lines.ash; i++) ash.push({ x: r() * W, y: r() * H * 0.9, s: 0.5 + r() * 1.1, ph: r() * 6.28 });
   FXR = rng(9091);
 }
@@ -1101,13 +1101,11 @@ export function plantRange(camX) {
 }
 export const plantY = () => yAt(B.plant.s);
 export function drawLinesAsh() {
-  const SL = B.speedLine, e = SL.endPx;   // soft ends: the outer endPx px at a lower alpha
-  ctx.fillStyle = 'rgba(236,226,206,' + SL.alpha + ')'; ctx.beginPath();
-  for (const l of lines) if (l.on) ctx.rect(Math.round(l.x - l.len + e), Math.round(l.y), Math.max(1, Math.round(l.len - 2 * e)), 1);
-  ctx.fill();
-  ctx.fillStyle = 'rgba(236,226,206,' + SL.endA + ')'; ctx.beginPath();
-  for (const l of lines) if (l.on) { ctx.rect(Math.round(l.x - l.len), Math.round(l.y), e, 1); ctx.rect(Math.round(l.x - e), Math.round(l.y), e, 1); }
-  ctx.fill();
+  for (const [from, to, a] of B.speedLine.tail) {   // l.x = the front, on the right: a faint long tail and a bright head, so one still picture already tells the way it blows
+    ctx.fillStyle = 'rgba(236,226,206,' + a + ')'; ctx.beginPath();
+    for (const l of lines) if (l.on) ctx.rect(Math.round(l.x - l.len * (1 - from)), Math.round(l.y), Math.round(l.len * (to - from)), 1);
+    ctx.fill();
+  }
   ctx.fillStyle = 'rgba(205,196,182,0.6)'; ctx.beginPath();
   for (const a of ash) { const sz = a.s > 1.2 ? 2 : 1; ctx.rect(Math.round(a.x), Math.round(a.y), sz, sz); }
   ctx.fill(); st.DC += 2;
@@ -1238,8 +1236,8 @@ export function update(dt, o) {
   const L0 = B.lines, nLines = Math.round(L0.count * clamp((st.V - L0.minV) / L0.span, 0, 1.2));
   for (let i = 0; i < lines.length; i++) {
     const l = lines[i]; l.on = i < nLines; if (!l.on) continue;
-    l.x += st.V * 2.4 * l.k * dt;
-    if (l.x - l.len > W) { l.x = -FXR() * 300; l.y = lineY(FXR()); l.len = (B.speedLine.minLen + FXR() * (B.speedLine.maxLen - B.speedLine.minLen)) * clamp(sp, 0.6, 1.2); l.k = 0.8 + FXR() * 0.5; }
+    l.x += st.V * B.speedLine.pace * l.k * dt;
+    if (l.x - l.len > W) { l.x = -FXR() * 300; l.y = lineY(FXR()); l.len = (B.speedLine.minLen + FXR() * (B.speedLine.maxLen - B.speedLine.minLen)) * clamp(sp, 0.6, 1.2); l.k = 0.85 + FXR() * 0.3; }
   }
   for (const a of ash) {
     a.x += (st.V * a.s * 0.95 + 25) * dt; a.y += (Math.sin(st.t * 2 + a.ph) * 14 + 8) * dt;

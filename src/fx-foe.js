@@ -1,4 +1,4 @@
-import * as FALLFX from './fxfall.js?v=0.11f';   // the shot-down glider
+import * as FALLFX from './fxfall.js?v=0.12';   // the shot-down glider
 export function fallBegin(q, groundY, id) { FALLFX.begin(q, groundY, id); }
 export function fallStep(q, dt, vx, u) { FALLFX.step(q, dt, vx, u); }
 
@@ -751,7 +751,7 @@ export function drawShadow(ctx, x, y, w, strength) {
 }
 
 const farRow = (e) => e.kind === 'ground' && e.st === 'walk' ? (e.row >= 2 ? 2 : e.row >= 1 ? 1 : 0) : 0;
-const rank = (e) => e.kind === 'ground' && e.st === 'walk' ? -farRow(e) : 1;
+const rank = (e) => e.kind === 'ground' && e.st === 'walk' ? (e.pat ? 0.5 : -farRow(e)) : 1;   // 큰 공격을 하는 몸은 떼보다 앞
 export function darkOrder(enemies) { return enemies.slice().sort((a, b) => rank(a) - rank(b)); }
 export function rimmed(e) { return farRow(e) === 0; }
 export function darkBody(ctx, draw, p, x, y, alpha) {   // rub out whatever is behind, then lay the faint body

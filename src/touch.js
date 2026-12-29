@@ -11,17 +11,23 @@
     const stick = { x: l + P.stick.x, y: b - P.stick.y, r: P.stick.r, grab: P.stick.grab, dead: P.stick.dead, knob: P.stick.knob };
     const fire = { x: r - P.fire.x, y: b - P.fire.y, r: P.fire.r };
     const load = { x: r - P.load.x, y: b - P.load.y, r: P.load.r };
+    const skill = P.skill ? { x: r - P.skill.x, y: b - P.skill.y, r: P.skill.r } : null;   // 들판 시험판: 스킬 버튼
     const pause = { x: r - P.pause.r, y: t + P.pause.y + P.pause.r, r: P.pause.r };
     const px = function (cx) { return (cx - view.left) / s; };
-    return { view: view, scale: s, stick: stick, fire: fire, load: load, pause: pause,
+    return { view: view, scale: s, stick: stick, fire: fire, load: load, skill: skill, pause: pause,
       hud: { left: px(l), right: px(r), top: Math.max(0, -view.top / s), bottom: (b - view.top) / s,
         stickRight: px(stick.x + stick.r), pauseLeft: px(pause.x - pause.r - 8) },
-      spot: { stick: spot(stick), fire: spot(fire), load: spot(load) } };
+      spot: { stick: spot(stick), fire: spot(fire), load: spot(load), skill: skill && spot(skill) } };
     function spot(c) { return { x: px(c.x), y: (c.y - view.top) / s, r: c.r / s }; }
   }
 
   const near = function (c, x, y, r) { const dx = x - c.x, dy = y - c.y; return dx * dx + dy * dy <= r * r; };
   const clamp = function (v, a, b) { return v < a ? a : v > b ? b : v; };
+
+  function covered(spot, marks, pan) {
+    const under = function (b) { return !!b && marks.some(function (m) { return !m.dead && near(b, m.x - (pan || 0), m.y, b.r + m.r); }); };
+    return { fire: under(spot.fire), load: under(spot.load), skill: under(spot.skill) };
+  }
 
   function newPad() {
     let L = null, seq = 0;
@@ -41,12 +47,14 @@
         let role;
         if (near(L.pause, x, y, Math.max(22, L.pause.r + 2))) role = 'pause';
         else if (near(L.load, x, y, L.load.r + 2)) role = 'load';
+        else if (L.skill && near(L.skill, x, y, L.skill.r + 2)) role = 'skill';
         else if (near(L.fire, x, y, L.fire.r + 2)) role = 'fire';
         else if (near(L.stick, x, y, L.stick.grab)) role = has('stick') ? 'rest' : 'stick';   // a second thumb on the stick does nothing
         else role = 'aim';
         const f = { role: role, seq: ++seq, x: x, y: y };
         fingers.set(id, f);
         if (role === 'load') return { type: 'reload' };
+        if (role === 'skill') return { type: 'skill' };
         if (role === 'aim') return { type: 'aim', at: toPicture(x, y) };
         return null;
       },
@@ -68,9 +76,10 @@
       cancel: function (id) { fingers.delete(id); },
       releaseAll: function () { fingers.clear(); },
       read: function () {
-        let fire = false, moveX = 0, knobX = 0, knobY = 0, fireBtn = false, load = false, pause = false;
+        let fire = false, moveX = 0, knobX = 0, knobY = 0, fireBtn = false, load = false, pause = false, skill = false;
         for (const f of fingers.values()) {
           if (f.role === 'aim') fire = true;
+          else if (f.role === 'skill') skill = true;
           else if (f.role === 'fire') fire = fireBtn = true;
           else if (f.role === 'load') load = true;
           else if (f.role === 'pause') pause = true;
@@ -81,7 +90,7 @@
             knobX = Math.round(dx * k); knobY = Math.round(dy * k);
           }
         }
-        return { fire: fire, moveX: moveX, knobX: knobX, knobY: knobY, fireBtn: fireBtn, load: load, pause: pause, held: fingers.size };
+        return { fire: fire, moveX: moveX, knobX: knobX, knobY: knobY, fireBtn: fireBtn, load: load, skill: skill, pause: pause, held: fingers.size };
       },
     };
   }
@@ -100,6 +109,13 @@
     '#pad .fire.down{background:rgba(123,227,176,.42)}' +
     '#pad .load svg{display:block;width:100%;height:100%;overflow:visible}' +
     '#pad .load.down circle.bg{fill:rgba(123,227,176,.55)}' +
+    '#pad .skill{background:rgba(17,19,26,.76)}#pad .skill svg{display:block;width:100%;height:100%;overflow:visible}' +
+    '#pad .skill canvas{position:absolute;left:8%;top:21%;width:84%;height:auto;image-rendering:pixelated}' +
+    '#pad .skill b{position:absolute;top:100%;left:50%;transform:translateX(-50%);margin-top:3px;font-size:12px;line-height:14px;font-weight:800;white-space:nowrap;text-shadow:0 1px 3px #000,0 0 3px #000}' +
+    '#pad .skill.wait canvas{opacity:.4}#pad .skill.down circle.bg{fill:rgba(123,227,176,.5)}' +
+    '#pad .skill.ready{animation:padready .5s ease-out 1}@keyframes padready{0%{transform:scale(1);box-shadow:0 0 0 0 rgba(255,210,122,.95)}45%{transform:scale(1.12);box-shadow:0 0 0 7px rgba(255,210,122,.5)}100%{transform:scale(1);box-shadow:0 0 0 12px rgba(255,210,122,0)}}' +
+    '#pad>div.off{display:none}' +
+    '#pad .fire,#pad .load,#pad .skill{transition:opacity .15s}#pad>div.under{opacity:.45}' +
     '#pad .pause{border-radius:12px;background:rgba(17,19,26,.78);border:2px solid #3a4260;flex-direction:column;gap:2px}' +
     '#pad .pause.down{border-color:#7be3b0}' +
     '#pad .pause span{display:flex;gap:5px}#pad .pause i{width:5px;height:15px;border-radius:2px;background:#fff}' +
@@ -117,11 +133,15 @@
       '<circle class="left" cx="36" cy="36" r="33" fill="none" stroke="#7be3b0" stroke-width="5" stroke-dasharray="0 ' + RING + '" transform="rotate(-90 36 36)"/>' +
       '<text x="36" y="37" text-anchor="middle" fill="#fff" font-size="22" font-weight="900"><tspan class="now"></tspan><tspan class="max" font-size="14" fill-opacity=".8"></tspan></text>' +
       '<text class="word" x="36" y="55" text-anchor="middle" fill="#fff" font-size="15" font-weight="800"></text></svg></div>' +
+      '<div class="skill off"><svg viewBox="0 0 72 72"><circle class="bg" cx="36" cy="36" r="33" fill="none" stroke="rgba(255,255,255,.26)" stroke-width="5"/>' +
+      '<circle class="fill" cx="36" cy="36" r="33" fill="none" stroke="#ffd27a" stroke-width="6" stroke-dasharray="0 ' + RING + '" transform="rotate(-90 36 36)"/></svg>' +
+      '<canvas width="56" height="40"></canvas><b></b></div>' +
       '<div class="pause"><span><i></i><i></i></span><b></b></div>';
     doc.body.appendChild(el);
     const q = function (s) { return el.querySelector(s); };
     const stick = q('.stick'), knob = q('.knob'), fire = q('.fire'), load = q('.load'), pause = q('.pause');
     const ring = q('.left'), now = q('.now'), max = q('.max');
+    const skillBtn = q('.skill'), skillRing = q('.skill .fill'), skillName = q('.skill b'), skillPic = q('.skill canvas');
     q('.stick b').textContent = words.move; fire.textContent = words.fire; q('.word').textContent = words.load; q('.pause b').textContent = words.pause;
     const last = {};
     const set = function (key, v, write) { if (last[key] !== v) { last[key] = v; write(v); } };
@@ -136,9 +156,29 @@
       place: function (layoutNow) {
         L = layoutNow;
         box(stick, L.stick, L.stick.r); box(knob, L.stick, L.stick.knob); box(fire, L.fire, L.fire.r); box(load, L.load, L.load.r); box(pause, L.pause, L.pause.r);
+        if (L.skill) box(skillBtn, L.skill, L.skill.r);
         delete last.knob;
       },
-      paint: function (r, gun) {
+      paint: function (r, gun, skill, under) {
+        if (under) {
+          set('underFire', under.fire, function (v) { fire.classList.toggle('under', v); });
+          set('underLoad', under.load, function (v) { load.classList.toggle('under', v); });
+          set('underSkill', under.skill, function (v) { skillBtn.classList.toggle('under', v); });
+        }
+        set('skillOn', !!(skill && L && L.skill), function (v) { skillBtn.classList.toggle('off', !v); });
+        if (skill) {
+          set('skillName', skill.name, function (v) {
+            skillName.textContent = v;
+            const c = skillPic.getContext('2d');
+            c.clearRect(0, 0, skillPic.width, skillPic.height);
+            if (!skill.pic(c)) delete last.skillName;   // (the sheet is not there yet: draw it next time)
+          });
+          const f = clamp(skill.frac, 0, 1);
+          set('skillRing', Math.round(f * 100), function (v) { skillRing.setAttribute('stroke-dasharray', (RING * v / 100).toFixed(1) + ' ' + RING.toFixed(1)); });
+          set('skillWait', f < 1, function (v) { skillBtn.classList.toggle('wait', v); });
+          set('skillFlash', !!skill.flash, function (v) { skillBtn.classList.toggle('ready', v); });
+          set('skillDown', !!r.skill, function (v) { skillBtn.classList.toggle('down', v); });
+        }
         set('knob', r.knobX + ',' + r.knobY, function () { knob.style.transform = 'translate(' + r.knobX + 'px,' + r.knobY + 'px)'; });
         set('fire', r.fireBtn, function (v) { fire.classList.toggle('down', v); });
         set('load', r.load, function (v) { load.classList.toggle('down', v); });
@@ -164,6 +204,6 @@
     };
   }
 
-  const api = { layout: layout, newPad: newPad, createView: createView, safeArea: safeArea };
+  const api = { layout: layout, covered: covered, newPad: newPad, createView: createView, safeArea: safeArea };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.I4TOUCH = api;
 })(typeof window !== 'undefined' ? window : globalThis);

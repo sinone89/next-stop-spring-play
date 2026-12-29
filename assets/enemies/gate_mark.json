@@ -1,0 +1,1 @@
+{"cell": [478, 293], "anchor": [231, 292], "fps": 12, "made_from": "gate_act", "acts": {"wind": [0, 3], "slam": [3, 3], "down": [6, 3]}, "windup_loop": [1, 2], "down_loop": [7, 2], "mark": [-46, -103], "contact_x": -206, "contact_y": -102, "frames": 9}

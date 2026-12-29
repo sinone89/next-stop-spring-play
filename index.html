@@ -81,7 +81,7 @@
   .tb { display: flex; flex-direction: column; align-items: center; gap: 4px; }
   .title-small.tb { flex-direction: row; gap: 10px; margin-top: 10px; }
   #ui button.big { width: 380px; height: 64px; font-size: 28px; font-weight: bold; padding: 0; transition: transform .08s, filter .08s; }
-  #ui button.big:hover:not(:disabled) { transform: translateY(-1px); filter: brightness(1.15); }
+  #ui button.big:hover:not(:disabled) { filter: brightness(1.15); }
   #ui button.chip { font-size: 18px; padding: 4px 12px; }
   #ui .title-small button { font-size: 18px; padding: 4px 12px; }
   #ui .title-small input[type=text] { display: none; font-size: 18px; width: 150px; padding: 3px 8px; }
@@ -118,8 +118,8 @@
   .title-ov.art .title-help, .title-ov.art .title-ver { text-shadow: 1px 1px 0 #1c1316; color: #efe6d2; }
   .title-ov.art .title-ver { font-size: 20px; line-height: 22px; bottom: 8px; }
   #ui .title-ov.art button.big { width: 300px; height: 75px; box-sizing: border-box; border: 14px solid transparent; border-image: url(assets/title/ui_btn_normal.png) 14 fill stretch; background: none; image-rendering: pixelated; font-size: 24px; font-weight: bold; color: #fbeed0; text-shadow: 0 2px 0 #2a1814; padding: 0; line-height: 44px; filter: none; opacity: 1; }
-  #ui .title-ov.art button.big:hover:not(:disabled), #ui .title-ov.art button.big:focus-visible:not(:disabled) { border-image-source: url(assets/title/ui_btn_hover.png); transform: translateY(-1px); filter: brightness(1.1) sepia(.12); background: none; }
-  #ui .title-ov.art button.big:active:not(:disabled) { border-image-source: url(assets/title/ui_btn_pressed.png); transform: translateY(1px); filter: none; }
+  #ui .title-ov.art button.big:hover:not(:disabled), #ui .title-ov.art button.big:focus-visible:not(:disabled) { border-image-source: url(assets/title/ui_btn_hover.png); filter: brightness(1.1) sepia(.12); background: none; }
+  #ui .title-ov.art button.big:active:not(:disabled) { border-image-source: url(assets/title/ui_btn_pressed.png); filter: none; }
   #ui .title-ov.art button.big:disabled { border-image-source: url(assets/title/ui_btn_disabled.png); color: #9b8d86; text-shadow: none; opacity: 1; cursor: default; }
   /* v0.7.7 final screen: Arguta left of the result window */
   /* v0.7.7.1: with Arguta's line up the result window moves right; she stands in the freed left part, her line in the 9-slice dialogue box + name plate at the bottom */
@@ -338,7 +338,7 @@
   #tagtip .on { color: #7be3b0; }
   #tagtip .off { color: #8b91a5; }
 </style>
-<link rel="stylesheet" href="src/ui.css?v=0.11f">
+<link rel="stylesheet" href="src/ui.css?v=0.12">
 </head>
 <body>
 <div id="boot">
@@ -355,23 +355,29 @@
   <div id="tagtip"></div>
 </div>
 <div id="tune"></div>
-<script src="src/data.js?v=0.11f"></script>
-<script src="src/core.js?v=0.11f"></script>
-<script src="src/battle.js?v=0.11f"></script>
-<script src="src/cheat.js?v=0.11f"></script>
-<script src="src/stage3.js?v=0.11f"></script>
-<script src="src/practice.js?v=0.11f"></script>
-<script src="src/routemap.js?v=0.11f"></script>
-<script src="src/music.js?v=0.11f"></script>
-<script src="src/soundpack.js?v=0.11f"></script><script src="src/sound.js?v=0.11f"></script>
-<script src="src/touch.js?v=0.11f"></script>
-<script type="module" src="src/game.js?v=0.11f"></script>
-<script src="src/fx-night.js?v=0.11f"></script>
-<script src="src/fx-road.js?v=0.11f"></script>
-<script src="src/fx-zone.js?v=0.11f"></script>
-<script src="src/fx-people.js?v=0.11f"></script>
-<script src="src/radio.js?v=0.11f"></script>
-<script src="src/nightnote.js?v=0.11f"></script>
-<script src="src/stand-motion.js?v=0.11f"></script>
+<script src="src/data.js?v=0.12"></script>
+<script src="src/core.js?v=0.12"></script>
+<script src="src/mark.js?v=0.12"></script>
+<script src="src/skill.js?v=0.12"></script>
+<script src="src/markview.js?v=0.12"></script>
+<script src="src/skillview.js?v=0.12"></script>
+<script src="src/digger.js?v=0.12"></script>
+<script src="src/battle.js?v=0.12"></script>
+<script src="src/diggerview.js?v=0.12"></script>
+<script src="src/cheat.js?v=0.12"></script>
+<script src="src/stage3.js?v=0.12"></script>
+<script src="src/practice.js?v=0.12"></script>
+<script src="src/routemap.js?v=0.12"></script>
+<script src="src/music.js?v=0.12"></script>
+<script src="src/soundpack.js?v=0.12"></script><script src="src/sound.js?v=0.12"></script>
+<script src="src/touch.js?v=0.12"></script>
+<script type="module" src="src/game.js?v=0.12"></script>
+<script src="src/fx-night.js?v=0.12"></script>
+<script src="src/fx-road.js?v=0.12"></script>
+<script src="src/fx-zone.js?v=0.12"></script>
+<script src="src/fx-people.js?v=0.12"></script>
+<script src="src/radio.js?v=0.12"></script>
+<script src="src/nightnote.js?v=0.12"></script>
+<script src="src/stand-motion.js?v=0.12"></script>
 </body>
 </html>

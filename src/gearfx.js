@@ -18,7 +18,8 @@ function disc(c, x, y, r, col) {   // a blocky disc
 }
 function noise(a, b) { const s = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return s - Math.floor(s); }
 import { planBoom, drawBoom, prewarm, KINDS } from './fxboom.js';
-import { drawStream, warmStream } from './fxflame.js?v=0.11f';
+import { drawStream, warmStream } from './fxflame.js?v=0.12';
+import './fxfire.js?v=0.12';   // 이그네아의 바닥 불(window.I4FIRE, skillview.js 가 쓴다)
 import { dotsOf, widthOf, heightOf, put, putPart } from './dots.js';
 export function markHalf(rw, rh) { return Math.max(14, Math.min(40, Math.round(Math.max(rw, rh)) + 4)); }
 
@@ -604,6 +605,10 @@ export function createGearFx(h) {
     booms.push({ x: x, y: y, r: r, big: !!big, t: 0, life: KINDS[k].stay, seed: seed, plan: planBoom(x, y, r, k, seed, floor || D.FIELD.groundY) });
     if (floor) booms[booms.length - 1].plan.floor = floor;
     if (booms.length > 14) booms.shift();
+    if (k === 'skillFuel') for (const side of [[-0.58, 0.14], [0.62, 0.24]]) {
+      boom(x + side[0] * r, y - 6, r * 0.42, false, 'mini');
+      booms[booms.length - 1].t = -side[1];
+    }
   }
   function drawScorch() {
     if (!booms.length) return;
@@ -633,7 +638,7 @@ export function createGearFx(h) {
   function drawBooms() {
     if (!booms.length) return;
     const o = { vx: h.groundVx(), ground: D.FIELD.groundY, flash: h.flashMul(), sand: h.sand };
-    for (const e of booms) drawBoom(ctx, e.plan, e.t, o);
+    for (const e of booms) if (e.t >= 0) drawBoom(ctx, e.plan, e.t, o);
   }
 
   const CONTACT = { hit: { life: 0.16, r: 17 }, break: { life: 0.26, r: 30 }, up: { life: 0.3, r: 0, wait: 0.2 } };   // `wait`: a new plate slides in for 0.2 s first

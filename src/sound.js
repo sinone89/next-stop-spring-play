@@ -21,8 +21,6 @@
       howls: { battle: null, n: 0 },
       foesFor: null, seen: new WeakSet(), asked: new WeakSet(),
       shown: null,           // the battle on the screen at the last frame
-      phrase: null,          // the short phrase that is on or about to start: { id, src, g, battle }
-      bigDown: null,         // the battle whose big enemy fell to the sound of J2: no win jingle after it
       stopped: null,         // the battle whose train has already been heard stopping
     };
     const rnd = function () { s.seed = (Math.imul(s.seed, 1664525) + 1013904223) >>> 0; return s.seed / 4294967296; };
@@ -142,11 +140,9 @@
       const T = s.D.SOUND, as = nameFor(name), row = T.names[as];
       if (row && row.ui) s.uiCount++;   // counted even when the file is not ready: the code sound plays instead
       const here = s.shown || s.battle;
-      if (name === 'win' && here && s.bigDown === here) return true;   // J2 has said it already
       if (name === 'trainStop' && here) {
         if (s.stopped === here) return true;   // game.js asks again when the settlement panel opens: one stop a day
         s.stopped = here;
-        if (here.day < s.D.DAYS_TOTAL) bar('J1', here);   // (the last arrival has its own music)
       }
       if (!row || !s.ctx || s.ctx.state !== 'running' || !volume) return false;
       const takes = s.clips.get(stemFor(row));
@@ -173,37 +169,6 @@
     }
     function say(name) { return play(name, s.volume); }
 
-    function hush() {
-      if (!s.phrase) return;
-      const p = s.phrase;
-      s.phrase = null;
-      p.src.stop();   // (also one that has not started yet: then it never does)
-      if (env.phrase) env.phrase(0, 0);
-    }
-    function bar(id, battle) {
-      const row = s.D.SOUND.phrases[id];
-      if (!s.ctx || s.ctx.state !== 'running' || !s.volume || s.quiet) return false;
-      const r = file(row.src);
-      if (!r || !r.buf) return false;   // not read yet, or unreadable: nothing (the game had no sound here before)
-      hush();
-      const src = s.ctx.createBufferSource(), g = s.ctx.createGain();
-      src.buffer = r.buf;
-      g.gain.value = gainOf(row, s.volume);
-      src.connect(g); g.connect(s.ctx.destination);
-      const p = { id: id, src: src, g: g, battle: battle };
-      src.onended = function () { src.disconnect(); g.disconnect(); if (s.phrase === p) s.phrase = null; };
-      src.start(s.ctx.currentTime + row.after);
-      s.phrase = p;
-      if (env.phrase) env.phrase(row.after, r.buf.duration);
-      return true;
-    }
-    function covers(jingle) {
-      if (!s.D || !s.volume || s.quiet) return false;
-      const id = jingle === 'loss' ? 'J3' : jingle === 'bossEnd' ? 'J2' : jingle === 'win' ? (s.shown && s.bigDown === s.shown ? 'J2' : 'J1') : null;
-      const r = id && s.files.get(s.D.SOUND.phrases[id].src);
-      return !!(r && r.buf);
-    }
-
     function present(battle, who) {
       return battle.heroId === who || (battle.comps || []).some(function (c) { return s.D.COMP_WHO[c.type] === who; });
     }
@@ -226,8 +191,6 @@
         case 'shellMark': say('raiderCannon'); break;
         case 'bossSpawn': { const r = s.D.SOUND.boss[e.boss]; if (r) say(r.come); break; }
         case 'waveWarn': howl(battle, e.wave); break;
-        case 'bossDead': if (bar('J2', battle)) s.bigDown = battle; break;
-        case 'lose': bar('J3', battle); break;
       }
     }
 
@@ -294,7 +257,6 @@
       if (p.scene !== view.scene) {
         if (view.scene === 'eve' || p.scene === 'eve') say('door');
         if (view.scene === 'battle') say('whistle');
-        if (view.scene === 'battle' && p.overlay === 'route') bar('J4', view.battle);   // setting off from the route map
       } else if (p.overlay !== view.overlay) {
         if (p.overlay === 'settings' && T.windows.indexOf(view.overlay) >= 0) say('close');   // back to the window under it
         else if (view.overlay && T.windows.indexOf(view.overlay) >= 0) say(view.overlay === 'route' ? 'map' : 'open');
@@ -331,15 +293,9 @@
       s.shown = view.scene === 'battle' ? view.battle : null;
       if (!s.ctx || !s.D) return;
       const seen = { scene: view.scene, overlay: view.overlay };
-      if (!volume || s.quiet) { stopLoops(true); hush(); s.prev = seen; return; }
+      if (!volume || s.quiet) { stopLoops(true); s.prev = seen; return; }
       prep('ui');
       if (view.scene === 'eve' || view.scene === 'night' || view.scene === 'battle' || view.overlay === 'route' || view.overlay === 'start') prep('battle');
-      if (view.overlay === 'route') file(s.D.SOUND.phrases.J4.src);
-      if (s.shown) {
-        file(s.D.SOUND.phrases.J1.src); file(s.D.SOUND.phrases.J3.src);
-        if (s.shown.bossPending || s.shown.boss) file(s.D.SOUND.phrases.J2.src);
-        if (s.phrase && s.phrase.id !== 'J4' && s.phrase.battle !== s.shown) hush();
-      }
       turned(view);
       s.prev = seen;
       if (press) {
@@ -352,10 +308,10 @@
     }
 
     if (env.doc && env.doc.addEventListener) env.doc.addEventListener('visibilitychange', function () {
-      if (env.doc.hidden && s.ctx && s.D) { stopLoops(true); hush(); }   // no frames run while hidden: nothing may go on
+      if (env.doc.hidden && s.ctx && s.D) stopLoops(true);   // no frames run while hidden: nothing may go on
     });
 
-    return { setup: setup, prep: prep, play: play, event: event, frame: frame, press: press, covers: covers, gainOf: gainOf, state: s };
+    return { setup: setup, prep: prep, play: play, event: event, frame: frame, press: press, gainOf: gainOf, state: s };
   }
 
   const api = create({
@@ -365,7 +321,6 @@
       else root.setTimeout(fn, 0);
     },
     radio: function () { return !!(root.I4RADIO && root.I4RADIO.current()); },
-    phrase: function (after, len) { if (root.I4MUSIC && root.I4MUSIC.phrase) root.I4MUSIC.phrase(after, len); },
     doc: root.document,
   });
   api.create = create;

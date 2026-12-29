@@ -15,11 +15,21 @@ for (const [n, s] of Object.entries(SHEETS)) CELLS[n] = s.split(' ').map((t, j) 
   part: t[1] === 'b' ? 1 : 0, open: t[1] === 'W' ? 'window' : t[1] === 'C' ? 'crack' : t[0] === '6' ? 'fan' : null,
 }));
 export const SHEET_NAMES = Object.keys(SHEETS);
+export const blinkCells = () => SHEET_NAMES.flatMap((n) => CELLS[n].filter(blinks));
+export function bayCut(j, W) { const a = j * W / SHEET, b = (j + 1) * W / SHEET, x0 = Math.floor(a), w = Math.ceil(b) - x0; return { x0, w, u0: (a - x0) / w, u1: (b - x0) / w }; }
+export function unlitBay(name, j, W, H) {
+  const cut = bayCut(j, W), P = ART.sheet(cut.w, H);
+  P.x.drawImage(wallSheet(name, W, H, true, cut).canvas, -cut.x0, 0);
+  return P.c;
+}
 export const CYCLE = ORDER.length * SHEET;
 const imod = (k, n) => ((k % n) + n) % n;
 export const cellAt = (k) => { const i = imod(k, CYCLE); return CELLS[ORDER[(i / SHEET) | 0]][i % SHEET]; };
 
-export const flicker = () => { const p = (performance.now() / 1000) % 2.7; return !(p < 0.07 || (p > 0.15 && p < 0.21) || (p > 1.6 && p < 1.98)); };
+let beat = null;
+export const stamp = (ms) => { beat = ms; };
+export const flicker = () => { const p = ((beat === null ? performance.now() : beat) / 1000) % 2.7; return !(p < 0.07 || (p > 0.15 && p < 0.21) || (p > 1.6 && p < 1.98)); };
+export const blinks = (c) => c.kind === 4 && c.part === 1;
 export const lampOn = (c) => {
   if (c.kind === 4) return c.part === 0 || flicker();
   if (c.kind === 5) return true;
@@ -202,9 +212,23 @@ function galleryCut(P, r, x0, BW, H) {
   P.line(cx - rad, H * 0.73, cx + rad * 0.3, H * 0.735, '#8a5a42', 3); P.line(cx + rad * 0.3, H * 0.735, cx + rad * 0.62, H * 0.82, '#6e4434', 3);
 }
 
-export function wallSheet(name, W, H) {
+function dusk(P, q, cx, BW, H) {
+  for (const [half, a] of [[0.47, 0.20], [0.40, 0.17], [0.29, 0.15]]) {
+    const style = 'rgba(7,7,20,' + a + ')', knot = [];
+    for (let i = 0; i < 64; i++) knot.push(q() - 0.5);
+    const jit = (y, o) => { const i = y / 14 + o, j = Math.floor(i); return (knot[j & 63] + (knot[(j + 1) & 63] - knot[j & 63]) * (i - j)) * BW * 0.05; };
+    for (let y = 0; y < H; y += 2) {
+      const x0 = Math.round(cx - BW * half + jit(y, 0)), x1 = Math.round(cx + BW * half + jit(y, 31));
+      P.rect(x0, y, x1 - x0, 2, style);
+      for (const [edge, out] of [[x0, -1], [x1, 1]]) if (q() < 0.6) P.rect(edge + out * (1 + Math.floor(q() * 3)), y + (q() < 0.5 ? 0 : 1), 1, 1, style);
+    }
+  }
+}
+
+export function wallSheet(name, W, H, off, cut) {
   const P = ART.sheet(W, H), r = ART.seeded(311 + SHEET_NAMES.indexOf(name) * 97), BW = W / SHEET, cells = CELLS[name];
   const X = (j) => Math.round(j * BW);
+  if (cut) { P.x.beginPath(); P.x.rect(cut.x0, 0, cut.w, H); P.x.clip(); }
   for (const c of cells) {
     const x0 = X(c.j), w = X(c.j + 1) - x0;
     if (c.kind === 1) ART.bricks(P, r, x0, w, H);
@@ -229,6 +253,7 @@ export function wallSheet(name, W, H) {
   }
   for (let i = 0; i < SHEET * 2; i++) { const x = Math.round(r() * W); if (plain(Math.min(SHEET - 1, (x / BW) | 0))) ART.crack(P, r, x, Math.round(20 + r() * H * 0.6), 20 + Math.floor(r() * 56)); }
   for (const c of cells) {
+    if (off && blinks(c)) continue;
     if (c.kind === 4) pool(P, c.j * BW + BW * 0.5, H, BW, '170,204,255');
     else if (c.kind === 5) pool(P, c.j * BW + BW * 0.5, H, BW, c.part ? '235,240,255' : '255,204,70');
     else if (c.lamp === 1) pool(P, c.j * BW + BW * 0.52, H, BW, '255,160,76');
@@ -260,6 +285,8 @@ export function wallSheet(name, W, H) {
     else if (c.open === 'crack') crackCut(P, r, x0, w, H);
     else if (c.kind === 3) galleryCut(P, r, x0, BW, H);
   }
+  if (off) for (const c of cells) if (blinks(c)) dusk(P, lightRng(c.j * 977 + 13), (c.j + 0.5) * BW, BW, H);
+  if (cut) return { canvas: P.c };
   const a = P.x.getImageData(0, 0, W, H).data, open = new Int32Array(W + 1);
   for (let x = 0; x < W; x++) {
     let n = 0;

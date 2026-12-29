@@ -2,18 +2,18 @@ import { Pane } from '../vendor/tweakpane/tweakpane-4.0.5.min.js';
 import { A, loadArt, frameOf, frameCopy, drawSheet, drawSingle, drawTip, drawArm } from './art.js?v=0.7.7.9';
 import { markDots, dotsOf, widthOf, heightOf, put, putPart, cssPic } from './dots.js';   // pictures with more than one dot a screen point (D.ART.dense)
 import { attackPose, stepAt, seqLen } from './foeanim.js?v=e7';   // dev-brief-5: attack / death timing of the new enemy art
-import * as FXF from './fx-foe.js?v=0.11f';   // quality pass A: how enemies look when hit, packed, against the car, dying
+import * as FXF from './fx-foe.js?v=0.12';   // quality pass A: how enemies look when hit, packed, against the car, dying
 import { createGearFx, GEAR_PARTS } from './gearfx.js?v=0.7.7.13';   // v0.10: how the gear looks and moves on the car (looks only)
 import * as BG from './bg25d.js?v=0.7.7.9';   // v0.7.3: the 2.5D ground (looks only; ?bg=flat = the v0.7.2 flat background)
 import * as HD from './hd3d.js?v=0.8.12';
 import { drawStationGuest, stationDress, drawStationPerson, seenFor } from './stationguest.js?v=0.8.6';
-import { loadSmall, person, hasGun, geo, upperDy, walkFrame, gazeStep, reloadFrame, kickOffset, poseFor, glide, muzzleAt, draw as drawSmall, inkRound } from './small.js?v=0.11f';   // the new layered small sprites (assets/small)
+import { loadSmall, person, hasGun, geo, upperDy, walkFrame, gazeStep, reloadFrame, kickOffset, poseFor, glide, muzzleAt, draw as drawSmall, inkRound } from './small.js?v=0.12';   // the new layered small sprites (assets/small)
 import { loadSeats, drawSeats } from './titleseats.js?v=3';   // the first screen's resting poses
-import * as UI from './ui.js?v=0.11f';   // dev/ui: the pixel frames and the labels of the reworked screens (ui.css)
-import { createBossFx, BOSSFX } from './bossfx.js?v=0.11f';   // boss entrance / death / elite tag (looks only)
+import * as UI from './ui.js?v=0.12';   // dev/ui: the pixel frames and the labels of the reworked screens (ui.css)
+import { createBossFx, BOSSFX } from './bossfx.js?v=0.12';   // boss entrance / death / elite tag (looks only)
 import * as HW from './hubwalk.js';   // the hub's people: walking, foot shadows, the light of the place
-import { sheetFront } from './hd3dhub.js?v=0.11f';
-import { createPresent, createPace } from './present.js?v=0.11f';   // the one shrink onto the screen, sharper than the browser's
+import { sheetFront } from './hd3dhub.js?v=0.12';
+import { createPresent, createPace } from './present.js?v=0.12';   // the one shrink onto the screen, sharper than the browser's
 
 const D = window.I4DATA;
 const C = window.I4CORE;
@@ -37,6 +37,8 @@ const cv = document.getElementById('cv');
 const mainCtx = cv.getContext('2d');
 const cvTop = document.getElementById('cvTop'), topCtx = cvTop.getContext('2d');   // v0.7.7.7b: the layer above the HTML HUD (tag tickets)
 let ctx = mainCtx;   // every draw helper writes to this; draw() switches it to topCtx for the day cut-in
+const MV = window.I4MARKVIEW || null;   // 들판 시험판 12-29: 표식 · 새 움직임 · 스킬의 그림 (markview.js)
+const SV = window.I4SKILLVIEW || null;   // 이그네아 · 나탄스 스킬의 그림 (skillview.js)
 const ui = document.getElementById('ui');
 const tuneBox = document.getElementById('tune');
 let pixelK = 1;
@@ -55,6 +57,7 @@ function paceStep(ms) {
 let fitDpr = 0;   // the ratio the last fit used: it can change without a resize event
 const fill = { on: false, wide: false, top: 0, k: 1, left: 0, right: W, bottom: H, stickRight: 0, pauseLeft: W };
 let pad = null, padView = null, padShown = false, padTap = false, safeNow = null, wasTall = false, eqLeft = '';
+let cssK = 1;   // CSS px per game unit, as the picture stands now
 function phoneFight() { return PHONE && scene === 'battle' && (overlay === 'settings' ? settingsBack : overlay) !== 'lose'; }   // the lost screen shows the whole picture
 function fightWide(dpr) { return phoneFight() ? C.battleFit(window.innerWidth * dpr, window.innerHeight * dpr, W, H, D.PHONE.maxCrop) : null; }
 function fit() {
@@ -72,6 +75,7 @@ function fit() {
   if (wide) v = wide;
   stage.style.left = v.x / dpr + 'px'; stage.style.top = v.y / dpr + 'px';
   stage.style.transform = 'scale(' + v.s / dpr + ')';
+  cssK = v.s / dpr;
   present.size(v.w, v.h, QS.get('q') === 'low');
   if (PHONE) phoneFit(dpr, drawn, v, !!wide);
 }
@@ -167,7 +171,7 @@ const PLAY_SCENES = ['battle', 'settle', 'shop', 'charm', 'night'];
 let plantT = 0;   // v0.7: seconds into the planting scene
 
 const keys = { left: false, right: false, shift: false };
-const input = { moveX: 0, aimX: 900, aimY: 380, fire: false, reload: false };
+const input = { moveX: 0, aimX: 900, aimY: 380, fire: false, reload: false, skill: false };
 const mouse = { x: 900, y: 380 };
 
 const gearFx = createGearFx({
@@ -346,7 +350,7 @@ function facBuilt(id) {
 function openStartOrBegin() {
   const f = village.fac;
   lockedSeen = null;
-  if (!(village.runs > 0) && !(village.unlocked || []).length) { startOpts = { hero: D.HERO_DEFAULT, comp: null, boxes: 1 }; leaveVault(); return; }
+  if (!hubOpen()) { startOpts = { hero: D.HERO_DEFAULT, comp: null, boxes: 1 }; leaveVault(); return; }
   const hero = C.heroPickable(village, village.lastHero) ? village.lastHero : D.HERO_DEFAULT;
   startOpts = { hero: hero, comp: (f.fire || 0) >= 2 ? C.crewFor(village, hero)[0] || null : null,
     boxes: clamp(village.lastBoxes || 1, 1, C.maxBoxes(village.treeDays)) };   // v0.7: default = the last run's box count (inside what is unlocked)
@@ -784,7 +788,7 @@ function homeTalk() {
 
 function resetInput() {
   keys.left = keys.right = keys.shift = false;
-  input.fire = false; input.reload = false;
+  input.fire = false; input.reload = false; input.skill = false;
   if (pad) pad.releaseAll();
 }
 
@@ -2818,7 +2822,7 @@ function viewFac() {
   else if (id === 'tower') {
     if (n.scouted) {
       o.w = 1100; o.cls = 'wide'; o.sub = nsSub(fill('night.sub.next', D.SEG_DAYS));
-      o.body = '<div class="scout"' + tipAttr(T('night.scoutTitle')) + '>' + C.routeCandidates(run.seed, n.seg).map(function (z) { return previewLine(C.previewSegment(run.seed, n.seg, z, run)); }).join('') + '</div>';
+      o.body = '<div class="scout"' + tipAttr(T('night.scoutTitle')) + '>' + [...new Set(C.routeCandidates(run.seed, n.seg))].map(function (z) { return previewLine(C.previewSegment(run.seed, n.seg, z, run)); }).join('') + '</div>';
     } else one('scout', Tk('night', 'tower.scout'), fill('night.op.tower', D.SEG_DAYS), fill('night.sub.next', D.SEG_DAYS));
   } else if (id === 'fire') {
     const list = [];
@@ -3042,11 +3046,7 @@ function treeMapHtml(td, from, compact) {
   return h;
 }
 
-function hubOpen() {
-  const stats = C.cleanStats(village.stats);
-  return (village.runs || 0) > 0 || (village.shells || 0) > 0 || (village.unlocked || []).length > 0 ||
-    D.STATS.order.some(function (id) { return stats[id] > 0; }) || D.BUILD_FAC.some(function (id) { return (village.fac[id] || 0) > 0; });
-}
+function hubOpen() { return C.hubOpen(village); }
 function eveButtons() {
   const saved = C.loadRun(store());
   let h = '<div class="vmini">' + btn('hubLog', T('eve.log')) + btn('settings', T('pause.settings')) + btn('title', T('title.back')) + '</div>';
@@ -3172,7 +3172,7 @@ function viewStats(id) {
 function heroUnlockHtml() {
   const price = C.heroPrice(village);
   let h = '<div class="m4-sub"' + tipAttr(T('eve.heroUnlock')) + '>' + esc(T('eve.heroUnlock.short')) + '</div>';
-  for (const id of D.HERO_PAID) {
+  for (const id of ['puncta'].concat(D.HERO_PAID)) {   // puncta costs nothing: she is here from the day the cars open
     const who = D.HEROES[id], open = C.heroOpen(village, id), short = price - village.shells;
     h += '<div class="line who hrow">' + faceThumb(id, 48) + '<span>' + esc(who.name) + '<span class="note">' + esc(who.desc) + '</span></span>' +
       (open ? '<span class="small plus">' + esc(T('eve.heroDone')) + '</span>'
@@ -3409,13 +3409,18 @@ function padSync() {
   if (on !== padShown) { padShown = on; if (!on) padDrop(); padView.show(on); document.body.classList.toggle('padfight', on); }
   if (!on) return;
   const h = battle.hero, reloading = h.reloadT > 0 && h.reloadTotal > 0;
-  padView.paint(pad.read(), { ammo: h.ammo[h.gun], mag: B.gunStats(battle).mag, reload: reloading ? 1 - h.reloadT / h.reloadTotal : -1 });
+  const sk = MV && MV.slot(battle);
+  if (sk) sk.pic = function (c) { const keep = ctx; ctx = c; const ok = stIcon(sk.icon, 0, 0, 40); ctx = keep; return ok; };
+  const L = pad.layout();
+  padView.paint(pad.read(), { ammo: h.ammo[h.gun], mag: B.gunStats(battle).mag, reload: reloading ? 1 - h.reloadT / h.reloadTotal : -1 }, sk,
+    L && window.I4TOUCH.covered(L.spot, battle.marks || [], bossPan()));
 }
 function padAct(a) {
   if (!a) return;
   if (a.type === 'aim') { mouse.x = a.at.x; mouse.y = a.at.y; }
   else if (a.type === 'nudge') { mouse.x = clamp(mouse.x + a.dx, 0, W); mouse.y = clamp(mouse.y + a.dy, fill.top, H); }
   else if (a.type === 'reload') input.reload = true;
+  else if (a.type === 'skill') input.skill = true;
   else if (a.type === 'pause' && canPause()) { overlay = 'pause'; resetInput(); renderUI(); }
 }
 window.addEventListener('pointerdown', function (ev) {
@@ -3469,6 +3474,8 @@ cv.addEventListener('pointerdown', function (ev) {
   }
 });
 window.addEventListener('pointerup', function (ev) { if (ev.button === 0 && !padOn()) input.fire = false; });
+cv.addEventListener('mousedown', function (ev) { if (ev.button === 2 && scene === 'battle' && !overlay && !talk) input.skill = true; });   // 오른쪽 버튼 = 스킬
+window.addEventListener('mouseup', function (ev) { if (ev.button === 0 && !padOn()) input.fire = false; });
 stage.addEventListener('contextmenu', function (ev) { ev.preventDefault(); });
 window.addEventListener('blur', function () { resetInput(); });
 document.addEventListener('visibilitychange', function () {
@@ -3543,6 +3550,7 @@ window.addEventListener('keydown', function (ev) {
     case 'KeyA': case 'ArrowLeft': keys.left = true; break;
     case 'KeyD': case 'ArrowRight': keys.right = true; break;
     case 'KeyR': input.reload = true; break;
+    case 'Space': if (ev.preventDefault) ev.preventDefault(); if (!ev.repeat) input.skill = true; break;
     default: break;
   }
 });
@@ -3641,16 +3649,16 @@ function setupPane() {
 const fx = { parts: [], nums: [], flashes: [], rings: [], bolts: [], lobs: [], beams: [], cones: [], blasts: [], later: [], spr: [], muzzle: null, aim: 0,
   shake: 0, wallFlash: 0, brace: 0, braceDust: 0, heroPush: 0, heroFlash: 0, stunText: 0, skyFlash: 0, tired: 0, zoomCool: 0, hitstop: 0, hsCool: 0, slow: 0, zoom: null, debris: [], corpses: [], fencePcs: [], oilScroll: 0,
   cases: [], kick: {}, gfx: { horn: 0, marker: 0, scope: 0, barrier: 0 },
-  dust: 0, dustOff: 0, ghosts: [], blink: 0, warnY: 0, lurch: 0, stopDone: false };
+  dust: 0, dustOff: 0, ghosts: [], blink: 0, warnY: 0, lurch: 0, lurchIn: 0, stopDone: false, stopSnd: 0 };
 const GHOST_MAX = 80, GHOST_LIFE = 0.4;
 function resetFx() {
   fx.parts.length = 0; fx.nums.length = 0; fx.flashes.length = 0; fx.rings.length = 0; fx.bolts.length = 0;
   fx.lobs.length = 0; fx.beams.length = 0; fx.cones.length = 0; fx.blasts.length = 0; fx.later.length = 0; fx.spr.length = 0; fx.muzzle = null; fx.aim = 0;
   gearFx.reset();
-  bossFx.reset(); warmWorm();
+  bossFx.reset(); warmWorm(); if (run && D.BOSS_DAYS[run.day] === 'digger') I4DIGGERVIEW.load(PHONE);
   fx.shake = 0; fx.wallFlash = 0; fx.brace = 0; fx.braceDust = 0; fx.heroPush = 0; fx.heroFlash = 0; fx.stunText = 0; fx.skyFlash = 0; fx.warmFlash = 0; fx.tired = 0; fx.zoomCool = 0; fx.hitstop = 0; fx.hsCool = 0; fx.slow = 0; fx.zoom = null; fx.debris.length = 0; fx.corpses.length = 0; fx.fencePcs.length = 0; fx.oilScroll = 0;
   fx.cases.length = 0; fx.kick = {}; fx.head = {}; fx.mags = []; fx.reloadWas = false; fx.heroShotAt = -9; fx.compShotAt = {}; fx.gfx.horn = fx.gfx.marker = fx.gfx.scope = fx.gfx.barrier = 0;
-  fx.dust = 0; fx.dustOff = 0; fx.dustWait = 0; fx.ghosts.length = 0; fx.blink = 0; fx.lurch = 0; fx.stopDone = false;
+  fx.dust = 0; fx.dustOff = 0; fx.dustWait = 0; fx.ghosts.length = 0; fx.blink = 0; fx.lurch = 0; fx.lurchIn = 0; fx.stopDone = false; fx.stopSnd = 0;
   climbMsg.t = 0; climbMsg.shown = false;
 }
 const LBL = { climb: '올라탔다!', climbLife: 1.1, speed: '배경 속도', shakeOff: '흔들림 끄기', attach: '뒤쪽에 적 하나 붙이기', attachFail: '붙이기 기능이 아직 없다', seedCar: '씨앗 칸' };
@@ -3680,7 +3688,8 @@ function zoomScale() {
 function wreckVx(y) { return groundAtY(y); }
 function groundAtY(y) { return bgOn() ? Math.max(0, BG.groundSpeed()) * groundShare(y) : RUN_LOOK.speed * trainV; }
 function groundShare(y) { return hd3dOn() ? (y - HD.CAM.hz) / (HD.CAM.groundY - HD.CAM.hz) : BG.sAtY(y); }
-function sandK(x, weight) { return battle && battle.weather && battle.weather.type === 'sand' ? 1 - C.sandCover(x, D.WEATHER.sandX) * (weight == null ? 1 : weight) : 1; }
+function veilK(b) { const o = b && b.boss; return o && bossKind(o) === 'digger' ? 1 - 0.65 * Math.min(1, (o.clock || 0) / 1.5) : 1; }
+function sandK(x, weight) { return battle && battle.weather && battle.weather.type === 'sand' ? 1 - C.sandCover(x, D.WEATHER.sandX) * (weight == null ? 1 : weight) * veilK(battle) : 1; }
 function drawDebrisPiece(q) {
   ctx.save(); ctx.globalAlpha = clamp(q.life / 0.3, 0, 1) * (q.row == null ? sandK(q.x) : 1); ctx.translate(Math.round(q.x), Math.round(q.y)); ctx.rotate(q.r);
   ctx.fillStyle = q.color; ctx.fillRect(-q.s / 2, -q.s / 2, q.s, q.s); ctx.restore();
@@ -3689,6 +3698,7 @@ function hasWreck(r) { return fx.spr.some((q) => q.row === r) || fx.debris.some(
 function addCorpse(ev) {
   const act = enemyAct(ev);
   if (!act || !act.meta.death_seq) return false;
+  if (battle && battle.skillPrey === ev.id) { battle.skillCorpse = ev; return true; }   // 작살에 들린 몸은 마지막 내리침 뒤에 눕힌다
   const def = D.ENEMIES[ev.type];
   if (def.burrow && ev.h <= def.burrow.moundH) return true;   // killed under ground: the mound just stops
   const seq = act.meta.death_seq, row = C.wreckSpot({ air: false, row: ev.row, x: ev.x, foot: ev.foot }, D.FIELD.rowY).row;
@@ -3702,6 +3712,7 @@ function addCorpse(ev) {
   if (was) { q.x += was.dx; q.y += was.dy; lineById.delete(ev.id); }
   if (q.style === 'fall') { FXF.fallBegin(q, D.FIELD.rowY[row] + 6, ev.id); q.dust = FXF.DUSTC[battle.zone]; }   // the glider has its own way down (fxfall.js)
   else if (q.style) q.dust = FXF.DUSTC[battle && battle.zone] || FXF.DUSTC.other;
+  if (ev.toss && q.style !== 'fall') q.toss = { vx: ev.toss.vx, vy: ev.toss.vy };   // 스킬에 튕겨 나간 몸
   fx.corpses.push(q);
   return true;
 }
@@ -3713,7 +3724,11 @@ function updateCorpses(dt) {
       if (q.fall.hit && q.row == null) q.row = q.land;
       continue;
     }
-    if (q.air && q.y < q.floor) {
+    if (q.toss) {   // 떠올랐다가 제 줄의 땅에 떨어진다
+      const ground = q.air ? q.floor : D.FIELD.rowY[q.land];
+      q.toss.vy += 1400 * dt; q.x += q.toss.vx * dt; q.y += q.toss.vy * dt;
+      if (q.toss.vy > 0 && q.y >= ground) { q.y = ground; q.row = q.land; q.toss = null; }
+    } else if (q.air && q.y < q.floor) {
       q.vy += 900 * dt; q.y = Math.min(q.floor, q.y + q.vy * dt);
       if (q.y >= q.floor) q.row = q.land;
     }
@@ -3757,6 +3772,12 @@ function sparks(x, y, a, n, color) {
 }
 function dmgNumber(x, y, v, color, big, id, crit) {
   C.pushDmgNum(fx.nums, { id: id, x: x + (Math.random() - 0.5) * 8, y: y - 8, v: Math.round(v), color: color, big: big, crit: crit }, D.DMGNUM);
+}
+function slamBurst(e) {
+  if (e.by === 'hooktruck') { burst(e.x, e.y, 16, '#ffd27a', 340, 0.35, 500, 3); burst(e.x, e.y, 6, '#ffffff', 220, 0.2, 300, 3); burst(e.x, e.y, 6, '#b9a27a', 200, 0.5, 600, 4); }
+  else if (e.by === 'scorpion') { burst(e.x, e.y, 16, '#d9bd7a', 270, 0.55, 650, 4); burst(e.x, e.y, 8, '#b89358', 180, 0.65, 500, 3); }
+  else if (e.by === 'gate') { burst(e.x, e.y, 10, '#9a958c', 280, 0.6, 760, 6); burst(e.x, e.y, 10, '#6f6b66', 200, 0.5, 700, 4); }
+  else burst(e.x, e.y, 14, '#b9a27a', 260, 0.55, 600, 4);
 }
 const OWNER_COLOR = { hero: '#fff2a8', sniper: '#bfe6ff', gunner: '#ffcf9a', turret: '#d6e2ee', mine: '#ffb070', burst: '#ffd27a', debug: '#ffffff' };
 const ENEMY_COLOR = { grunt: '#b85a4c', runner: '#d4913c', flyer: '#8f74cf', beetle: '#6f7f4a', swift: '#5a6f8f', rat: '#8a7a64' };
@@ -4141,7 +4162,7 @@ function onEvents(evs) {
         if (e.boss ? e.dmg >= D.HITFEEL.bossBig * (battle.boss ? battle.boss.maxHp || battle.boss.max || 1e9 : 1e9) : (e.owner === 'hero' && (e.crit || battle.hero.gun === 'harpoon')) || (e.kill && e.elite)) hitStop(e.boss ? D.HITFEEL.stopBoss : D.HITFEEL.stop);
         sparks(e.x, e.y, 0, e.armored ? 7 : 5, e.crit ? CRIT_COLOR : e.kill ? '#ffffff' : e.armored ? '#c9d0d8' : '#ffe08a');
         FXF.onHit(e.boss ? battle.boss : I4BATTLE.enemyById(battle, e.id), e, battle.time);
-        if (e.owner !== 'gunner') dmgNumber(e.x, e.y, e.dmg, e.crit ? CRIT_COLOR : ownerColor(e.owner), e.kill || e.crit, e.id, e.crit);
+        if (e.owner !== 'gunner' && !e.noNum) dmgNumber(e.x, e.boss && diggerUp(battle) ? aboveLight(e) : e.y, e.dmg, e.crit ? CRIT_COLOR : ownerColor(e.owner), e.kill || e.crit, e.id, e.crit);
         if (e.crit) {   // crit: a yellow flash ring + star burst
           fx.rings.push({ x: e.x, y: e.y, r: 4, max: 30, life: 0.16, total: 0.16, color: CRIT_COLOR });
           burst(e.x, e.y, 6, CRIT_COLOR, 220, 0.25, 200, 3);
@@ -4189,8 +4210,9 @@ function onEvents(evs) {
         const col = e.src === 'fuelcan' ? '#ff7a3c' : e.src === 'mine' ? '#ffb070' : e.src === 'killblast' ? '#ffd27a' : '#ffcf6a';
         const life = big ? 0.5 : 0.32;   // the rules send this when the thing lands: show it at once
         fx.blasts.push({ x: e.x, y: e.y, r: e.r, life: life, total: life, color: col });   // the light of the place reads this list
-        addShake(gearBoom ? (big ? 9 : 4) : Math.min(10, 2 + e.r / 30));
-        gearFx.boom(e.x, e.y, e.r, big, gearBoom ? (e.src === 'mine' ? 'mine' : null) : e.src === 'cart' ? 'cart' : 'mini');
+        if (e.src !== 'skill') addShake(gearBoom ? (big ? 9 : 4) : Math.min(10, 2 + e.r / 30));   // 스킬은 새 흔들림을 넣지 않는다
+        if (e.look === 'barrel') gearFx.boom(e.x, e.y, e.r, false, 'skillFuel');
+        else gearFx.boom(e.x, e.y, e.r, big, gearBoom ? (e.src === 'mine' ? 'mine' : null) : e.src === 'cart' ? 'cart' : 'mini');
         if (big) startZoom(e.x, e.y);   // 12-24: grenades and mines go off all the time, no zoom for them
         if (big) fx.warmFlash = 0.08;   // a short warm blink, the screen never greys out
         sfx(e.src === 'mine' ? 'mine' : 'bomb');
@@ -4243,7 +4265,7 @@ function onEvents(evs) {
         if (e.owner) faceOnKill(e.owner);
         {
           const H = D.HITFEEL, hide = H.wreckColor[e.type] || H.wreckColor.other;
-          if (addCorpse(e)) { burst(e.x, e.y, 5, hide, 220, 0.4, 700, 3); }   // new art: it falls in its own death frames
+          if (e.tumble || addCorpse(e)) { burst(e.x, e.y, 5, hide, 220, 0.4, 700, 3); }   // new art: it falls in its own death frames (tumble: 큰 공격 오토바이 - markview 가 구르게 그린다)
           else {
           const w = C.wreckSpot(e, D.FIELD.rowY), q = addSpr('fx/collapse', w.x, w.y, 0);
           if (q) {
@@ -4277,6 +4299,27 @@ function onEvents(evs) {
       case 'barricadeHit':
         burst(e.x, e.y, 2, '#9b7a4e', 100, 0.35, 600, 3);
         break;
+      case 'markShow': sfx('lantern'); break;
+      case 'markHit': burst(e.x, e.y, 4, '#ffffff', 140, 0.25, 300, 3); sfx('hit'); break;
+      case 'markBreak': burst(e.x, e.y, 18, '#ff5a48', 280, 0.55, 500, 4); burst(e.x, e.y, 8, '#ffffff', 200, 0.3, 300, 3); sfx('charm'); break;
+      case 'markMiss': sfx('wallHit'); break;
+      case 'boarRoll': burst(e.x, e.y - 10, 16, '#b9a27a', 240, 0.6, 500, 4); sfx('bump'); break;
+      case 'scrapBounce': burst(e.x, e.y, 14, '#c9b06a', 260, 0.55, 600, 4); sfx('bolt'); break;
+      case 'bearDown': burst(e.x, e.y - 8, 20, '#b9a27a', 260, 0.7, 500, 5); sfx('frontHit'); break;
+      case 'boarCharge': sfx('bump'); break;
+      case 'boarPaw': burst(e.x, e.y - 4, 5, '#b9a27a', 130, 0.4, 420, 3); break;
+      case 'scrapDrop': sfx('launch'); break;
+      case 'scrapHit': burst(e.x, e.y, 10, '#8b91a5', 220, 0.5, 600, 4); sfx('bump'); break;
+      case 'boarCrash': burst(e.x, e.y, 14, '#b9a27a', 260, 0.55, 600, 4); sfx('wallHit'); break;
+      case 'bearSlam': slamBurst(e); sfx('wallHit'); break;
+      case 'skillReady': if (MV && battle) MV.ready(battle.time); sfx('place'); break;
+      case 'skillFlash': sfx('bomb'); break;
+      case 'skillPierce': sfx('sniperShot'); break;
+      case 'skillFire': sfx('flame'); break;
+      case 'skillHit': hitStop(e.big ? 0.06 : 0.04); break;   // 맞는 순간 짧게 멈춘다
+      case 'skillDrag': sfx('harpoon'); break;
+      case 'skillBomb': sfx('launch'); break;
+      case 'skillSlam': addShake(FEEL.shakeKill * 2); sfx('wallHit'); if (e.last) sfx('bomb'); if (e.corpse) addCorpse(e.corpse); break;
       case 'barricadeBreak':
         burst(e.x, e.y, 12, '#9b7a4e', 240, 0.7, 700, 4);
         addShake(FEEL.shakeKill * 2);
@@ -4298,7 +4341,7 @@ function onEvents(evs) {
       case 'crash':
         fx.rings.push({ x: e.x, y: e.y, r: 8, max: 60, life: 0.35, total: 0.35, color: '#ff8a5c' });
         burst(e.x, e.y, 16, '#8f74cf', 300, 0.6, 700, 4);
-        addShake(FEEL.shakeBomb);
+        if (!e.soft) addShake(FEEL.shakeBomb);   // soft: 큰 공격 폭탄차 - 흔들림은 뒤따르는 explosion 것만(멧돼지 충돌과 같은 세기)
         sfx('bomb');
         break;
       case 'cling':
@@ -4364,11 +4407,31 @@ function onEvents(evs) {
         if (battle && battle.boss) fx.zoom = { x: clamp(battle.boss.x, 640, 820), y: clamp(battle.boss.y, 240, 520), t: 0, boss: true, puff: 0, pan: e.boss === 'shark' ? clamp(battle.boss.x - BOSS_CAM.panAt, 0, BOSS_CAM.pan) : 0 };
         fx.slow = fx.slowTotal = BOSSFX.inSlow; bossFx.appear();   // a short slow motion while the camera goes over
         break;
+      case 'spotHit':    // digger.js: a shot into the light (the star on the light is diggerview's; the body takes nothing)
+        sparks(e.x, e.y, 0, e.shut ? 4 : 6, e.shut ? '#c9d0d8' : '#ffe08a');
+        if (battle.hero.gun === 'harpoon') hitStop(D.HITFEEL.stop);
+        sfx('hit');
+        break;
+      case 'bossPush':   // digger.js: the machine is thrown back
+        sfx('wallHit'); addShake(3);
+        break;
+      case 'bossBite':   // the teeth come down on the tail car: a short shake, not above the game's own big hits
+        sfx('bomb'); addShake(FEEL.shakeWallHit); fx.wallFlash = 0.2;
+        break;
+      case 'bossCrack':   // below half: the plates come off (the picture is diggerview's)
+        sfx('bomb'); addShake(3);
+        break;
+      case 'rockThrow':
+        sfx('launch'); burst(e.x, e.y, 10, '#8a6046', 200, 0.5, 700, 4);
+        break;
+      case 'bossStun':
+        sfx('bolt'); fx.rings.push({ x: e.x, y: e.y, r: 20, max: 110, life: 0.4, total: 0.4, color: '#ffe8a0' });
+        break;
       case 'eliteSpawn':
         bossFx.eliteIn(e.id);
         break;
       case 'bossDead':
-        if (e.boss === 'shark') addLater(BOSSFX.stampAt + BOSSFX.stampT, function () { showStory('story.midboss'); });   // after the stamp, not under it
+        if (e.boss === 'digger') addLater(BOSSFX.stampAt + BOSSFX.stampT, function () { showStory('story.midboss'); });   // after the stamp, not under it
         if (battle && battle.boss) { bossFx.die(battle.boss, bossKind(battle.boss)); fx.hitstop = BOSSFX.stop; bannerT = 0; }
         sfx('kill'); addShake(FEEL.shakeBomb); fx.slow = D.HITFEEL.slowT; fx.slowTotal = D.HITFEEL.slowT;
         burst(e.x, e.y, FEEL.particleCount * 3, '#c9b8ff', 340, 0.8, 600, 5);
@@ -4397,6 +4460,7 @@ function onEvents(evs) {
       case 'place': sfx('place'); burst(e.x, F.groundY - 6, 6, '#c9c1a8', 120, 0.4, 500, 2); break;
       case 'waveWarn':   // a swarm is coming: dust band at the right edge until waveStart (the rules give the 1.5 s lead)
         if (battle.practice) break;   // nothing is coming in the practice
+        if (battle.boss && battle.boss.type === 'digger' && (!battle.boss.dead || battle.time - battle.boss.diedAt < 3.6)) break;
         fx.dust = 0.0001; fx.dustOff = 0;
         { let air = 0, tot = 0;   // the warning sits high when most of this wave flies, low when it walks
           for (const sp of battle.spawns) if (sp.wave === e.wave) { tot++; if (D.ENEMIES[sp.type] && D.ENEMIES[sp.type].kind === 'air') air++; }
@@ -4407,7 +4471,6 @@ function onEvents(evs) {
         if (run && run.day === 1) faceOffer('radio', 'radio', 'radio1');   // v0.7.7: the first wave of day 1: Bicola on the radio
         break;
       case 'arrive':     // arrival: the scenery eases down (trainTarget), ghosts of the shaken-off enemies fade, banner "도착!"
-        sfx('win');
         fx.dust = 0; fx.dustOff = 0;
         bannerT = 0;   // the "도착!" band waits for the arrival scene itself ('win')
         input.fire = false;
@@ -4424,7 +4487,6 @@ function onEvents(evs) {
         input.fire = false;
         break;
       case 'lose':
-        sfx('lose');
         loseT = FEEL.loseDelay + 0.8;   // long enough to see the people go down
         fx.ppl = fx.ppl || {}; fx.ppl.down = { b: battle, t0: performance.now() };
         input.fire = false;
@@ -4445,7 +4507,9 @@ function updateFx(dt) {
   fx.hsCool = Math.max(0, fx.hsCool - dt);
   const bo = battle && battle.boss;   // v0.8.1: the wrecked raider train stays on the track, so it slides back as we drive on
   if (bo && bo.dead && bossKind(bo) === 'storm') bo.driftX = (bo.driftX || 0) + wreckVx(raiderBottom(bo)) * dt;
-  if (battle && battle.trip && battle.trip.arrived && !fx.stopDone && battle.trip.arriveT >= D.TRIP.arriveSlowSec * D.STOPFEEL.stopAt) { fx.stopDone = true; fx.lurch = 0.0001; sfx('trainStop'); }
+  if (battle && battle.trip && battle.trip.arrived && !fx.stopDone && battle.trip.arriveT >= D.TRIP.arriveSlowSec * D.STOPFEEL.stopAt) { fx.stopDone = true; fx.stopSnd = D.STOPFEEL.soundLag; fx.lurchIn = D.STOPFEEL.soundLag + D.STOPFEEL.clunkAt; }
+  if (fx.stopSnd > 0 && (fx.stopSnd -= dt) <= 0) sfx('trainStop');
+  if (fx.lurchIn > 0 && (fx.lurchIn -= dt) <= 0) fx.lurch = 0.0001;   // the jerk comes with the clunk, where the train stands
   if (fx.lurch > 0) { fx.lurch += dt; if (fx.lurch >= D.STOPFEEL.lurchT) fx.lurch = 0; }
   if (fx.zoom) { fx.zoom.t += dt; if (fx.zoom.t >= zoomDur(fx.zoom)) fx.zoom = null; }
   if (fx.zoom && fx.zoom.pan && battle && battle.boss && (fx.zoom.puff -= dt) <= 0) {   // sand bursting up where the worm runs under the ground
@@ -4525,6 +4589,11 @@ function stepBattle(dt) {
   else { battle.hero.artDy = heroArtDy(artOf('hordea/hordea_walk')); battle.hero.artDx = heroArtDx(artOf('hordea/hordea_walk')); }
   battle.god = Cheat.state.god;   // v0.7.5 cheat window: invincible
   if (battle.god) Cheat.mark(run);
+  battle.markMinR = PHONE ? Math.ceil(D.PHONE.markPx / 2 / cssK) : 0;   // phone only: the mark and its hit range grow together
+  const S = PHONE && fill.on && pad && pad.layout() ? pad.layout().spot : null;   // phone only: no mark comes up under a thumb button or a top plate
+  battle.markPads = S ? [S.fire, S.load, S.skill].filter(Boolean) : null;
+  battle.markMinY = S ? Math.max(hudLow.trip || 0, hudLow.wallet || 0) + battle.markMinR + 6 : 0;
+  battle.viewTop = S ? fill.top : 0;   // the first picture row that shows (the digging machine sizes its red ring by it)
   if (battle.practice) window.I4PRACTICE.step(battle, input, dt); else B.step(battle, input, dt);
   heroWalk += Math.abs(battle.hero.x - hx);
   guideEv.walked += Math.abs(battle.hero.x - hx);
@@ -4535,7 +4604,7 @@ function stepBattle(dt) {
   }
   fx.smMove = battle.hero.x - hx;
   { const rl = battle.hero.reloadT > 0 && battle.hero.reloadTotal > 0; if (rl && !fx.reloadWas) addMag(battle.hero.gun); fx.reloadWas = rl; }
-  input.reload = false;
+  input.reload = false; input.skill = false;
   onEvents(battle.events);
   const at = mendSpot();
   if (at) {
@@ -5318,7 +5387,6 @@ function trainTarget() {
   if (scene === 'plant') return D.PLANT.speed;                           // the empty train goes back: the scenery slides the other way
   if (scene === 'battle') {                                              // always running while fighting; after the arrival it eases down to 35 %
     if (battle && battle.trip && battle.trip.arrived) { const u = clamp(battle.trip.arriveT / D.TRIP.arriveSlowSec, 0, 1); return lerp(1, D.STOPFEEL.endK, 1 - (1 - u) * (1 - u)); }
-    if (battle && battle.trip && battle.trip.blocked) return 0.35;        // boss day: the track is blocked, the train crawls
     return 1;
   }
   if (hd.on && (dockRest() || scene === 'final' && hdValley())) return 0;   // 3D: stopped beside the platform, also after a resume
@@ -5798,9 +5866,9 @@ function drawWindStreaks(b) {
   ctx.strokeStyle = 'rgba(215,228,240,0.26)'; ctx.lineWidth = 2;
   ctx.beginPath();
   for (let i = 0; i < 28; i++) {
-    const x = GEO.carR + (((i * 211 - t * 120) % fw) + fw) % fw;
+    const x = GEO.carR + (((i * 211 + t * 190) % fw) + fw) % fw;
     const y = (((i * 137 + d * t * 300) % span) + span) % span - 60;
-    ctx.moveTo(x, y); ctx.lineTo(x + 12, y - d * 38);
+    ctx.moveTo(x, y); ctx.lineTo(x - 24, y - d * 38);
   }
   ctx.stroke();
 }
@@ -5919,7 +5987,7 @@ function drawDarkness(b) {
       }
       ctx.restore();
     }
-    const eyes = D.ENEMIES[e.type].eyes;
+    const eyes = (p && p.big && MV.eyes(e)) || D.ENEMIES[e.type].eyes;   // 큰 공격 전용 그림은 렌즈 자리가 다르다
     if (eyes) {   // machine lamps are real lights: they show before the body does
       if (far < R * 0.55) continue;
       const ex = e.x + (p ? p.dx : 0), fy = e.y + (p ? p.dy : 0);
@@ -6679,7 +6747,8 @@ function drawTurrets(b) {
   }
 }
 
-function bossKind(o) { return (o.type === 'shark' || o.type === 'storm') ? o.type : (o.kind === 'shark' || o.kind === 'storm') ? o.kind : 'shark'; }
+function bossKind(o) { const known = (v) => v === 'shark' || v === 'storm' || v === 'digger'; return known(o.type) ? o.type : known(o.kind) ? o.kind : 'shark'; }
+const behindPeople = (o) => bossKind(o) === 'storm' || bossKind(o) === 'digger';
 
 function drawWarnRing(x, y, r, p, t) {
   const pulse = 0.5 + 0.5 * Math.sin(t * 22);
@@ -6825,6 +6894,7 @@ function drawWormDying(b, o, u) {
 }
 function bossSpot(boss, along, up) {
   if (bossKind(boss) === 'shark') return { x: boss.x + along * 230, y: wormGy(boss) - 16 - up * 96 };
+  if (bossKind(boss) === 'digger') return { x: boss.x + 40 + along * 260, y: 440 - up * 210 };   // the drum behind its head, over the track
   return { x: boss.x + (boss.driftX || 0) + along * boss.w, y: raiderBottom(boss) - 12 - up * boss.h };
 }
 function enemyById(id) { if (battle) for (const e of battle.enemies) if (e.id === id && !e.dead) return e; return null; }
@@ -7009,8 +7079,10 @@ function drawBoss(b) {
   const o = b.boss;
   if (o && o.dead && bossKind(o) === 'storm') { drawRaiderWrecks(b, o); return; }   // v0.7.4: the defeated train stays as wrecks (art only)
   if (o && o.dead && bossKind(o) === 'shark') { const u = bossFx.sink(); if (u != null) drawWormDying(b, o, u); return; }
+  if (o && o.dead && bossKind(o) === 'digger') { I4DIGGERVIEW.draw(ctx, b); return; }   // it keels over into the sand
   if (!o || o.dead) return;
-  if (bossKind(o) === 'shark') drawWorm(b, o);
+  if (bossKind(o) === 'digger') I4DIGGERVIEW.draw(ctx, b);
+  else if (bossKind(o) === 'shark') drawWorm(b, o);
   else drawRaiders(b, o);
   FXF.drawMarks(ctx, o, b.time, flashMul());
 }
@@ -7025,9 +7097,39 @@ function drawElitesThroughSand(b) {
   for (const e of b.enemies) if (e.elite) drawEnemy(b, e);
   ctx.restore();
 }
+function drawAntThroughSand(b) {
+  const S = D.WEATHER.antSee;
+  for (const e of b.enemies) {
+    const p = !e.dead && e.pat && e.pat.kind === 'ant' && enemyPose.get(e);
+    if (!p) continue;
+    const k = C.sandCover(e.x, D.WEATHER.sandX) / C.SAND_A * veilK(b);   // nothing to add where the veil is thin (the digger thins it)
+    if (k <= 0) continue;
+    const s = p.sc, x = e.x + p.dx, y = e.y + p.dy, bright = p.fr >= 2;
+    ctx.save();
+    drawSheet(ctx, p.sh, p.fr, x, y, { scale: s, alpha: S.body * k });
+    const gx = x + 22 * s, gy = y - 25 * s;
+    softDot(gx, gy, 26 * s, '255,86,40', S.glow * k * (bright ? 1 : 0.6));
+    softDot(gx, gy, 11 * s, '255,156,84', S.glow * k * (bright ? 0.9 : 0.45));
+    for (let i = 0; i < 9; i++) {
+      const f = (b.time * 1.7 + i * 0.618) % 1;
+      softDot(x + 26 * s + f * 96, y - 4 - ((i * 37) % 30) * s - f * 10, 6 + f * 11, '214,186,134', S.dust * k * (1 - f));
+    }
+    ctx.restore();
+  }
+}
+function softDot(x, y, r, rgb, a) {
+  const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+  g.addColorStop(0, 'rgba(' + rgb + ',' + a.toFixed(3) + ')'); g.addColorStop(1, 'rgba(' + rgb + ',0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(x - r, y - r, r * 2, r * 2);
+}
 function drawVeils(b) {
   const w = b.weather && b.weather.type;
-  if (w === 'sand') { drawSandHaze(b); drawBossThroughSand(b); drawElitesThroughSand(b); return; }
+  if (w === 'sand') {
+    ctx.save(); ctx.globalAlpha *= veilK(b); drawSandHaze(b); ctx.restore();
+    if (!(b.boss && bossKind(b.boss) === 'digger')) drawBossThroughSand(b);
+    drawElitesThroughSand(b); drawAntThroughSand(b); return;
+  }
   if (w !== 'dark' && fx.zoom && fx.zoom.boss && b.boss && bossKind(b.boss) === 'shark') drawBossThroughSand(b);
 }
 
@@ -7155,6 +7257,9 @@ function stampEdge(sh, fr, x, y, sc, rim) {
   }
   ctx.drawImage(c, Math.round(x) - sh.ax * sc - pad, Math.round(y) - sh.ay * sc - pad, c.width / k, c.height / k);
 }
+function drawWalkers(b, r) {
+  for (let k = 0; k < 2; k++) for (const e of b.enemies) if (e.kind === 'ground' && e.st === 'walk' && rowIdx(e) === r && !!e.pat === (k === 1)) drawEnemy(b, e);
+}
 function drawEnemy(b, e) {
   const deck = e.st === 'deck', cling = e.st === 'cling';
   const ground = e.kind === 'ground' && e.type !== 'beetle';
@@ -7167,23 +7272,26 @@ function drawEnemy(b, e) {
   let tx = spread.dx + push + (bite ? bite.dx : 0), ty = lift + (bite ? bite.dy : 0);
   const leap = FXF.climbHop(e, b.time, e.x + tx, e.y + ty);   // from the ground up to the deck in a short arc (looks only)
   if (leap) { tx += leap.dx; ty += leap.dy; }
-  const turn = bite && bite.a ? bite : leap && leap.a ? leap : null;
+  const turn = e.spin ? { a: e.spin, px: e.x, py: e.y - e.h / 2 } : bite && bite.a ? bite : leap && leap.a ? leap : null;   // spin: 작살에 낚여 도는 몸
   if (!deck && FXF.RIG[e.type]) {   // quality pass A: wheel dust stays on the ground while the body jolts
     ctx.save(); ctx.translate(spread.dx, spread.dy); FXF.drawDust(ctx, e, b.time, wreckVx(e.y), b.zone); ctx.restore();
   }
   if (e.kind === 'ground' && e.st === 'walk' && !e.under) FXF.drawShadow(ctx, e.x + tx, e.y + spread.dy + 1, e.w, 1 - rowIdx(e) * 0.14);
   ctx.translate(tx, ty);
   if (turn) { ctx.translate(turn.px, turn.py); ctx.rotate(turn.a); ctx.translate(-turn.px, -turn.py); }
+  const flat = MV && e.pat && ctx.getTransform ? ctx.getTransform() : null;   // 체력 줄·표시는 자세를 따라 눕지 않는다
+  if (MV && e.pat) MV.pose(ctx, b, e, function (n) { return enemyAct({ type: n }); });   // 들판 시험판: 일어서기 · 웅크리기 · 넘어짐(전용 그림이 없을 때)
   if (deck && !leap) {
     if (hd.boards) stampOval(e.x, e.y, e.w * 0.8, 5, 'rgba(255,90,60,0.22)', false);
     else { ctx.fillStyle = 'rgba(255,90,60,0.22)'; ctx.beginPath(); ctx.ellipse(e.x, e.y, e.w * 0.8, 5, 0, 0, Math.PI * 2); ctx.fill(); }
   }
-  if (deck) {   // v0.7.5: a red glow hugs the body (blinks every 0.6 s) instead of a red rectangle
-    const a = 0.65 + 0.35 * Math.sin(b.time * Math.PI * 2 / 0.6);
+  const hot = MV && e.pat ? MV.hot(b, e) : 0;   // 큰 공격을 준비하는 몸
+  if (deck || hot) {   // v0.7.5: a red glow hugs the body (blinks every 0.6 s) instead of a red rectangle
+    const a = hot || 0.65 + 0.35 * Math.sin(b.time * Math.PI * 2 / 0.6);
     if (hd.boards && enemyArt(e)) deckGlowA = a;   // the sprite takes the cached glow (drawEnemyArt)
     ctx.shadowColor = 'rgba(255,60,40,' + a.toFixed(2) + ')'; ctx.shadowBlur = 7;
   }
-  drawEnemyBody(b, e, turn ? turn.a : 0);
+  drawEnemyBody(b, e, turn ? turn.a : 0, flat);
   const seen = enemyPose.get(e);
   if (seen) {
     seen.dx = tx + (seen.ox || 0); seen.dy = ty + (seen.oy || 0);
@@ -7192,7 +7300,7 @@ function drawEnemy(b, e) {
       seen.dx = turn.px + rx * c - ry * s - e.x + tx; seen.dy = turn.py + rx * s + ry * c - e.y + ty; seen.ang += turn.a;
     }
   }
-  if (deck) { ctx.shadowBlur = 0; ctx.shadowColor = 'rgba(0,0,0,0)'; deckGlowA = 0; }
+  if (deck || hot) { ctx.shadowBlur = 0; ctx.shadowColor = 'rgba(0,0,0,0)'; deckGlowA = 0; }
   if (cling && e.kind === 'ground' && !enemyArt(e)) {
     ctx.strokeStyle = e.flash > 0 ? '#fff' : '#2c2f36'; ctx.lineWidth = 4; ctx.lineCap = 'round';
     ctx.beginPath(); ctx.moveTo(e.x - 4, e.y - e.h * 0.68); ctx.lineTo(GEO.carR + 10, e.y - e.h * 1.02); ctx.stroke();
@@ -7223,6 +7331,7 @@ function laneOf(e) {
 }
 function spreadOf(e) {
   const s = C.crowdOffset(e), q = lined.get(e);
+  if (e.pat) return s;   // 표식이 붙은 적은 줄 세우지 않는다: 표식(mark.js)과 그림이 같은 자리에 있게
   if (!q && e.type === 'flyer' && s.dy === 0) { const l = laneOf(e); return { dx: s.dx + Math.round(l[0] * 0.6), dy: Math.round(l[1] * 0.6) }; }   // drones hang in the air as a tight stack too
   if (!q) return s;
   const k = nearRear(e), p = FXF.linePlace(e.type, s, q, k);
@@ -7281,7 +7390,8 @@ function drawEnemyArt(b, e, sh, flash) {
   const anim = air || enemyMoving(e) || e.mode === 'attack';
   const synced = anim && bgOn() && e.kind === 'ground' && e.st === 'walk' && e.mode === 'walk';
   const meta = (step ? act : sh).meta, roll = meta && meta.roll;
-  const fr = roll ? rollCell(b, e, roll, step ? step[0] : 0, synced)
+  const mp = MV && e.pat ? MV.markSheet(e, function (n) { return enemyAct({ type: n }); }, t) : null;   // 큰 공격 전용 그림이 있으면 그걸로
+  const fr = mp ? mp.fr : roll ? rollCell(b, e, roll, step ? step[0] : 0, synced)
     : step ? step[0] : synced ? footFrame(b, e, sh) : anim ? Math.floor((t + e.id * 0.137) * sh.fps) % sh.frames : 0;
   let ang = 0;
   if (e.type === 'swift' && !step) {
@@ -7289,10 +7399,10 @@ function drawEnemyArt(b, e, sh, flash) {
     if (sp > 1) { ang = Math.atan2(e.vy, e.vx) - Math.PI; while (ang < -Math.PI) ang += Math.PI * 2; ang = clamp(ang, -0.6, 0.6); }
   } else if (e.mode === 'dive' && !step) ang = -0.5;
   const burning = e.burn && e.burn.t > 0;
-  const o = { flash: false, scale: e.scale > 1 ? e.scale : 1, fire: burning ? 0.62 + 0.16 * Math.sin(t * 11 + e.id) : 0 };
+  const o = { flash: false, scale: mp && mp.scale ? mp.scale : e.scale > 1 ? e.scale : 1, fire: burning ? 0.62 + 0.16 * Math.sin(t * 11 + e.id) : 0 };
   const glow = deckGlowA, blur = ctx.shadowBlur;
   if (ang) { ctx.save(); ctx.translate(Math.round(e.x), Math.round(e.y)); ctx.rotate(ang); }
-  const pic = e.under ? FXF.earthPic(step ? act : sh) : step ? act : sh, ox = step ? step[2] * o.scale : 0, oy = step ? (step[3] || 0) * o.scale : 0;
+  const pic = mp ? mp.it : e.under ? FXF.earthPic(step ? act : sh) : step ? act : sh, ox = step && !mp ? step[2] * o.scale : 0, oy = step && !mp ? (step[3] || 0) * o.scale : 0;
   const sx = ang ? 0 : e.x + ox, sy = ang ? 0 : e.y + oy;
   if (glow) { ctx.shadowBlur = 0; stampGlow(pic, fr, sx, sy, o.scale, false, glow); }
   if (e.elite && b.weather && b.weather.type === 'sand') stampEdge(pic, fr, sx, sy, o.scale);
@@ -7331,12 +7441,12 @@ function drawEnemyArt(b, e, sh, flash) {
   }
   if (cut) ctx.restore();
   if (e.type === 'digworm') FXF.drawMound(ctx, e, o.scale, b.time, wreckVx(e.y));
-  enemyPose.set(e, { sh: pic, fr: fr, ang: ang, sc: o.scale, dx: 0, dy: 0, ox: ox, oy: oy });
+  enemyPose.set(e, { sh: pic, fr: fr, ang: ang, sc: o.scale, dx: 0, dy: 0, ox: ox, oy: oy, big: !!mp });
   if (glow) ctx.shadowBlur = blur;
   if (ang) ctx.restore();
   if (air && e.mode === 'hover') for (let i = 0; i < (e.bombsLeft || 0); i++) rect(Math.round(e.x - 8 + i * 7), Math.round(e.y + e.h / 2 + 3), 4, 4, '#2a2a2a');
 }
-function drawEnemyBody(b, e, tilt) {
+function drawEnemyBody(b, e, tilt, flat) {
   const t = b.time;
   const flash = e.flash > 0;
   const esh = enemyArt(e);
@@ -7383,6 +7493,7 @@ function drawEnemyBody(b, e, tilt) {
   if (!st) hpSeen.set(e, st = { hp: e.maxHp, at: -9 });
   if (e.hp < st.hp) st.at = b.time;
   st.hp = e.hp;
+  if (flat) { ctx.save(); ctx.setTransform(flat); }
   if (tilt) {   // the body is drawn turned: the bar and the mark over it stay level, clear of the raised side
     const cy = picTop(e);
     ctx.save(); ctx.translate(e.x, cy); ctx.rotate(-tilt); ctx.translate(-e.x, -cy - Math.round(e.w * 0.35 * Math.abs(Math.sin(tilt))));
@@ -7397,6 +7508,7 @@ function drawEnemyBody(b, e, tilt) {
   }
   if (e.elite) drawEliteMark(b, e);
   if (tilt) ctx.restore();
+  if (flat) ctx.restore();
 }
 
 const plateSt = new WeakMap(), plateVar = new WeakMap();
@@ -7562,13 +7674,26 @@ function drawDeckMarks(b, bobY) {
   drawShells(b);
   ctx.restore();
 }
+function drawRock(x, y, bo, t) {
+  const r = bo.hr || 16, a = t * 5 + bo.tx;
+  ctx.save(); ctx.translate(x, y); ctx.rotate(a);
+  for (const [k, color] of [[1.18, '#1c1214'], [1, '#8a6046'], [0.55, '#b4865c']]) {
+    ctx.fillStyle = color; ctx.beginPath();
+    for (let i = 0; i < 7; i++) {
+      const q = i / 7 * Math.PI * 2, d = r * k * (i % 2 ? 0.78 : 1), ox = k < 1 ? -r * 0.2 : 0, oy = k < 1 ? -r * 0.2 : 0;
+      ctx[i ? 'lineTo' : 'moveTo'](ox + Math.cos(q) * d, oy + Math.sin(q) * d);
+    }
+    ctx.closePath(); ctx.fill();
+  }
+  ctx.restore();
+}
 function drawShots(b, bobY) {
   for (const bo of b.bombs) {
     const ty = bo.ty != null ? bo.ty : GEO.deckY;
     const g = D.BOMB.gravity, dyLeft = Math.max(0, ty - bo.y);
     const tLeft = (Math.sqrt(bo.vy * bo.vy + 2 * g * dyLeft) - bo.vy) / g;
     const bx = bo.tx != null ? bo.tx - bo.vx * tLeft : bo.x, by = bo.y - D.BOMB.r + bobY;
-    drawBomb(bx, by, Math.floor(b.time * 12) % 2 === 0);
+    if (bo.rock) drawRock(bx, by, bo, b.time); else drawBomb(bx, by, Math.floor(b.time * 12) % 2 === 0);
   }
   gearFx.drawRopeFront();   // the harpoon line over the crowd, and the spear on its end
   drawBullets(b, false);
@@ -7630,7 +7755,7 @@ function drawWorld(b) {
   drawTowMines(b);
   drawDeckMarks(b, bobY);
   gearFx.drawScorch();   // burnt ground under a fresh blast
-  const raid = !!b.boss && bossKind(b.boss) === 'storm';
+  const raid = !!b.boss && behindPeople(b.boss);
   if (raid) drawBoss(b);
   gearFx.drawRope();   // 12-23: the harpoon line runs behind the people, never across a face (the harpoon head itself is a shot, drawn in front)
   ctx.save(); ctx.translate(0, crewY); drawComps(b); ctx.restore();
@@ -7638,10 +7763,11 @@ function drawWorld(b) {
   if (!raid && !rising) drawBoss(b);
   const en = b.enemies;
   lineUp(b);
+  if (SV) SV.drawGround(ctx, b, groundVx());   // 그을음 · 내리쳐 패인 땅
   for (let r = 2; r >= 0; r--) {
     if (r === 1) drawSandBehind(b);   // the far streaks pass between the walking rows
     drawWrecks(r);
-    for (let i = 0; i < en.length; i++) { const e = en[i]; if (e.kind === 'ground' && e.st === 'walk' && rowIdx(e) === r) drawEnemy(b, e); }
+    drawWalkers(b, r);
   }
   en.filter((e) => e.kind === 'ground' && e.st === 'cling').sort((p, q) => rankOf(q) - rankOf(p) || spreadOf(p).dy - spreadOf(q).dy || p.id - q.id).forEach((e) => drawEnemy(b, e));
   en.filter((e) => !(e.kind === 'ground' && (e.st === 'walk' || e.st === 'cling'))).sort((p, q) => rankOf(q) - rankOf(p)).forEach((e) => drawEnemy(b, e));   // the back of a line first
@@ -7656,7 +7782,9 @@ function drawWorld(b) {
   drawLampLight(b);   // one piece, in front of the gear (paintLampCover thins it over the gear and keeps it off the people)
   drawPlatePieces();
   drawShots(b, bobY);
+  drawBossSign(b, bobY);
 }
+function drawBossSign(b, bobY) { if (b.boss && bossKind(b.boss) === 'digger') I4DIGGERVIEW.drawOver(ctx, b, bobY, flashMul()); }
 
 const FLAME_SHAPES = [
   { w: [1.00, 0.95, 0.82, 0.64, 0.44, 0.24, 0.08], lean: [0, 0, 0, 1, 1, 2, 2] },
@@ -7905,7 +8033,9 @@ function drawFx() {
     ctx.beginPath(); ctx.arc(2, 0, s * 0.7, 0, Math.PI * 2); ctx.fill();
     ctx.restore();
   }
-  gearFx.drawFlame(); gearFx.drawGusts(); gearFx.drawBooms(); gearFx.drawContacts();
+  gearFx.drawFlame(); gearFx.drawGusts();
+  if (SV && SV.drawFire && battle) SV.drawFire(ctx, battle, { vx: groundVx(), ground: D.FIELD.groundY, flash: flashMul(), sand: (x) => sandK(x, 1), glow: drawFlameGlow, embers: drawEmbers });   // 이그네아의 불은 장비의 불·폭발과 같은 겹
+  gearFx.drawBooms(); gearFx.drawContacts();
   ctx.globalAlpha = 1;
   for (const bm of fx.beams) {
     const a = clamp(bm.life / bm.total, 0, 1);
@@ -8010,6 +8140,15 @@ function drawOverlays(b) {
   if (fx.skyFlash > 0) rect(-20, -20, W + 40, H + 40, 'rgba(255,255,240,' + (clamp(fx.skyFlash * 3, 0, 0.6) * flashMul()).toFixed(2) + ')');
   if (bossFx.flash() > 0) rect(-20, -20, W + 40, H + 40, 'rgba(255,246,228,' + (bossFx.flash() * flashMul()).toFixed(3) + ')');   // the killing blow
   ctx.restore();
+  if (MV) MV.drawField(ctx, b, { k: flashMul(), scrap: A.img['gear_parts/barrier_broken'], flame: drawFlame, glow: drawFlameGlow, bomb: drawBomb, head: drawSpearHead, art: function (t) { return enemyAct({ type: t }); }, sheet: drawSheet });
+  if (SV) SV.draw(ctx, b, { vx: groundVx(), flame: drawFlame, glow: drawFlameGlow, embers: drawEmbers, head: drawSpearHead, body: (e) => drawEnemy(b, e) });
+}
+function drawSpearHead(x, y, ang) {
+  const it = artOf('proj/harpoon');
+  if (!it) return;
+  ctx.save(); ctx.translate(Math.round(x), Math.round(y)); ctx.rotate(ang);
+  putPart(ctx, it.img, 60, 0, it.w - 60, it.h, 60 - it.w + 1, -it.ay);
+  ctx.restore();
 }
 
 function drawCrosshair(b) {
@@ -8071,8 +8210,7 @@ function drawTripBar(b) {
   hudPlate('trip', b, bar0.x0 - 22, 10, len + 44, 72);
   stText(tripDestName(b.day), bar0.x0, 36, 16, '#ffffff', 'left', 800);
   const kmLeft = Math.max(0, (1 - tr.frac) * tr.sec * D.TRIP.kmPerSec);
-  if (tr.blocked) stText(T('hud.blocked'), bar0.x1, 36, 15, (Math.floor(fx.blink * 3) % 2 === 0) ? V5C.warm : '#ffb0a6', 'right', 800);
-  else stText(kmLeft.toFixed(1) + 'km', bar0.x1, 36, 15, HUD_SUB, 'right', 700);
+  stText(kmLeft.toFixed(1) + 'km', bar0.x1, 36, 15, HUD_SUB, 'right', 700);
   stBar(bar0.x0, ty - bar0.h / 2, len, bar0.h, tr.frac, V5C.mint);
   ctx.fillStyle = '#ffb36b';
   for (let i = 0; i < tripMarks.waves.length; i++) triPath(bar0.x0 + len * tripMarks.waves[i], ty - 14, 4);
@@ -8082,8 +8220,8 @@ function drawTripBar(b) {
     starPath(bar0.x0 + len * f + (near ? 9 : 0), ty - 14, 5);
   }
   if (b.kind === 'boss') {
-    const bx = bar0.x0 + len * D.TRIP.bossStopFrac, on = !tr.blocked || (Math.floor(fx.blink * 4) % 2 === 0);
-    if (on) stBox(bx - 4, ty - 10, 8, 20, 2, tr.blocked ? V5C.warm : '#b07ae0');
+    const bx = bar0.x0 + len * D.TRIP.bossStopFrac;
+    stBox(bx - 4, ty - 10, 8, 20, 2, '#b07ae0');
   }
   const px = bar0.x0 + len * tr.frac;
   ctx.fillStyle = V5C.mint;
@@ -8102,12 +8240,13 @@ function stIcon(name, x, y, h) {
     const s = BG.slots().icons['icons_' + (sh + 1)]; if (!s) return false;
     const cw = D.ICONS.cell[0], ch = D.ICONS.cell[1];
     ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(s.img, (ix % 4) * cw, Math.floor(ix / 4) * ch, cw, ch, x, y, h * cw / ch, h);
+    const n = s.img.width / (cw * 4);   // the sheet is baked at more than one dot a point (D.ART.dense)
+    ctx.drawImage(s.img, (ix % 4) * cw * n, Math.floor(ix / 4) * ch * n, cw * n, ch * n, x, y, h * cw / ch, h);
     return true;
   }
   return false;
 }
-const hudSee = {};
+const hudSee = {}, hudLow = {};   // hudLow: where each plate's lower edge stands on the picture (stepBattle keeps the marks below it on a phone)
 const HUD_SUB = '#c3c8d8';   // small text on these plates: still readable while the plate is faded
 const hudT = { x: 0, y: 0, k: 1 };
 function hudGroup(ax, bx, draw) {
@@ -8122,7 +8261,7 @@ function hudPlate(key, b, x, y, w, h, floor) {
   let under = inside(mouse.x, mouse.y);
   for (let i = 0; !under && i < b.enemies.length; i++) { const e = b.enemies[i]; under = !e.dead && inside(e.x, e.y - 30); }
   const a = lerp(hudSee[key] === undefined ? 0.92 : hudSee[key], under ? floor || 0.34 : 0.92, 0.2);
-  hudSee[key] = a;
+  hudSee[key] = a; hudLow[key] = y1;
   ctx.globalAlpha = a; stBox(x, y, w, h, 12, V5C.panel); ctx.globalAlpha = 1;
 }
 let charmSeen = { b: null, n: 0, at: 0, open: false };
@@ -8182,9 +8321,14 @@ function drawWalletHud(b) {
     stText(line.slice(0, at), right - stWidth(tail, 14, 800) - 32, base, 14, HUD_SUB, 'right');
   } else stText(line, right, base, 14, HUD_SUB, 'right');
 }
+const diggerUp = (b) => !!b.boss && !b.boss.dead && bossKind(b.boss) === 'digger';
+function aboveLight(e) {
+  const s = window.I4DIGGER.spotOf(battle.boss);
+  return Math.hypot(e.x - s.x, e.y - s.y) < s.r + 12 ? s.y - s.r - 16 : e.y;
+}
 function drawNotice(b, wt) {
   if (b.boss && !b.boss.dead) {
-    const up = fill.on ? 82 : 0;
+    const up = fill.on || diggerUp(b) ? 82 : 0;
     stBox(W / 2 - 192, 92 - up, 384, 60, 12, V5C.panel, '#8d55c4', 2);
     stText(Tk('boss', bossKind(b.boss)), W / 2, 118 - up, 16, '#ffffff', 'center', 800);
     stBar(W / 2 - 176, 128 - up, 352, 14, b.boss.hp / b.boss.maxHp, b.boss.flash > 0 ? '#ffffff' : '#b07ae0');
@@ -8235,6 +8379,7 @@ function drawGunHud(b) {
   stBox(x, y, Math.max(270, row1 + 32, row2 + 32), 90, 12, V5C.panel);   // ends above the slot bar
   stText(name, x + 16, y + 26, 15, V5C.sub);
   gunPips(x + 16 + nameW + 14, y + 15);
+  drawSkillSlot(b, x + Math.max(270, row1 + 32, row2 + 32) + 10, y);
   if (reloading) {
     stText(T('hud.reloading'), x + 16, y + 68, 18, V5C.gold, 'left', 800);
     stBar(x + 32 + stWidth(T('hud.reloading'), 18, 800), y + 56, 150, 12, 1 - h.reloadT / h.reloadTotal, V5C.gold);
@@ -8243,6 +8388,13 @@ function drawGunHud(b) {
   stText(cur, x + 16, y + 72, 40, ammo > 0 ? '#ffffff' : V5C.warm, 'left', 900);
   stText(of, x + 24 + stWidth(cur, 40, 900), y + 72, 16, V5C.sub);
   if (pips) for (let i = 0; i < g.mag; i++) stBox(blocks + i * 12, y + 46, 9, 26, 2, i < ammo ? V5C.mint : V5C.off);
+}
+
+function drawSkillSlot(b, x, y) {
+  const s = MV && MV.slot(b);
+  if (!s) return;
+  MV.drawSlot(ctx, s, x, y, 90, 90, { box: stBox, icon: stIcon, key: '우클릭',
+    text: function (str, tx, ty, size, color) { stText(str, tx, ty, size, color, 'center', 800); } });
 }
 
 function drawGunCard(b) {
@@ -8271,8 +8423,8 @@ function zoneTail(b, wt) {
 }
 function drawHud(b) {
   hudGroup(20, fill.left, function () { drawTailHud(b); });
-  hudGroup(W - 20, fill.pauseLeft, function () { drawWalletHud(b); });
-  const bossUp = fill.on && b.boss && !b.boss.dead && !talk;   // a phone's low picture: the boss bar takes the route bar's place
+  if (!diggerUp(b)) hudGroup(W - 20, fill.pauseLeft, function () { drawWalletHud(b); });   // the machine's teeth and its light are up there
+  const bossUp = (fill.on || diggerUp(b)) && b.boss && !b.boss.dead && !talk;   // a phone's low picture (and the machine's fight): the boss bar takes the route bar's place
   if (!bossUp) hudGroup(W / 2, W / 2, function () { drawTripBar(b); });
   const wt = b.weather ? b.weather.type : 'none';
   if (!talk) {   // v0.7.7.3 (26): no zone line or notice while a dialogue is open (same rule as the night bar, item 23)
@@ -8428,7 +8580,7 @@ function drawBanner() {
     drawNextTicket(DAYBAND.ticketX - DAYBAND.shift + 106, y0 + bh / 2, bannerDest);
   } else {
     rect(0, y0, W, bh, 'rgba(120,22,22,0.88)'); rect(0, y0, W, 3, '#ff8a6c'); rect(0, y0 + bh - 3, W, 3, '#4a0e0e');
-    const sil = bossSilhouette(bannerBoss === 'shark' ? 'worm' : 'loco');
+    const sil = bannerBoss === 'digger' ? null : bossSilhouette(bannerBoss === 'shark' ? 'worm' : 'loco');
     if (sil) { const k = sil.height > bh - 8 ? 0.5 : 1, sw = sil.width * k, sh = sil.height * k, u = clamp(el / total, 0, 1), sx = Math.round(W + 40 - (W + sw + 80) * u); ctx.imageSmoothingEnabled = false; ctx.globalAlpha = 0.8; ctx.drawImage(sil, sx, Math.round(y0 + bh - sh - 4), sw, sh); ctx.globalAlpha = 1; }
     stText(bannerText, W / 2, y0 + 50, 40, '#ffffff', 'center', 900);
     if (bannerSub) stText(bannerSub, W / 2, y0 + 77, 18, '#ffd0c0', 'center', 500);
@@ -8645,12 +8797,12 @@ function hdLayers(b, m, g) {   // the same draw order as drawWorld
   const calm = scene === 'final' && hdValley();   // arrived at 푸른골: the fight's leftovers are not part of the picture
   const swept = calm || hdValley() || dockRest() || (!!b.trip && b.trip.arrived && !!run && run.day >= D.DAYS_TOTAL);
   const walker = (e) => e.kind === 'ground' && e.st === 'walk', en = calm ? [] : b.enemies;
-  if (!swept) add(zP, false, () => { if (bgOn()) BG.drawPuffs('roll'); drawPuddles(b); drawTowMines(b); drawDeckMarks(b, bobY); gearFx.drawScorch(); });
+  if (!swept) add(zP, false, () => { if (bgOn()) BG.drawPuffs('roll'); drawPuddles(b); drawTowMines(b); drawDeckMarks(b, bobY); gearFx.drawScorch(); if (SV) SV.drawGround(ctx, b, groundVx()); });
   if (gearFx.hasRope()) add(zP, false, () => gearFx.drawRope());   // the harpoon line: behind the people, as in drawWorld
   const t3 = hdCar3d(g), zC = t3 ? t3.standZ : zP;   // on the 3D car the people and gear stand on the planks, not at its edge
   const person = () => { if (t3) out[out.length - 1].rim = true; };
-  const raid = !!b.boss && !swept && bossKind(b.boss) === 'storm';
-  if (raid) add(g.zRail, true, () => drawBoss(b));
+  const raid = !!b.boss && !swept && behindPeople(b.boss);
+  if (raid) add(g.zRail, bossKind(b.boss) === 'storm', () => drawBoss(b));   // the machine's layer is mostly dust: no shadow
   if (b.comps.length) { add(zC, true, () => moved(crewY, () => drawComps(b))); person(); }   // an empty layer is not worth a canvas and an upload
   const rising = !swept && wormRising(b);
   const zW = b.boss && !raid ? g.rowZ(wormGy(b.boss) + 3) : 0;
@@ -8660,7 +8812,7 @@ function hdLayers(b, m, g) {   // the same draw order as drawWorld
     if (r === 1 && !calm) add(g.rowZ(rowY[1]), false, () => drawSandBehind(b));
     const wr = !swept && hasWreck(r);
     if (!wr && !en.some((e) => walker(e) && rowIdx(e) === r)) continue;
-    add(g.rowZ(rowY[r]), true, () => { BG.drawFootDust(r, b.zone === 'home'); if (wr) drawWrecks(r); for (const e of en) if (walker(e) && rowIdx(e) === r) drawEnemy(b, e); });
+    add(g.rowZ(rowY[r]), true, () => { BG.drawFootDust(r, b.zone === 'home'); if (wr) drawWrecks(r); drawWalkers(b, r); });
   }
   if (en.some((e) => !walker(e))) add(zP, true, () => {   // hanging ones back line first, as in drawWorld
     const hang = (e) => e.kind === 'ground' && e.st === 'cling';
@@ -8675,7 +8827,7 @@ function hdLayers(b, m, g) {   // the same draw order as drawWorld
   if (!calm && gearFx.lamplit()) { add(zP, false, () => drawLampLight(b, 2), true); out[out.length - 1].glow = true; }
   if (!calm) add(zP, false, () => {
     if (fx.wallFlash > 0) rect(D.ART.tailcarX + 8, GEO.deckY + bobY, D.ART.tailcarRearX - 8, 30, 'rgba(255,80,60,' + (fx.wallFlash * 2.5 * flashMul()).toFixed(3) + ')');
-    drawLampMarks(b); drawShots(b, bobY); drawFx(); drawOverlays(b);
+    drawLampMarks(b); drawShots(b, bobY); drawBossSign(b, bobY); drawFx(); drawOverlays(b);
   }, true);
   return hdAtlas(out, m);
 }

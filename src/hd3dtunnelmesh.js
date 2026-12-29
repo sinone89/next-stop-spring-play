@@ -27,7 +27,7 @@ export function make(kit) {
 
   function meshes(g) {
     const zW = zWall(g), zH = zW + HALL.dz, sc = g.s(zW), zD = zW + 220, sd = g.s(zD), sh = g.s(zH);
-    const T = { zW, zH, sc, all: [], sheets: {}, wallW: Math.round(SHEET * BAY * sc), wallH: Math.round((G - CY) * sc) };
+    const T = { zW, zH, sc, all: [], sheets: {}, wallW: Math.round(SHEET * BAY * sc), wallH: Math.round((G - CY) * sc), offs: {} };
     const done = (b) => { const m = mesh(b); T.all.push(m); return m; };
     const make1 = (fn) => { const b = new Builder(); fn(b); return done(planar(b)); };
     const quadUV = (p, n, u0, u1) => { const b = new Builder(); b.quad(p, n, [[u0, 0], [u1, 0], [u1, 1], [u0, 1]], null); return done(b); };
@@ -41,10 +41,11 @@ export function make(kit) {
       ceil: once('ceil', () => canvasTex(TN.ceilingArt(), { repeat: true })),
       hall: null,   // the wall behind the station differs by station, which is only known when it is drawn
     };
-    T.wall = []; T.ceil = []; T.deep = []; T.lit = [];
+    T.wall = []; T.ceil = []; T.deep = []; T.lit = []; T.wallOff = [];
     for (let j = 0; j < SHEET; j++) {
       const u0 = j / SHEET, u1 = (j + 1) / SHEET;
       T.wall.push(back(zW, CY, G, u0, u1));
+      const cut = TN.bayCut(j, T.wallW); T.wallOff.push(back(zW, CY, G, cut.u0, cut.u1));
       T.ceil.push(roof(CY, 40, zW, u0, u1));
       T.deep.push(back(zD, DEEP_Y0, DEEP_Y1, u0, u1));
       const w = new Builder(); let any = false;
@@ -306,9 +307,14 @@ export function make(kit) {
     });
     return s;
   }
+  function unlit(T, c) {
+    return T.offs[c.sheet] || (T.offs[c.sheet] = once('off' + c.sheet + T.wallW + 'x' + T.wallH, () => canvasTex(TN.unlitBay(c.sheet, c.j, T.wallW, T.wallH))));
+  }
   function warm(T) {
     const n = TN.SHEET_NAMES.find((x) => !T.sheets[x]);
-    if (n) sheet(T, n);
+    if (n) return sheet(T, n);
+    const c = TN.blinkCells().find((x) => !T.offs[x.sheet]);
+    if (c) unlit(T, c);
   }
 
   const lampFor = (c) => {   // what lights a bay: { x, y (screen hint), c, pool }
@@ -338,10 +344,11 @@ export function make(kit) {
     if (sh) return;
     if (c.kind === 7 && c.part === 0) draw(P, T.water[Math.floor(t * 11) % 3], grain);
     draw(P, T.roofRun, { ...grain, tint: ROOF_TINT });
-    if (imod(B.k, 3) !== 1) draw(P, T.fix[c.kind === 4 ? 'cold' : c.kind === 5 ? 'warm' : on ? 'warm' : 'off'], grain);
+    if (imod(B.k, 3) !== 1) draw(P, T.fix[c.kind === 4 ? (on ? 'cold' : 'off') : c.kind === 5 ? 'warm' : on ? 'warm' : 'off'], grain);
     if (imod(B.k, 5) === 2) draw(P, T.signs[c.kind === 5 ? 2 : c.kind === 4 ? 1 : 0], grain);
     draw(P, T.ceil[j], { ...at, tex: T.tex.ceil, tint: ROOF_TINT });
-    draw(P, T.wall[j], { ...at, tex: sheet(T, c.sheet).tex });
+    if (!on && TN.blinks(c)) draw(P, T.wallOff[j], { ...at, tex: unlit(T, c) });   // the light painted on the wall goes out with its lamp
+    else draw(P, T.wall[j], { ...at, tex: sheet(T, c.sheet).tex });
     const lamp = lampFor(c);
     if (lamp && c.kind !== 7) draw(P, T.pool[lamp.col === COLD || lamp.col === WHITE ? 'cold' : lamp.col === YELLOW ? 'yellow' : 'warm'], { ...at, tex: T.tex.spots });
     if (c.kind === 7) draw(P, T.wide, { ...at, tex: T.tex.spots });
@@ -416,5 +423,5 @@ export function make(kit) {
   }
 
   const dispose = (T) => { for (const m of T.all) free(m); };
-  return { meshes, warm, drawBay, drawHall, lights, spots, outdoors, dispose, zWall, doorFoot };
+  return { meshes, warm, drawBay, drawHall, lights, spots, outdoors, dispose, zWall, doorFoot, stamp: TN.stamp };
 }

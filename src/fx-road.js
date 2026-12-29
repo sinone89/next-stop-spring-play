@@ -12,6 +12,7 @@ const LOOKS = {
   home: { dust: 'rgba(206,190,168,0.3)', body: '#2c2426', face: '#43362f', lit: '#80695a', stones: 4 },
 };
 const SPAN = 1680;
+const TAIL = [[0, 0.45, 0.35], [0.45, 0.8, 0.65], [0.8, 1, 1]];   // [from, to, strength] of a dash that flies to the right
 
 function rush(c, zid, camX, moving) {
   const L = LOOKS[zid];
@@ -32,12 +33,12 @@ function rush(c, zid, camX, moving) {
       }
     }
   }
-  if (moving > 0) {   // grit streaming by: long thin dashes, faster than the stones
+  if (moving > 0) {   // grit streaming by, thrown back to the right
     c.fillStyle = L.dust;
-    for (let i = 0; i < 26; i++) {
-      const y = FLOOR_TOP + Math.round(hash(i + 41) * (H - FLOOR_TOP - 4) / 2) * 2;
-      const x = Math.round(wrap(hash(i + 57) * SPAN + camX * (2 + hash(i + 71) * 1.4), SPAN) - 200);
-      c.fillRect(x, y, 10 + Math.round(hash(i + 83) * 11) * 2 * Math.min(1, moving), i % 5 ? 2 : 4);
+    for (let i = 0; i < 18; i++) {
+      const y = FLOOR_TOP + Math.round(hash(i + 41) * (H - FLOOR_TOP - 4) / 2) * 2, len = Math.round((70 + hash(i + 83) * 60) * Math.min(1, moving) / 2) * 2;
+      const x = Math.round(wrap(hash(i + 57) * SPAN + camX * (1.55 + hash(i + 71) * 0.35), SPAN) - 200);
+      for (const [from, to, a] of TAIL) { c.globalAlpha = a; c.fillRect(x + Math.round(len * from), y, Math.round(len * (to - from)), 2); }
     }
   }
   c.restore();
@@ -51,13 +52,13 @@ function sandFar(c, t, x0, bottom) {
   const span = W - x0 + 320;
   c.save();
   for (let i = 0; i < 40; i++) {
-    const x = Math.round(x0 - 160 + wrap(hash(i + 5) * span - t * (150 + hash(i + 9) * 70), span));
+    const x = Math.round(x0 - 160 + wrap(hash(i + 5) * span + t * (260 + hash(i + 9) * 120), span));
     const y = Math.round((120 + hash(i + 13) * (bottom - 80) + Math.sin(t * 1.3 + i) * 10) / 2) * 2;
     const fade = Math.max(0, Math.min(1, (x - (x0 - 90)) / 180));
     if (!fade) continue;
     c.fillStyle = 'rgba(232,206,156,' + (0.34 * fade).toFixed(3) + ')';
     c.fillRect(x, y, 26 + Math.round(hash(i + 17) * 20) * 2, 1);
-    c.fillRect(x - 12, y + 1.5, 16, 1);
+    c.fillRect(x + 18, y + 1.5, 22, 1);
   }
   c.restore();
 }
@@ -78,8 +79,8 @@ function sandNear(c, t, x0, groundY, soft, pics) {
   c.save();
   c.scale(0.5, 0.5);
   if (mass) c.fillStyle = weaveOf(c, mass);
-  if (mass) for (const [speed, dy, a] of [[60, 0, 0.26], [140, 330, 0.17]]) {
-    const off = Math.round(wrap(-t * speed, 512) * 2);
+  if (mass) for (const [speed, dy, a] of [[110, 0, 0.26], [230, 330, 0.17]]) {
+    const off = Math.round(wrap(t * speed, 512) * 2);
     c.save(); c.translate(off, dy * 2);
     for (let x = x0, w = 30; x < W + 160; x += w) {
       w = x < x0 + 240 ? 30 : W + 160 - x;
@@ -98,26 +99,26 @@ function sandNear(c, t, x0, groundY, soft, pics) {
   c.restore();
   c.fillStyle = 'rgb(248,230,186)';
   for (let i = 0; i < 24; i++) {   // thin streaks of sand skimming past the front
-    const x = Math.round((x0 - 170 + wrap(hash(i + 31) * span - t * (420 + hash(i + 37) * 240), span)) * 2) / 2;
+    const x = Math.round((x0 - 170 + wrap(hash(i + 31) * span + t * (560 + hash(i + 37) * 260), span)) * 2) / 2;
     const y = Math.round((70 + hash(i + 43) * (groundY + 40) + Math.sin(t * 1.7 + i) * 6) * 2) / 2;
-    const len = 30 + Math.round(hash(i + 47) * 54), a = base * Math.max(0, Math.min(1, (x - (x0 - 170)) / 160));
-    c.globalAlpha = a * 0.8; c.fillRect(x, y, len * 0.35, 1.5);
-    c.globalAlpha = a * 0.45; c.fillRect(x + len * 0.35, y + 0.5, len * 0.65, 1);
+    const len = 50 + Math.round(hash(i + 47) * 70), a = base * Math.max(0, Math.min(1, (x - (x0 - 170)) / 160));
+    c.globalAlpha = a * 0.45; c.fillRect(x, y + 0.5, len * 0.65, 1);
+    c.globalAlpha = a * 0.8; c.fillRect(x + len * 0.65, y, len * 0.35, 1.5);   // the bright front leads, to the right
   }
   c.fillStyle = 'rgb(240,218,176)';
   for (let i = 0; i < 54; i++) {   // grit, two sizes
-    const x = Math.round(x0 - 100 + wrap(i * 89 - t * (i % 3 ? 230 : 320), span));
+    const x = Math.round(x0 - 100 + wrap(i * 89 + t * (i % 3 ? 300 : 400), span));
     const y = Math.round(30 + (i * 53) % (groundY + 60) + Math.sin(t * 2 + i) * 8);
     c.globalAlpha = base * 0.6 * fadeIn(x, x0);
-    c.fillRect(x, y, i % 3 ? 2 : 5, i % 3 ? 1.5 : 1);
+    c.fillRect(x, y, i % 3 ? 4 : 9, i % 3 ? 1.5 : 1);
   }
   if (g > 0.02) {
     c.fillStyle = 'rgb(244,224,180)';
     for (let i = 0; i < 30; i++) {
       const low = i % 2, y = Math.round((low ? groundY - 8 + hash(i + 3) * 90 : 60 + hash(i + 7) * 220) / 2) * 2;
-      const x = Math.round(x0 - 140 + wrap(hash(i + 19) * span - t * 560, span));
+      const x = Math.round(x0 - 140 + wrap(hash(i + 19) * span + t * 760, span));
       c.globalAlpha = base * 0.5 * g * fadeIn(x, x0);
-      c.fillRect(x, y, 40 + Math.round(hash(i + 29) * 30) * 2, 1);
+      c.fillRect(x, y, 60 + Math.round(hash(i + 29) * 40) * 2, 1);
     }
   }
   c.restore();

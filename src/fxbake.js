@@ -1,6 +1,7 @@
 import { playWarm } from './fxboom.js';
-import { sharePictures } from './fxsheet.js?v=0.11f';
-import { bakeAll } from './fxfall.js?v=0.11f';
+import { sharePictures } from './fxsheet.js?v=0.12';
+import { bakeAll } from './fxfall.js?v=0.12';
+import { fireWarm } from './fxfire.js?v=0.12';
 
 self.document = { createElement: () => new OffscreenCanvas(1, 1) };
 
@@ -21,6 +22,7 @@ async function glider() {
 
 self.onmessage = async (e) => {
   for (const job of playWarm()) job();
+  for (const job of fireWarm()) job();
   try { await glider(); } catch (err) { /* the game makes the pictures itself when it needs them */ }
   self.postMessage(null);
 };

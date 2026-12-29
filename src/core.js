@@ -110,11 +110,19 @@
     })([]);
     return out;
   }
+  function fixedZone(seg) {
+    for (const day in D.BOSS_DAYS) {
+      const def = D.BOSSES[D.BOSS_DAYS[day]];
+      if (def.zone && segOf(+day) === seg) return def.zone;
+    }
+    return null;
+  }
   function buildMap(seed, pool) {
     const width = D.ROUTE.width;
     const last = width.length - 1;
     const rows = width.map(function (w, r) {
-      const zones = (r > 1 && r < last) ? shuffle(makeRng(hashSeed(seed, 'mapZone', r)), D.ZONE_POOL.slice()) : null;
+      const fixed = fixedZone(r);
+      const zones = fixed ? new Array(w).fill(fixed) : (r > 1 && r < last) ? shuffle(makeRng(hashSeed(seed, 'mapZone', r)), D.ZONE_POOL.slice()) : null;
       const out = [];
       for (let p = 0; p < w; p++) {
         out.push({ id: r + '-' + p, row: r, pos: p, day: r * D.SEG_DAYS, station: null,
@@ -242,6 +250,8 @@
   }
   function zoneOf(state, day) {
     const seg = segOf(day);
+    const fixed = fixedZone(seg);
+    if (fixed) return fixed;   // also for a save that had picked another way there before
     const z = state && state.zones ? state.zones[seg - 1] : null;
     return (z && D.ZONES[z]) ? z : routeCandidates(state || 0, seg)[0];
   }
@@ -406,6 +416,11 @@
     }
     return k[k.length - 1][1];
   }
+  function countCut(day) {
+    let m = 1;
+    for (const k of D.SWARM.countMul || []) if (day >= k[0]) m = k[1];
+    return m;
+  }
   function dayConfig(day, zone, passed) {
     day = clampDay(day);
     const z = D.ZONES[zone] ? zone : 'home';
@@ -424,7 +439,7 @@
     const hpMulTough = round3(1 + P.hpPerDayTough * (day - 1));
     return {
       day: day, seg: seg, zone: z, kind: dayKind(day), types: types, mix: mix,
-      count: Math.round(baseCount(day)), toughShare: round3(D.SWARM.toughShareBase + D.SWARM.toughSharePerDay * (day - 1)),
+      count: Math.round(baseCount(day) * countCut(day)), toughShare: round3(D.SWARM.toughShareBase + D.SWARM.toughSharePerDay * (day - 1)),
       hpMul: hpMulTough, hpMulTough: hpMulTough, hpMulSwarm: round3(1 + P.hpPerDaySwarm * (day - 1)),
       trip: tripSec(day), elites: D.ELITE.count[day] || 0, boss: boss, waveMul: boss ? D.BOSSES[boss].waveMul : 1,
     };
@@ -673,9 +688,15 @@
 
   function tuneOf(tune) { return tune || D.TUNE_DEFAULT; }
   function baseMods() { return { dmgMul: 0, rateMul: 0, magMul: 0, reloadMul: 0, pierceAdd: 0, moveMul: 0 }; }
+  function hubOpen(village) {
+    if (!village) return false;
+    const stats = cleanStats(village.stats);
+    return (village.runs || 0) > 0 || (village.shells || 0) > 0 || (village.unlocked || []).length > 0 ||
+      D.STATS.order.some(function (id) { return stats[id] > 0; }) || D.BUILD_FAC.some(function (id) { return ((village.fac || {})[id] || 0) > 0; });
+  }
   function heroOpen(village, id) {
     if (id === D.HERO_DEFAULT) return true;
-    if (id === 'puncta') return !!village && ((village.runs || 0) > 0 || (village.unlocked || []).indexOf(id) >= 0);
+    if (id === 'puncta') return hubOpen(village);
     return !!village && (village.unlocked || []).indexOf(id) >= 0;
   }
   function heroPickable(village, id) { return !!(D.HEROES[id] && heroOpen(village, id)); }
@@ -1214,7 +1235,7 @@
 
     rec.daysWon = (rec.daysWon || 0) + 1;
     if (kind === 'elite') rec.elitesWon = (rec.elitesWon || 0) + 1;
-    if (boss === 'shark' || (kind === 'boss' && day < D.DAYS_TOTAL)) rec.midBoss = true;
+    if (boss === 'digger' || (kind === 'boss' && day < D.DAYS_TOTAL)) rec.midBoss = true;
     if (day >= D.DAYS_TOTAL) rec.arrived = true;
     if (typeof result.timeSec === 'number' && isFinite(result.timeSec)) {
       if (!rec.battleSec) rec.battleSec = [];
@@ -1744,7 +1765,8 @@
     const farDx = e.elite ? 0 : ((id * 7) % 5 - 1) * D.FEEL.crowdDx, farDy = e.elite ? 0 : D.FEEL.crowdRowDy[row];
     const c = D.FEEL.cling, size = w >= c.bigW || e.elite ? 'big' : w >= c.midW ? 'mid' : 'small', s = c[size];
     const nearDx = def && def.hook ? 0 : s.dx[0] + (id * 3) % 5 * (s.dx[1] - s.dx[0]) / 4, nearDy = s.dy[id % s.dy.length];
-    return { dx: Math.round(farDx + (nearDx - farDx) * k), dy: Math.round(farDy + (nearDy - farDy) * k) };
+    const dx = Math.round(farDx + (nearDx - farDx) * k), dy = Math.round(farDy + (nearDy - farDy) * k);
+    return { dx: e.slamK > 0 ? Math.round(dx + (e.slamDx - dx) * e.slamK) : dx, dy: dy };
   }
   function hpBarOn(e, sinceHit) { return e.hp < e.maxHp && e.hp > 0 && !e.dead && (!!e.elite || sinceHit < D.FEEL.hpBarSec); }
 
@@ -1814,7 +1836,7 @@
     drawCharms: drawCharms, pickCharm: pickCharm,
     enterNight: enterNight, nightActions: nightActions, nightAct: nightAct, guestFor: guestFor, guestAct: guestAct, departNight: departNight,
     treeDaysOf: treeDaysOf, boxesOf: boxesOf, boxMul: boxMul, maxBoxes: maxBoxes,
-    heroOpen: heroOpen, heroPickable: heroPickable, heroPrice: heroPrice, unlockHero: unlockHero, crewFor: crewFor,
+    hubOpen: hubOpen, heroOpen: heroOpen, heroPickable: heroPickable, heroPrice: heroPrice, unlockHero: unlockHero, crewFor: crewFor,
     nextUnlock: nextUnlock, unlocksBetween: unlocksBetween, inTreeRoad: inTreeRoad, stActive: stActive,
     dayHpMul: dayHpMul, dayCountMul: dayCountMul, keyDmgMul: keyDmgMul,
     stationPool: stationPool, stationOfStop: stationOfStop, stationEndOf: stationEndOf, stationNow: stationNow, stopCount: stopCount,

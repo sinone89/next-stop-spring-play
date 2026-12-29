@@ -78,7 +78,8 @@
     else if (sc === 'settle' || sc === 'shop' || sc === 'charm' || sc === 'night') out.song = 'stop';
     else if (sc === 'plant' || (sc === 'battle' && v.final === 'arrive')) out.song = 'spring';   // the arrival talk is still on the battle screen
     else if (sc === 'final') out.song = v.final === 'arrive' ? 'spring' : 'vault';
-    else if (sc === 'battle' && b && !b.result) {
+    else if (sc === 'battle' && b && b.result === 'win') out.song = b.day >= D.DAYS_TOTAL ? 'spring' : 'stop';   // the train stands: the resting song comes
+    else if (sc === 'battle' && b && !b.result && !(b.trip && b.trip.arrived)) {   // (arrived: nothing, while the train slows down)
       out.song = b.boss && !b.boss.dead ? 'boss' : 'battle';
       for (const e of b.enemies || []) if (!e.dead && e.x > -20 && e.x < M.screenW + 20) out.count++;
     }
@@ -210,14 +211,17 @@
   }
   function nextOf(D, v, name) {
     const F = D.MUSIC.files;
-    if (v.scene === 'battle' && v.battle && v.battle.bossPending) return F.song.boss;
+    const b = v.scene === 'battle' ? v.battle : null;
+    if (b && b.bossPending) return F.song.boss;
+    if (b && name === F.song.boss) return F.zone[v.zone] || F.zone.home;   // the land's song comes back when the big one falls
+    if (b && !b.result && b.day >= D.DAYS_TOTAL) return F.song.spring;
     if (name === F.song.title) return F.song.vault;
     if (name === F.song.spring) return F.song.title;
     if (name === F.song.stop) return F.zone[v.next] || F.zone.home;   // v.next: the land of the next day
     return F.song.stop;
   }
 
-  const live = { ctx: null, eng: null, cur: null, old: null, jing: null, want: '', since: 0, layer: 0, boomUntil: 0, boomAt: -99, phraseFrom: 0, phraseUntil: 0, holdUntil: 0, duckTo: 1, volTo: 0, seen: null, files: {}, resume: null };
+  const live = { ctx: null, eng: null, cur: null, old: null, jing: null, want: '', since: 0, layer: 0, boomUntil: 0, boomAt: -99, holdUntil: 0, duckTo: 1, volTo: 0, seen: null, files: {}, resume: null };
 
   const canFiles = (D) => !!(D.MUSIC.files && live.ctx.decodeAudioData && root.fetch);
   const entry = (name) => live.files[name] || (live.files[name] = { data: null, buf: null, busy: false, failed: false });
@@ -308,11 +312,25 @@
   function watch(D, v) {
     const b = v.scene === 'battle' ? v.battle : null;
     if (!b) { live.seen = null; return null; }
-    const boss = !!(b.boss && !b.boss.dead), was = live.seen;
-    live.seen = { b: b, boss: boss, result: b.result || null };
-    if (!was || was.b !== b) return null;
+    const boss = !!(b.boss && !b.boss.dead), arrived = !!(b.trip && b.trip.arrived), was = live.seen;
+    live.seen = { b: b, boss: boss, arrived: arrived, result: b.result || null };
+    if (!was || was.b !== b) return 'start';
     if (b.result && !was.result) return b.result === 'lose' ? 'loss' : 'win';
+    if (arrived && !was.arrived) return 'arrive';
     return was.boss && !boss && !b.result ? 'bossEnd' : null;
+  }
+  function slow(rate, sec) {
+    const p = live.cur && live.cur.src && live.cur.src.playbackRate, now = live.ctx.currentTime;
+    if (!p) return;
+    p.setValueAtTime(1, now);
+    p.linearRampToValueAtTime(rate, now + sec);
+  }
+  function mark(D, moment) {
+    const K = D.MUSIC.moments, now = live.ctx.currentTime;
+    if (moment === 'arrive') { drop(K.arriveOut); live.holdUntil = now + K.arriveOut; }
+    else if (!canFiles(D)) { if (D.MUSIC.songs[moment]) sting(D, moment); }
+    else if (moment === 'bossEnd') { drop(K.bossOut); live.holdUntil = now + K.bossOut + K.bossGap; }
+    else if (moment === 'loss') { slow(K.loseRate, K.loseSec); drop(K.loseSec); live.holdUntil = now + K.loseSec; }
   }
 
   function frame(D, v, level) {
@@ -323,19 +341,19 @@
       const now = ctx.currentTime;
       if (live.old && live.old.at <= now) live.old = cut(live.old);
       if (live.jing && live.jing.at <= now) live.jing = cut(live.jing);
-      const jingle = watch(D, v), st = pick(D, v);
+      const moment = watch(D, v), st = pick(D, v);
       const volTo = level > 0 ? M.volume * level / M.levelNow : 0;
       if (volTo !== live.volTo) { live.volTo = volTo; eng.vol.gain.setTargetAtTime(volTo, now, 0.08); }
-      const phrase = now >= live.phraseFrom && now < live.phraseUntil;   // a short phrase is on: back, as for a bang
-      const duckTo = Math.min(st.duck, now < live.boomUntil || phrase ? M.duck.boom : 1);
+      const duckTo = Math.min(st.duck, now < live.boomUntil ? M.duck.boom : 1);
       if (duckTo !== live.duckTo) { live.duckTo = duckTo; eng.duck.gain.setTargetAtTime(duckTo, now, 0.12); }
+      if (moment) live.resume = null;   // after any of these the next track starts from its beginning
       if (!volTo || v.speed > 1) {   // silent: nothing is fetched or decoded either
         if (live.cur && live.cur.file) live.resume = { name: live.cur.id, pos: posOf(D, live.cur, now), at: now };
         drop(0.2); live.jing = cut(live.jing);
         live.want = ''; live.holdUntil = 0;
         return;
       }
-      if (jingle && !(root.I4SOUND && root.I4SOUND.covers && root.I4SOUND.covers(jingle))) sting(D, jingle);
+      if (moment) mark(D, moment);
       live.layer = st.song === 'battle' ? layerLevel(D, live.layer, st.count) : 0;
       const zone = st.song && M.songs[st.song].zoned ? st.zone : 'home';
       const files = canFiles(D), name = files ? fileOf(D, st.song, st.zone) : null;
@@ -344,7 +362,7 @@
       if (want !== live.want) { live.want = want; live.since = now; }
       const cur = live.cur, have = !cur ? '' : cur.file ? 'f:' + cur.id : cur.id + ':' + cur.zone;
       const steady = now - live.since >= M.debounce;
-      if (want !== have && now >= live.holdUntil && (!want || now >= live.phraseUntil - M.duck.phraseLead) && steady) {
+      if (want !== have && now >= live.holdUntil && steady) {
         if (!file) start(D, st.song, zone);
         else if (entry(file).buf) startFile(D, file);   // until it is decoded the old track goes on
       }
@@ -370,15 +388,7 @@
     live.boomAt = now;
   }
 
-  function phrase(after, len) {
-    if (!live.ctx) return;
-    const now = live.ctx.currentTime;
-    live.phraseFrom = len ? now + after : 0;
-    live.phraseUntil = len ? now + after + len : 0;
-  }
-
   const api = {
-    phrase: phrase,
     midiOf: midiOf, parseBar: parseBar, barEvents: barEvents, loopBars: loopBars, barSec: barSec, layerLevel: layerLevel,
     pick: pick, fileOf: fileOf, nextOf: nextOf, createEngine: createEngine, prepare: function (D) { noiseOf(D, 48000); }, unlock: unlock, frame: frame, heard: heard, live: live,
   };

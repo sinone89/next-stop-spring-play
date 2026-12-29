@@ -3,6 +3,9 @@
   const isNode = typeof module !== 'undefined' && module.exports;
   const D = isNode ? require('./data.js') : root.I4DATA;
   const C = isNode ? require('./core.js') : root.I4CORE;
+  const MARK = isNode ? require('./mark.js') : root.I4MARK;   // 빨간 표식과 새 움직임 (mark.js)
+  const SKILL = isNode ? require('./skill.js') : root.I4SKILL;   // 다섯 사람의 스킬 (skill.js)
+  const DG = isNode ? require('./digger.js') : root.I4DIGGER;   // 15일째 굴착 기계 (digger.js)
   const F = D.FIELD;
   const FX = D.EQUIP_FX;
   const DEG = Math.PI / 180;
@@ -97,6 +100,8 @@
     const sup = (state.supply && state.supply.on) || {};
     b.dmgMul = sup.ammo ? 1 + D.SUPPLY.ammo.dmgMul : 1;
     if (sup.plate) b.fence.layers.push({ hp: D.SUPPLY.plate.hp, max: D.SUPPLY.plate.hp, yard: true });
+    MARK.init(b, state.seed);
+    SKILL.init(b);
     return b;
   }
   function appearBoss(b) {
@@ -112,6 +117,7 @@
     const hp = Math.max(1, Math.round(d.hp * b.hpMulTough * tuneNum(b, 'enemyHpMul')));
     const o = { type: type, kind: 'boss', name: d.name, x: 0, y: 0, w: d.w, h: d.h, hp: hp, maxHp: hp, max: hp,
                 flash: 0, dead: false, state: 'idle', t: 0, dir: -1, bob: 0, vx: 0, vy: 0, announced: false };
+    if (type === 'digger') return DG.make(d, hp);
     if (type === 'shark') {
       o.lift = d.lift; o.x = d.xMax; o.y = F.groundY + d.h / 2; o.state = 'chase'; o.t = d.chaseT; o.exposed = false; o.markX = 0; o.rammed = false;
     } else {
@@ -262,6 +268,9 @@
     updateTrip(b, dt);
     spawnDue(b);
     updateHero(b, input, dt);
+    const skillFrom = b.events.length;
+    SKILL.step(b, input, dt);
+    DG.hear(b, skillFrom);   // 굴착 기계: 섬광탄·큰 폭탄 따위가 약점에 미치는 것
     updateEquip(b, dt);
     updateComps(b, dt);
     updateTurrets(b, dt);
@@ -269,6 +278,7 @@
     updateFalls(b, dt);
     updateEnemies(b, dt);
     updateBoss(b, dt);
+    MARK.step(b, dt, dt * slowMul(b));
     updateMines(b, dt);
     updateStatus(b, dt);
     updatePuddles(b, dt);
@@ -316,6 +326,7 @@
       b.bombs.forEach(function (x) { x.dead = true; });
       b.shells = [];
       b.lobs = []; b.gusts = [];
+      MARK.clear(b); SKILL.clear(b);
     }
   }
 
@@ -385,6 +396,10 @@
     const cap = tuneNum(b, 'aliveCap');
     let alive = -1;
     skipPulled(b);
+    if (DG.isDigger(b)) {   // 굴착 기계가 있는 동안은 정해진 떼가 오지 않는다(밀려서 쌓이지도 않게 지나간 것으로 친다). 숨 돌릴 때만 digger.js 가 부른다
+      while (b.spawnIdx < b.total && spawnTime(b, b.spawns[b.spawnIdx]) <= b.trip.t) { b.spawnIdx++; skipPulled(b); }
+      return;
+    }
     while (b.spawnIdx < b.total && spawnTime(b, b.spawns[b.spawnIdx]) <= b.trip.t) {
       if (alive < 0) alive = aliveNow(b);
       if (alive >= cap) break;
@@ -526,6 +541,8 @@
       b.bullets.push({ x: m.x, y: m.y, px: m.x, py: m.y, vx: Math.cos(a) * g.speed, vy: Math.sin(a) * g.speed,
                        dmg: dmg * (crit ? g.critMul : 1), pierce: g.pierce, push: g.push, hits: [], owner: 'hero', gun: g.id, last: last,
                        crit: crit, burn: burn, chain: true, chainAdd: g.chainAdd || 0, boom: boom, dead: false });
+      MARK.fire(b, b.bullets[b.bullets.length - 1], h.aimX, h.aimY);
+      DG.fire(b, b.bullets[b.bullets.length - 1], h.aimX, h.aimY);
     }
     h.ammo[h.gun] -= 1;
     h.bloom = Math.min(g.bloomMax, h.bloom + g.bloom);
@@ -667,7 +684,7 @@
   function groundTarget(b) {
     const G = D.GROUND, t = b.trip;
     if (t && t.arrived) { const u = Math.max(0, Math.min(1, t.arriveT / D.TRIP.arriveSlowSec)); return 1 + (D.STOPFEEL.endK - 1) * (1 - (1 - u) * (1 - u)); }
-    if (t && t.blocked) return G.blockedK;
+    if (bossAlive(b)) return 1;   // 12-29: 보스전은 추격전이라 끝까지 최고 속도로 달린다 (이동 거리만 bossStopFrac 에서 멈춘다)
     return hooked(b) ? D.ENEMIES.hooktruck.hook.slow : 1;
   }
   function updateGroundSpeed(b, dt) {
@@ -1106,13 +1123,14 @@
     return (C.hasCharm(b, 'sharpEye') ? 1 + D.CHARMS.sharpEye.mul : 1) * (b.keyMul || 1);   // v0.7: 신호탑 buff on the next key day
   }
   function doorOpen(e, d) {   // tunnel gate: see D.ENEMIES.gate.door
+    if (e.pat && e.pat.kind === 'gate') return true;   // 내려치기 · 쓰러짐 그림은 문이 열려 있다
     if (e.mode === 'attack') return e.atkT <= d.door.before || d.hitInterval - e.atkT < d.door.after;
     return e.doorOpenT > 0;
   }
   function plateHit(e, y) {
     const d = D.ENEMIES[e.type], p = d && d.plate;
     if (d && d.door) return !doorOpen(e, d);
-    if (!p) return false;
+    if (!p || e.weakT > 0) return false;   // 젖혀진 방패는 총알을 막지 않는다
     const r = rectOf(e), h = r.y1 - r.y0;
     return y > r.y0 + h * p.top && y < r.y1 - h * p.wheel;
   }
@@ -1125,6 +1143,7 @@
   function statusMul(b, t) {
     let m = 1;
     if (t.mark && t.mark.t > 0) m += t.mark.v;
+    if (t.weakT > 0) m += 1;   // 표식이 부서져 넘어진 큰곰: 두 배
 
     return m;
   }
@@ -1166,7 +1185,8 @@
     const total = dmg * eyeMul(b, e) * mult * (b.dmgMul || 1);
     const before = e.hp;
     e.hp -= total;
-    account(b, owner, Math.min(total, Math.max(before, 0)), mult);
+    if (e.lock) { push = 0; if (e.hp < 1) { e.lock.doom = owner || 'equip'; e.hp = 1; } }
+    account(b, owner, Math.min(total, Math.max(e.lock ? before - 1 : before, 0)), mult);
     const kill = e.hp <= 0;
     if (!fx.silent) {
       flashOn(e);
@@ -1199,7 +1219,7 @@
     if (o.exposed === false) return;   // the worm underground cannot be hurt
     fx = fx || {};
     const mult = statusMul(b, o);
-    const total = dmg * eyeMul(b, o) * mult;
+    const total = dmg * eyeMul(b, o) * mult * DG.hitMul(o);
     const before = o.hp;
     o.hp -= total;
     account(b, owner, Math.min(total, Math.max(before, 0)), mult);
@@ -1216,8 +1236,9 @@
   }
   function bossDie(b, owner) {
     const o = b.boss;
-    o.dead = true; o.hp = 0; o.state = 'dead';
+    o.dead = true; o.hp = 0; o.state = 'dead'; o.diedAt = b.time;
     b.bossKilled = true;
+    if (o.type === 'digger') b.bombs.forEach(function (x) { if (x.rock) x.dead = true; });
     b.events.push({ t: 'bossDead', boss: o.type, x: o.x, y: o.y, owner: owner });
     if (o.type === 'storm') {
       b.spawnIdx = b.total;
@@ -1265,7 +1286,8 @@
       bu.x += bu.vx * dt; bu.y += bu.vy * dt;
       for (const bo of b.bombs) {
         if (bo.dead) continue;
-        const r = { x0: bo.x - D.BOMB.r - 3, x1: bo.x + D.BOMB.r + 3, y0: bo.y - D.BOMB.r - 3, y1: bo.y + D.BOMB.r + 3 };
+        const br = (bo.hr || D.BOMB.r) + 3;   // 굴착 기계의 바위는 더 크다
+        const r = { x0: bo.x - br, x1: bo.x + br, y0: bo.y - br, y1: bo.y + br };
         if (segRect(bu.px, bu.py, bu.x, bu.y, r) >= 0) {
           bo.dead = true; bu.dead = true;
           b.events.push({ t: 'bombPop', x: bo.x, y: bo.y });
@@ -1273,8 +1295,11 @@
         }
       }
       if (bu.dead) continue;
+      const spot = DG.bullet(b, bu);   // 굴착 기계의 약점: 그리로 가는 총알은 몸(이빨)에 막히지 않는다
+      if (bu.dead) continue;
+      const toMark = MARK.bullet(b, bu) || (spot === 1 && !!bu.toSpot);   // 표식을 겨눈 총알은 표식에 닿을 때까지 앞의 적에 막히지 않는다
       const hits = [];
-      for (const e of b.enemies) {
+      for (const e of toMark ? [] : b.enemies) {
         if (e.dead || bu.hits.indexOf(e.id) >= 0) continue;
         const f = segRect(bu.px, bu.py, bu.x, bu.y, rectOf(e));
         if (f >= 0) hits.push({ e: e, f: f });
@@ -1283,7 +1308,7 @@
           if (g >= 0) hits.push({ e: e, f: g, chain: true });
         }
       }
-      if (bossHittable(b) && bu.hits.indexOf('boss') < 0) {
+      if (!toMark && spot !== 1 && bossHittable(b) && bu.hits.indexOf('boss') < 0) {
         const f = segRect(bu.px, bu.py, bu.x, bu.y, rectOf(b.boss));
         if (f >= 0) hits.push({ e: b.boss, f: f, boss: true });
       }
@@ -1490,6 +1515,7 @@
       if (e.dead) continue;
       const def = D.ENEMIES[e.type];
       e.flash = Math.max(0, e.flash - dt); e.flashGap = Math.max(0, (e.flashGap || 0) - dt);
+      if (MARK.enemy(b, e, def, dt, edt)) continue;   // 섬광에 멈춤 · 돌진 · 내려치기 (mark.js)
       if (e.hold > 0) {   // pinned by the harpoon
         e.hold = Math.max(0, e.hold - dt);
         if (!e.hold) b.events.push({ t: 'holdEnd', id: e.id });
@@ -1540,7 +1566,7 @@
   function spreadAir(b, dt) {
     const air = b.enemies.filter(function (e) { return !e.dead && e.kind === 'air'; });
     for (const e of air) {
-      if (e.type !== 'flyer' || (e.mode !== 'approach' && e.mode !== 'hover')) continue;
+      if (e.type !== 'flyer' || e.pat || (e.mode !== 'approach' && e.mode !== 'hover')) continue;
       const o = air.find(function (a) { return a !== e && Math.abs(a.x - e.x) < F.airGapX && Math.abs(a.y - e.y) < F.airGapY; });
       if (!o) continue;
       const dir = e.y < o.y - 1 ? -1 : e.y > o.y + 1 ? 1 : (e.id > o.id ? 1 : -1);
@@ -1592,7 +1618,8 @@
     if (o.pinT > 0) { o.pinT = Math.max(0, o.pinT - dt); edt *= 1 - FX.holdBossSlow; }
     const d = D.BOSSES[o.type];
     const x0 = o.x, y0 = o.y;
-    if (o.type === 'shark') updateShark(b, o, d, edt);
+    if (o.type === 'digger') DG.update(b, o, edt);
+    else if (o.type === 'shark') updateShark(b, o, d, edt);
     else updateStorm(b, o, d, edt);
     o.vx = dt > 0 ? (o.x - x0) / dt : 0;
     o.vy = dt > 0 ? (o.y - y0) / dt : 0;
@@ -1796,6 +1823,28 @@
     return e;
   }
 
+  DG.use({ gunStats: gunStats, spotShot: goOff,
+    heroHit: function (b, bu, x, y) { damageBoss(b, bu.dmg * heroFarMul(b, x), bu.owner, x, y, { crit: bu.crit, burn: heroBurn(b, x, bu.burn) }); goOff(b, bu, x, y); },
+    chunk: function (b, amount) {
+      const o = b.boss, before = o.hp;
+      o.hp -= amount;
+      account(b, 'hero', Math.min(amount, Math.max(before, 0)), 1);
+      if (o.hp <= 0) bossDie(b, 'hero');
+    },
+    smash: function (b, frac, plate) {
+      let dmg = b.wall.max * frac;
+      if (b.fence.layers.length) { dmg *= 1 - D.DIGGER.fenceCut; if (plate) hitFence(b, { id: 'boss' }, { wallDmg: plate }); }
+      hitWall(b, Math.round(dmg), F.carRightX, F.deckY + 40, 'digger', 'digger');
+    },
+    rock: function (b, sx, sy, atHero, T, frac) {
+      const r = heroRange(b), g = D.BOMB.gravity;
+      const tx = clamp(atHero ? b.hero.x : r.lo + b.rng() * (F.carRightX - 6 - r.lo), r.lo, F.carRightX - 6);
+      b.bombs.push({ x: sx, y: sy, vx: (tx - sx) / T, vy: (F.deckY - sy - 0.5 * g * T * T) / T, tx: tx, ty: F.deckY, r: D.BOMB.warnR, hr: 16, rock: true, dmg: Math.round(b.wall.max * frac), src: 'digger', dead: false });
+      b.events.push({ t: 'rockThrow', x: sx, y: sy, tx: tx, ty: F.deckY });
+    },
+    swarm: function (b) { if (aliveNow(b) < tuneNum(b, 'aliveCap')) spawnBonus(b); } });
+  MARK.use({ spawnEnemy: spawnEnemy, damageEnemy: damageEnemy, centerOf: centerOf, rectOf: rectOf, hitWall: hitWall, hitFence: hitFence, fenceGapOf: fenceGapOf, reachOf: reachOf });
+  SKILL.use({ damageEnemy: damageEnemy, damageBoss: damageBoss, bossHittable: bossHittable, segRect: segRect, rectOf: rectOf, centerOf: centerOf, heroArm: heroArm, gunStats: gunStats });
   const api = { createBattle: createBattle, step: step, gunStats: gunStats, compStats: compStats, turretStats: turretStats,
                 enemyById: enemyById, rectOf: rectOf, centerOf: centerOf, muzzleOfHero: muzzleOfHero, heroFace: heroFace, clampAim: clampAim, muzzleOfComp: muzzleOfComp, heroArm: heroArm, compShoulder: compShoulder, compArmAngle: function (c) { return picAim(c.aimA || 0); },
                 muzzleOfTurret: muzzleOfTurret, muzzleOfTail: muzzleOfTail, TAIL: TAIL, segRect: segRect, heroRange: heroRange,

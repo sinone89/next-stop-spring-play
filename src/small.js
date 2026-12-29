@@ -379,6 +379,6 @@ function drawBare(ctx, p, o) {
     ctx.restore();
   }
   const out = rl && o.dropT != null && o.dropT < DROP_S ? p.reload.guns[o.gun][0].drop : null;
-  if (out) piece(ctx, sheets, out, Math.min(Math.max(0, -out.oy - out.h), Math.round(DROP_G / 2 * o.dropT * o.dropT)));
+  if (out) piece(ctx, sheets, p.dyed && p.dyed[dye] ? dyed(p, dye, out) : out, Math.min(Math.max(0, -out.oy - out.h), Math.round(DROP_G / 2 * o.dropT * o.dropT)));
   ctx.restore();
 }

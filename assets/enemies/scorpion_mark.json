@@ -1,0 +1,1 @@
+{"cell": [393, 269], "anchor": [178, 268], "fps": 12, "made_from": "scorpion_act", "acts": {"wind": [0, 3], "slam": [3, 3], "down": [6, 3]}, "windup_loop": [1, 2], "down_loop": [7, 2], "mark": [53, -226], "contact_x": -143, "contact_y": -28, "frames": 9}

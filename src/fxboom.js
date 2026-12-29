@@ -1,6 +1,6 @@
-import { takePicture } from './fxsheet.js?v=0.11f';
-import { FRAMES, SETS, SHAPES, TURNS, blastSize, frameAt, bodyFrame, dustFrame, spoutFrame, bitFrame } from './fxblast.js?v=0.11f';
-import { take as takeFall } from './fxfall.js?v=0.11f';
+import { takePicture } from './fxsheet.js?v=0.12';
+import { FRAMES, SETS, SHAPES, TURNS, blastSize, frameAt, bodyFrame, dustFrame, spoutFrame, bitFrame } from './fxblast.js?v=0.12';
+import { take as takeFall } from './fxfall.js?v=0.12';
 
 const SUNK = [0, 0, 0, 0.2, 0.3, 0.45, 0.6, 0.75, 0.9, 1, 1, 1, 1, 1];   // how far each frame is hidden by blowing sand
 
@@ -10,6 +10,7 @@ export const KINDS = {
   bomb: { R: 1.3, stay: 1.3, rate: 1, hold: 1, bits: 7, dust: true },
   mine: { R: 1.3, stay: 1.3, rate: 1, hold: 1, bits: 5, dust: true, spout: true },
   fuel: { R: 1.14, stay: 1.8, rate: 1, hold: 1.75, bits: 10, dust: true, style: 'wide' },
+  skillFuel: { R: 1.4, size: 224, sets: 1, stay: 2.1, rate: 0.9, hold: 1.8, bits: 14, dust: true, style: 'wide' },
   cart: { R: 1.26, stay: 1.5, rate: 1, hold: 1, bits: 18, dust: true },
   mini: { R: 1.1, stay: 0.7, rate: 1.7, hold: 1, bits: 4, small: true },
   shell: { R: 1.4, stay: 0.8, rate: 1.5, hold: 1, bits: 4, small: true },
@@ -28,7 +29,7 @@ export function planBoom(x, y, r, kind, seed, ground) {
     const a = -Math.PI * (0.1 + 0.8 * (i + rnd() * 0.8) / K.bits), s = (170 + r * 2.1) * (0.75 + rnd() * 0.6);
     bits.push({ vx: Math.cos(a) * s, vy: Math.sin(a) * s * 1.15, spin: rnd() });
   }
-  return { kind: k, R, cx: x, cy, bits, size: blastSize(R), set: (rnd() * SETS) | 0, low: y > ground - r };
+  return { kind: k, R, cx: x, cy, bits, size: K.size || blastSize(R), set: (rnd() * (K.sets || SETS)) | 0, low: y > ground - r };
 }
 
 const BIT_G = 980;
@@ -109,15 +110,16 @@ export function drawBoom(c, P, time, o) {
 }
 
 const WARM = [['bomb', 100], ['shell', 40], ['mini', 90], ['cart', 60], ['cart', 90], ['mine', 95], ['fuel', 170],
-  ['bomb', 40], ['fuel', 92]];   // the sizes a big enemy goes up in (bossfx.js)
+  ['bomb', 40], ['fuel', 92],   // the sizes a big enemy goes up in (bossfx.js)
+  ['skillFuel', 160]];
 let warmed = false;
 
 export function playWarm() {
   const jobs = [];
   for (let n = 0; n < SHAPES * TURNS * 2; n++) jobs.push(() => bitFrame(n % SHAPES, ((n / SHAPES) | 0) % TURNS, n >= SHAPES * TURNS));
   for (const [kind, r] of WARM) {
-    const K = KINDS[kind], size = blastSize(r * K.R);
-    for (let v = 0; v < SETS; v++) for (let f = 0; f < FRAMES; f++) jobs.push(() => {
+    const K = KINDS[kind], size = K.size || blastSize(r * K.R);
+    for (let v = 0; v < (K.sets || SETS); v++) for (let f = 0; f < FRAMES; f++) jobs.push(() => {
       bodyFrame(size, v, f, K.style);
       if (K.dust) dustFrame(size, v, f);
       if (K.spout) spoutFrame(size, v, f);
@@ -143,7 +145,7 @@ export function prewarm(ground) {
   warmed = true;
   if (typeof Worker !== 'function') return warmHere();
   try {
-    const helper = new Worker('src/fxbake.js?v=0.11f', { type: 'module' });
+    const helper = new Worker('src/fxbake.js?v=0.12', { type: 'module' });
     helper.onmessage = (e) => {
       const m = e.data;
       if (!m) return helper.terminate();
