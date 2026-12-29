@@ -955,8 +955,13 @@ function drawWires(list, L) {
   for (let k = 0; k + 1 < pts.length; k++) for (let w = 0; w < pts[k].length; w++) sagPath(pts[k][w], pts[k + 1][w]);
   ctx.fill(); st.DC++;
 }
-let trackImg = null;
-export const setTrackArt = (img) => { trackImg = img || null; };
+let trackImg = null, trackBlur = null;
+export const setTrackArt = (img) => { trackImg = img || null; trackBlur = null; };
+function smearStrip(img, gap) {
+  const c = mk(img.width, img.height), x = c.getContext('2d');
+  for (let k = 0; k < 4; k++) { const o = Math.round((k * gap) / 4); x.globalAlpha = 1 / (k + 1); x.drawImage(img, o, 0); x.drawImage(img, o - img.width, 0); }
+  return c;
+}
 function drawTrack(camX) {
   const gap = C.sleeper, sF = 0.885, sN = 1.06, yF = Math.round(yAt(sF)), yN = Math.round(yAt(sN)), R = B.rail, br = cur.bridge;
   if (!br) {
@@ -974,22 +979,30 @@ function drawTrack(camX) {
     ctx.fill(); st.DC += 3;
   }
   const i0 = Math.floor(((-40 - C.cx) / sF - camX) / gap) - 1, i1 = Math.ceil(((W + 40 - C.cx) / sF - camX) / gap) + 1;
+  const fast = st.V > R.smearV;
+  if (fast) {   // one blurred bed with a few long, unevenly spaced streaks: nothing repeats every sleeper
+    ctx.fillStyle = br ? 'rgba(42,45,51,0.55)' : 'rgba(107,87,72,0.55)'; ctx.fillRect(0, yF, W, yN - yF + 3);
+    ctx.fillStyle = br ? '#2a2d33' : '#6b5748';
+    for (let i = Math.floor((-C.cx - camX - 90) / 170) - 1; i <= Math.ceil((W - C.cx - camX) / 170); i++) ctx.fillRect(Math.round(C.cx + i * 170 + hash(i, 91) * 80 + camX), yF + 1 + Math.floor(hash(i, 17) * (yN - yF)), 40 + Math.floor(hash(i, 43) * 50), 2);
+    st.DC += 2;
+  }
   ctx.fillStyle = br ? '#2a2d33' : '#6b5748'; ctx.beginPath();
-  for (let i = i0; i <= i1; i++) {
+  for (let i = i0; !fast && i <= i1; i++) {
     const wx = i * gap;
     ctx.moveTo(Math.round(C.cx + (wx - 5 + camX) * sF), yF); ctx.lineTo(Math.round(C.cx + (wx + 5 + camX) * sF), yF);
     ctx.lineTo(Math.round(C.cx + (wx + 6 + camX) * sN), yN); ctx.lineTo(Math.round(C.cx + (wx - 6 + camX) * sN), yN); ctx.closePath();
   }
   ctx.fill();
   ctx.fillStyle = br ? '#1c1e22' : '#3a2e26'; ctx.beginPath();
-  for (let i = i0; i <= i1; i++) { const wx = i * gap, x0 = Math.round(C.cx + (wx - 6 + camX) * sN), x1 = Math.round(C.cx + (wx + 6 + camX) * sN); ctx.rect(x0, yN, x1 - x0, 3); }
+  for (let i = i0; !fast && i <= i1; i++) { const wx = i * gap, x0 = Math.round(C.cx + (wx - 6 + camX) * sN), x1 = Math.round(C.cx + (wx + 6 + camX) * sN); ctx.rect(x0, yN, x1 - x0, 3); }
   ctx.fill(); st.DC += 2;
   const rails = [[0.9, Math.round(yAt(0.9)), R.back, ['#9aa2ad', '#79818d', '#484c54', '#2a2c31']], [1, C.railY - 3, R.front, ['#d3d9e0', '#a3abb6', '#8b939f', '#4b5058', '#33373d']]];
   for (const [rs, ry, n, cols] of rails) {
     if (trackImg && rs === 1) {   // the strip tiles along the rail, scrolling 1:1 with the ground at the car's depth
       const tw = trackImg.width, ph = ((Math.round(C.cx + camX) % tw) + tw) % tw;
       ctx.imageSmoothingEnabled = false;
-      for (let x = ph - tw; x < W; x += tw) ctx.drawImage(trackImg, x, ry);
+      const img = fast ? (trackBlur || (trackBlur = smearStrip(trackImg, gap))) : trackImg;
+      for (let x = ph - tw; x < W; x += tw) ctx.drawImage(img, x, ry);
       st.DC++; continue;
     }
     for (let k = 0; k < n; k++) { ctx.fillStyle = cols[k]; ctx.fillRect(0, ry + k, W, 1); }
@@ -1099,19 +1112,24 @@ export function drawLinesAsh() {
   for (const a of ash) { const sz = a.s > 1.2 ? 2 : 1; ctx.rect(Math.round(a.x), Math.round(a.y), sz, sz); }
   ctx.fill(); st.DC += 2;
 }
-export function drawPuffs() {
+export function drawPuffs(only) {
   if (sparks.length) {
     ctx.fillStyle = '#ffb347'; ctx.beginPath();
+    for (const p of sparks) ctx.rect(Math.round(p.x) - p.sz * 4, Math.round(p.y), p.sz * 4, p.sz);   // streaks, thrown back
+    ctx.fill(); ctx.fillStyle = '#fff1c2'; ctx.beginPath();
     for (const p of sparks) ctx.rect(Math.round(p.x), Math.round(p.y), p.sz, p.sz);
-    ctx.fill(); st.DC++;
+    ctx.fill(); st.DC += 2;
   }
+  const was = ctx.globalAlpha;
   for (const p of puffs) {
+    if (only && !p[only]) continue;
     const a = p.a * (p.life / p.max), s = Math.max(2, Math.round(p.r * 0.7)), x = Math.round(p.x), y = Math.round(p.y);
-    ctx.fillStyle = rgb(p.col, a.toFixed(3)); ctx.beginPath();
-    ctx.rect(x - Math.round(p.r * 0.6), y - Math.round(p.r * 0.3), s, s); ctx.rect(x + Math.round(p.r * 0.4), y - Math.round(p.r * 0.5), s, s);
-    ctx.rect(x, y - Math.round(p.r), s, s); ctx.rect(x + Math.round(p.r * 0.8), y, s, s);
-    ctx.fill(); st.DC++;
+    ctx.fillStyle = rgb(p.col, 1); ctx.globalAlpha = was * a;
+    ctx.fillRect(x - Math.round(p.r * 0.6), y - Math.round(p.r * 0.3), s, s); ctx.fillRect(x + Math.round(p.r * 0.4), y - Math.round(p.r * 0.5), s, s);
+    ctx.fillRect(x, y - Math.round(p.r), s, s); ctx.fillRect(x + Math.round(p.r * 0.8), y, s, s);
+    st.DC++;
   }
+  ctx.globalAlpha = was;
 }
 const LEAN_PAD = 16;
 let leanC = null, leanX = null;
@@ -1143,10 +1161,12 @@ export function topRow(img, sx, sy, sw, sh) {
 }
 
 function puff(x, y, r, life, fs, opt) {
-  if (puffs.length >= B.wake.cap) return;
+  const roll = !!(opt && opt.roll); let n = 0;
+  for (const p of puffs) if (!p.roll === !roll) n++;
+  if (n >= (roll ? B.wake.rollCap : B.wake.cap)) return;   // the long rolling dust has its own room: it never starves the wake and foot dust
   puffs.push(Object.assign({ x, y, r, life, max: life, fs, vx: 0, vy: -6, grow: 10, col: [150, 140, 128], a: 0.55, swirl: 0 }, opt || {}));
 }
-export function footDust(x, y, row) { puff(x, y, 2 + FXR() * 2, 0.32 + FXR() * 0.15, sAt(y), { foot: row || 0 }); }
+export function footDust(x, y, row, share) { puff(x, y, 2 + FXR() * 2, 0.32 + FXR() * 0.15, share || sAt(y), { foot: row || 0 }); }
 const dustPics = new Map();   // stage3 na2: each puff is three small squares; stamp a cached picture of them instead of filling a path every frame
 export function drawFootDust(row, strong) {
   const was = ctx.globalAlpha, col = rgb([178, 142, 112], 1);
@@ -1180,6 +1200,7 @@ export function update(dt, o) {
     if (st.axleJ[k] !== undefined && j !== st.axleJ[k] && st.V > K.minV) {
       st.carVy += K.kick + K.kickSp * sp;
       st.dip[k] = B.rail.dipT;                       // v0.7.5: that wheel's bogie drops 1 px and comes back
+      if (st.V > B.rail.hitV && FXR() < B.rail.hitChance) spark(sx + 4, 3 + ((FXR() * 2) | 0));   // at full speed a wheel strikes fire on a joint now and then
       if (st.jointCb) st.jointCb(k);
     }
     st.axleJ[k] = j;
@@ -1191,7 +1212,7 @@ export function update(dt, o) {
   if (st.sparkT <= 0) {
     st.sparkT = B.rail.sparkMin + FXR() * (B.rail.sparkMax - B.rail.sparkMin);
     const wx = o.wheels[(FXR() * o.wheels.length) | 0] + (FXR() - 0.5) * 6, n = braking ? 5 : 1 + ((FXR() * 2) | 0);
-    for (let i = 0; i < n && sparks.length < 24; i++) sparks.push({ x: wx, y: C.railY - 3, vx: 50 + FXR() * 110, vy: -(40 + FXR() * 70), life: B.rail.sparkLife * (0.7 + FXR() * 0.6), sz: FXR() < 0.4 ? 2 : 1 });
+    spark(wx, n);
   }
   for (let i = sparks.length - 1; i >= 0; i--) {
     const p = sparks[i]; p.life -= dt; if (p.life <= 0) { sparks.splice(i, 1); continue; }
@@ -1199,6 +1220,11 @@ export function update(dt, o) {
   }
   for (let i = 0; i < 2; i++) { const h = dt / 2; st.carVy += (-K.spring * st.carDy - K.damp * st.carVy) * h; st.carDy += st.carVy * h; }
   st.hist.push([st.t, st.carDy]); while (st.hist.length > 2 && st.hist[0][0] < st.t - K.hist) st.hist.shift();
+  st.rollAcc = (st.rollAcc || 0) + dt * clamp((st.V - B.wake.rollV) / (st.base - B.wake.rollV), 0, 2) * B.wake.roll;
+  while (st.rollAcc >= 1) {
+    st.rollAcc -= 1;
+    puff(o.carRight - 30 + FXR() * 46, C.railY - 10 + FXR() * 12, 3 + FXR() * 2.5, 0.8 + FXR() * 0.5, 0.45 + FXR() * 0.3, { vy: -10 - FXR() * 18, a: 0.4, col: [158, 138, 114], grow: 4, roll: 1 });
+  }
   st.wakeAcc += dt * sp * B.wake.rate;
   while (st.wakeAcc >= 1) {
     st.wakeAcc -= 1; const low = FXR() < 0.4;
@@ -1220,6 +1246,9 @@ export function update(dt, o) {
     if (a.x > W + 4) { a.x = -4; a.y = FXR() * H * 0.9; } else if (a.x < -4) { a.x = W + 4; a.y = FXR() * H * 0.9; }
     if (a.y > H) a.y = 0;
   }
+}
+function spark(x, n) {
+  for (let i = 0; i < n && sparks.length < 24; i++) sparks.push({ x, y: C.railY - 3, vx: 90 + FXR() * 190, vy: -(30 + FXR() * 70), life: B.rail.sparkLife * (0.7 + FXR() * 0.6), sz: FXR() < 0.4 ? 2 : 1 });
 }
 export const lag = () => (st.flat ? 0 : st.lag);
 export const carDy = () => (st.flat ? 0 : st.carDy);

@@ -2,18 +2,18 @@ import { Pane } from '../vendor/tweakpane/tweakpane-4.0.5.min.js';
 import { A, loadArt, frameOf, frameCopy, drawSheet, drawSingle, drawTip, drawArm } from './art.js?v=0.7.7.9';
 import { markDots, dotsOf, widthOf, heightOf, put, putPart, cssPic } from './dots.js';   // pictures with more than one dot a screen point (D.ART.dense)
 import { attackPose, stepAt, seqLen } from './foeanim.js?v=e7';   // dev-brief-5: attack / death timing of the new enemy art
-import * as FXF from './fx-foe.js?v=0.11e';   // quality pass A: how enemies look when hit, packed, against the car, dying
+import * as FXF from './fx-foe.js?v=0.11f';   // quality pass A: how enemies look when hit, packed, against the car, dying
 import { createGearFx, GEAR_PARTS } from './gearfx.js?v=0.7.7.13';   // v0.10: how the gear looks and moves on the car (looks only)
 import * as BG from './bg25d.js?v=0.7.7.9';   // v0.7.3: the 2.5D ground (looks only; ?bg=flat = the v0.7.2 flat background)
 import * as HD from './hd3d.js?v=0.8.12';
 import { drawStationGuest, stationDress, drawStationPerson, seenFor } from './stationguest.js?v=0.8.6';
-import { loadSmall, person, hasGun, geo, upperDy, walkFrame, gazeStep, reloadFrame, kickOffset, poseFor, glide, muzzleAt, draw as drawSmall, inkRound } from './small.js?v=0.11e';   // the new layered small sprites (assets/small)
+import { loadSmall, person, hasGun, geo, upperDy, walkFrame, gazeStep, reloadFrame, kickOffset, poseFor, glide, muzzleAt, draw as drawSmall, inkRound } from './small.js?v=0.11f';   // the new layered small sprites (assets/small)
 import { loadSeats, drawSeats } from './titleseats.js?v=3';   // the first screen's resting poses
-import * as UI from './ui.js?v=0.11e';   // dev/ui: the pixel frames and the labels of the reworked screens (ui.css)
-import { createBossFx, BOSSFX } from './bossfx.js?v=0.11e';   // boss entrance / death / elite tag (looks only)
+import * as UI from './ui.js?v=0.11f';   // dev/ui: the pixel frames and the labels of the reworked screens (ui.css)
+import { createBossFx, BOSSFX } from './bossfx.js?v=0.11f';   // boss entrance / death / elite tag (looks only)
 import * as HW from './hubwalk.js';   // the hub's people: walking, foot shadows, the light of the place
-import { sheetFront } from './hd3dhub.js?v=0.11e';
-import { createPresent, createPace } from './present.js?v=0.11e';   // the one shrink onto the screen, sharper than the browser's
+import { sheetFront } from './hd3dhub.js?v=0.11f';
+import { createPresent, createPace } from './present.js?v=0.11f';   // the one shrink onto the screen, sharper than the browser's
 
 const D = window.I4DATA;
 const C = window.I4CORE;
@@ -3677,7 +3677,9 @@ function zoomScale() {
   const k = clamp(z.t < H2.zoomIn ? z.t / H2.zoomIn : 1 - (z.t - H2.zoomIn) / H2.zoomOut, 0, 1);
   return 1 + (H2.zoom - 1) * shakeMul() * k * k * (3 - 2 * k);
 }
-function wreckVx(y) { return bgOn() ? Math.max(0, BG.groundSpeed()) * BG.sAtY(y) : RUN_LOOK.speed * trainV; }
+function wreckVx(y) { return groundAtY(y); }
+function groundAtY(y) { return bgOn() ? Math.max(0, BG.groundSpeed()) * groundShare(y) : RUN_LOOK.speed * trainV; }
+function groundShare(y) { return hd3dOn() ? (y - HD.CAM.hz) / (HD.CAM.groundY - HD.CAM.hz) : BG.sAtY(y); }
 function sandK(x, weight) { return battle && battle.weather && battle.weather.type === 'sand' ? 1 - C.sandCover(x, D.WEATHER.sandX) * (weight == null ? 1 : weight) : 1; }
 function drawDebrisPiece(q) {
   ctx.save(); ctx.globalAlpha = clamp(q.life / 0.3, 0, 1) * (q.row == null ? sandK(q.x) : 1); ctx.translate(Math.round(q.x), Math.round(q.y)); ctx.rotate(q.r);
@@ -5295,7 +5297,7 @@ const GEO = {   // stage geometry (D.FIELD v0.5, with plain fallbacks so the scr
   carR: F.carRightX != null ? F.carRightX : 480,
 };
 const RUN_LOOK = {
-  speed: D.GROUND.px,         // px/s the sleepers slide by at full train speed (v0.7.7.2: the same number the rules use, D.GROUND)
+  get speed() { return D.GROUND.px * (D.GROUND.boost || 1); },   // px/s the sleepers slide by at full train speed (v0.7.7.2: the same number the rules use, D.GROUND)
   slow: D.GROUND.slow,        // share of that speed in settlement / shop / charm / title
   ease: D.GROUND.ease,        // how fast the speed follows the target (1/s)
   layer: { far: 0.03, ruin: 0.08, mid: 0.2, prop: 0.5, near: 1 },   // parallax share of the sleeper speed
@@ -5382,10 +5384,12 @@ function hash01(n) {
   n ^= n >>> 16;
   return (n >>> 0) / 4294967296;
 }
+function swayPace() { return (D.GROUND.ref || D.GROUND.px) / D.GROUND.px; }
+function farPace() { const m = RUN_LOOK.speed / (D.GROUND.ref || D.GROUND.px); return (1 + (m - 1) * 0.3) / m; }
 function carBob(idx, lagSec) {
   const on = bgOn(), tx = trainX - (lagSec || 0) * RUN_LOOK.speed * trainV * VIEW.bgSpeed;
   const amp = RUN_LOOK.bobAmp * Math.min(1, trainV * 1.6) * (on ? D.BG.clack.bobMul : 1);   // v0.7.3: the seam clack carries the bounce, the slow sway is smaller
-  return snapPx(Math.sin(tx * (RUN_LOOK.bobBeat + idx * 0.0031) + idx * 2.1) * amp + (on ? BG.carDy() : 0));
+  return snapPx(Math.sin(tx * swayPace() * (RUN_LOOK.bobBeat + idx * 0.0031) + idx * 2.1) * amp + (on ? BG.carDy() : 0));
 }
 function crewBob() { return snapPx(carBob(0) - (bgOn() ? BG.carDy() - BG.crewDy() : 0)); }
 function drawWheel(cx, cy, r, ang, iron) {   // iron: the raiders' dark wheels
@@ -5969,7 +5973,7 @@ function drawBogiesG(meta, x, wcy, dips, bob) {
   for (let g = 0; g < meta.bogie_centres_x.length; g++) ctx.drawImage(bg, Math.round(x + meta.bogie_centres_x[g] - bg.width / 2), top + (dips[g] || 0));
 }
 function drawWheelsG(meta, x, wcy, dips) {
-  const wh = A.img['train/wheel_g'], wa = -trainX / D.ART.wheelHubR, hw = wh.width / 2, hh = wh.height / 2;
+  const src = A.img['train/wheel_g'], wa = -trainX / D.ART.wheelHubR, wh = groundVx() > HD.SPIN_V ? HD.spunWheel(src) : src, hw = wh.width / 2, hh = wh.height / 2;
   for (let i = 0; i < meta.wheel_centres_x.length; i++) {
     const cx = Math.round(x + meta.wheel_centres_x[i] - hw) + hw, cy = wcy + (dips[i < 2 ? 0 : 1] || 0);
     ctx.save(); ctx.translate(cx, cy); ctx.rotate(wa); ctx.drawImage(wh, -hw, -hh); ctx.restore();
@@ -6081,7 +6085,7 @@ function drawCouplerG(gx, cy) {   // gx = gap centre x, cy = world y of the buff
   if (ch) ctx.drawImage(ch, Math.round(gx - ch.width / 2), Math.round(cy + 14));
 }
 function drawFrontCarsG(car, b0) {
-  const AR = D.ART, V = AR.v76, tb = A.it['train/tail_body'], oyT = Math.round(GEO.deckY - car.deckY), stretch = Math.sin(trainX * 0.011) * 2 * Math.min(1, trainV * 1.4);
+  const AR = D.ART, V = AR.v76, tb = A.it['train/tail_body'], oyT = Math.round(GEO.deckY - car.deckY), stretch = Math.sin(trainX * swayPace() * 0.011) * 2 * Math.min(1, trainV * 1.4);
   const camX = camSweepOff();
   let prevBob = b0, prevX = AR.tailcarX;
   for (let i = 1; i <= FRONT.n; i++) {
@@ -6102,7 +6106,7 @@ function drawFrontCarsG(car, b0) {
 }
 function drawFrontCars(car, b0) {
   if (newCarOn() && A.it['train/front_seed'] && A.it['train/front_passenger']) return drawFrontCarsG(car, b0);
-  const oy0 = GEO.deckY - car.deckY, AR = D.ART, w = car.img.width, stretch = Math.sin(trainX * 0.011) * 2 * Math.min(1, trainV * 1.4);
+  const oy0 = GEO.deckY - car.deckY, AR = D.ART, w = car.img.width, stretch = Math.sin(trainX * swayPace() * 0.011) * 2 * Math.min(1, trainV * 1.4);
   const camX = camSweepOff();
   let prevBob = b0, prevX = AR.tailcarX;
   for (let i = 1; i <= FRONT.n; i++) {
@@ -6153,7 +6157,7 @@ function drawTrain(b) {
   rect(sx1 - 6, gy - 62, 6, 92, cp ? cp.post : '#2b3037');
   for (const wx of [sx1 - 40, sx1 - 76]) drawWheel(wx, wy - b2, wr, wa);
   ctx.restore();
-  const gap = 26 + Math.sin(trainX * 0.011) * 3.5 * Math.min(1, trainV * 1.4);
+  const gap = 26 + Math.sin(trainX * swayPace() * 0.011) * 3.5 * Math.min(1, trainV * 1.4);
   rect(Lc - gap, gy + 8 + (b2 + b0) / 2, gap, 5, '#1c1f24');
   rect(Lc - gap, gy + 8 + (b2 + b0) / 2 - 3, 4, 11, '#59616d');
   }
@@ -7256,11 +7260,11 @@ function footStep(b, e, dust, pitch) {
   if (!r) { r = { ph: (e.id * 0.137) % 1, d: (e.id * 7) % 25, t: b.time, n: 0 }; footPh.set(e, r); }
   const dt = b.time - r.t; r.t = b.time;
   if (dt > 0 && dt < 0.2) {
-    const rel = Math.max(0, BG.groundSpeed()) * BG.sAtY(e.y) + Math.abs(e.vx || 0);
-    r.ph += dt * rel / D.BG.foot.stride;
+    const rel = groundAtY(e.y) + Math.abs(e.vx || 0);
+    r.ph += dt * Math.min(rel / D.BG.foot.stride, D.BG.foot.maxHz);   // legs have a top rate: at full speed they would blur into a joke
     if (pitch) r.d += Math.min(dt * rel / (e.scale > 1 ? e.scale : 1), pitch * 0.38);
     const n = Math.floor(r.ph * 2);   // two foot contacts per cycle
-    if (n !== r.n) { r.n = n; if (dust && BG.groundSpeed() > D.BG.foot.dustMinV && e.x > 0 && e.x < W) BG.footDust(e.x - 6 + (n & 1) * 12, e.y, rowIdx(e)); }
+    if (n !== r.n) { r.n = n; if (dust && BG.groundSpeed() > D.BG.foot.dustMinV && e.x > 0 && e.x < W) BG.footDust(e.x - 6 + (n & 1) * 12, e.y, rowIdx(e), groundShare(e.y)); }
   }
   return r;
 }
@@ -7493,7 +7497,7 @@ function spawnPlatePiece(px, bobY) {
   fx.fencePcs.push({ x: px - 16, y: top + 72, vy: 40, vx: 20, ang: 0, vang: 2.2, t: 0, landed: false });
   if (fx.fencePcs.length > 8) fx.fencePcs.shift();
 }
-function groundVx() { return bgOn() ? Math.max(0, BG.groundSpeed()) * BG.sAtY(F.groundY) : RUN_LOOK.speed * trainV; }
+function groundVx() { return groundAtY(F.groundY); }
 function updatePlatePieces(dt) {
   const gv = groundVx();
   for (const q of fx.fencePcs) {
@@ -8641,7 +8645,7 @@ function hdLayers(b, m, g) {   // the same draw order as drawWorld
   const calm = scene === 'final' && hdValley();   // arrived at 푸른골: the fight's leftovers are not part of the picture
   const swept = calm || hdValley() || dockRest() || (!!b.trip && b.trip.arrived && !!run && run.day >= D.DAYS_TOTAL);
   const walker = (e) => e.kind === 'ground' && e.st === 'walk', en = calm ? [] : b.enemies;
-  if (!swept) add(zP, false, () => { drawPuddles(b); drawTowMines(b); drawDeckMarks(b, bobY); gearFx.drawScorch(); });
+  if (!swept) add(zP, false, () => { if (bgOn()) BG.drawPuffs('roll'); drawPuddles(b); drawTowMines(b); drawDeckMarks(b, bobY); gearFx.drawScorch(); });
   if (gearFx.hasRope()) add(zP, false, () => gearFx.drawRope());   // the harpoon line: behind the people, as in drawWorld
   const t3 = hdCar3d(g), zC = t3 ? t3.standZ : zP;   // on the 3D car the people and gear stand on the planks, not at its edge
   const person = () => { if (t3) out[out.length - 1].rim = true; };
@@ -8811,7 +8815,7 @@ function skyRow(src, y) {
 }
 function hdSky(zid, noSun, tall = 0) {   // the current sky and far mountains, painted for this eye height (tall: rows painted above the screen)
   const z = D.ZONES[zid], L = RUN_LOOK.layer, hz = hd.hz, t = battle ? battle.time : 0;
-  const cam = trainX - BG.lag(), off = cam * L.far * D.BG.art.farParallax;
+  const cam = (trainX - BG.lag()) * farPace(), off = cam * L.far * D.BG.art.farParallax;
   const zl = HD.zoneLook ? HD.zoneLook(zid) : {}, sk = zl.sky || {};
   const name = tall ? 'sky_tall' : noSun ? 'sky_nosun' : 'sky';
   const key = zl.tunnel && !tall ? nightSkyKey(zl, zid, hz, off, t, noSun) : null;   // the title draws more onto its tall sky: always painted anew
@@ -8963,7 +8967,7 @@ function drawHD(b) {
     train = hdTrainOf(tb);
     tail = { i: 0, wheelX: tb.meta.wheel_centres_x, bogieX: tb.meta.bogie_centres_x };
     if (bgx) dips = [snapPx(Math.max(BG.dip(0), BG.dip(1))), snapPx(Math.max(BG.dip(2), BG.dip(3)))];
-    const stretch = Math.sin(trainX * 0.011) * 2 * Math.min(1, trainV * 1.4), oyT = Math.round(GEO.deckY - tb.meta.deck_y);
+    const stretch = Math.sin(trainX * swayPace() * 0.011) * 2 * Math.min(1, trainV * 1.4), oyT = Math.round(GEO.deckY - tb.meta.deck_y);
     let prevX = AR.tailcarX, prevBob = carBob(0);
     for (let i = 1; i <= 3; i++) {
       const fb = A.it[V6.fronts[(i - 1) % 2]]; if (!fb) continue;
@@ -8978,7 +8982,7 @@ function drawHD(b) {
   const t3 = train && hdCar3d(g);
   if (t3) t3.feet = !b || scene === 'plant' ? [] : (downedFor() >= 0 ? [] : [[b.hero.x, B.heroFeetY() + D.HERO.art.footDropCombat, 17]]).concat(b.comps.map((c) => [c.x, B.compFeetY() + D.HERO.art.footDropCombat, 19]));
   const out = HD.render({
-    hz: hd.hz, w: cv.width, h: cv.height, view, ox, bob: carBob(0), zid, bridge: !!(D.BG && D.BG.zones[zid] && D.BG.zones[zid].bridge),
+    hz: hd.hz, w: cv.width, h: cv.height, view, ox, speed: groundVx(), bob: carBob(0), zid, bridge: !!(D.BG && D.BG.zones[zid] && D.BG.zones[zid].bridge),
     train3d: t3 || null,
     sceneKey: [hd.hz, zid, newCarOn() ? 1 : 0, bgx && BG.groundArt(zid) ? 1 : 0, treeNow(), springNow()].concat(t3 ? [t3.y, t3.depth] : []).join('|'), tree: treeNow(), spring: springNow(), lookZid: hdDawn() ? 'dawn' : null,
     camX: trainX - (bgx ? BG.lag() : 0), trainX, dips, wheelDust, sway: swayOf(carBob(0)), dmg: train ? hdDamage(tb) : null,

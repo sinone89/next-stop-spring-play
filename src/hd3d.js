@@ -17,7 +17,7 @@ import * as ART from './hd3dart.js?v=0.8.6';
 import * as ST from './hd3dstation.js?v=0.8.6';
 import * as TNM from './hd3dtunnelmesh.js?v=0.8.6';
 import * as VA from './hd3dvault.js?v=gfx2';
-import * as HUBC from './hd3dhub.js?v=0.11e';
+import * as HUBC from './hd3dhub.js?v=0.11f';
 import * as WM from './hd3dwarm.js?v=0.8.6';
 const hash = (a, b) => { let h = (a * 374761393 + b * 668265263) | 0; h = (h ^ (h >>> 13)) * 1274126177; return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
 const norm = (v) => { const l = Math.hypot(...v) || 1; return v.map((x) => x / l); };
@@ -1180,14 +1180,83 @@ function desertMeshes(g) {
 }
 function dropScene(b) {
   for (const k of ['parts']) if (b[k]) for (const p of b[k]) freePlate(p);
-  for (const k of ['ground', 'shoulder', 'bankTop', 'bankFront', 'clutter', 'small', 'sleepers', 'rails', 'joints', 'grass', 'deck', 'puff', 'rags']) free(b[k]);
+  for (const k of ['ground', 'shoulder', 'bankTop', 'bankFront', 'clutter', 'small', 'sleepers', 'smear', 'rails', 'joints', 'grass', 'deck', 'puff', 'rags']) free(b[k]);
   for (const m of b.under || []) free(m);
+  for (const it of b.pass || []) free(it.m);
   for (const m of Object.values(b.bridge || {})) free(m);
   for (const T of [b.tunnel, b.join]) if (T) tun().dispose(T);
   if (b.vault) { free(b.vault.m); free(b.vault.fan); free(b.vault.dust); }
   if (b.hub) { b.hub.meshes.forEach((v) => free(v.m)); if (b.hub.bogie) free(b.hub.bogie.m); if (b.hub.bridge) free(b.hub.bridge.m); }
 }
 let vaultKept = null;
+export const SMEAR_V = 540;   // px/s of the lane: faster than this the sleepers are drawn blurred (30 pictures a second turns them backwards near 690)
+const SMEAR_P = 1840;
+export const SPIN_V = 220;   // faster than this the wheel holes would seem to turn backwards: the wheel is drawn blurred by its own turning
+const spun = new Map();
+export function spunWheel(img) {
+  let c = spun.get(img); if (c) return c;
+  c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
+  const x = c.getContext('2d'), hw = img.width / 2, hh = img.height / 2;
+  for (let i = 0; i < 24; i++) {
+    x.save(); x.globalAlpha = 1 / (i + 1); x.translate(hw, hh); x.rotate((i * Math.PI) / 12); x.drawImage(img, -hw, -hh); x.restore();
+  }
+  const r = Math.min(hw, hh);
+  x.globalCompositeOperation = 'source-atop'; x.lineWidth = Math.max(2, r * 0.16);
+  x.strokeStyle = 'rgba(222,208,184,0.85)'; x.beginPath(); x.arc(hw, hh, r * 0.6, -0.45, 0.45); x.stroke();
+  x.strokeStyle = 'rgba(20,16,14,0.55)'; x.beginPath(); x.arc(hw, hh, r * 0.6, 2.7, 3.6); x.stroke();
+  spun.set(img, c);
+  return c;
+}
+const PASS_P = 5200;
+const PASS = {
+  home: { back: [[0, 'pole'], [1500, 'signal'], [3350, 'sign']], front: [[700, 'stub'], [2900, 'drift'], [4100, 'stub']] },
+  sand: { back: [[200, 'lean'], [1900, 'sign'], [3500, 'lean']], front: [[900, 'drift'], [3100, 'stub']] },
+  storm: { back: [[100, 'lamp'], [1750, 'signal'], [3600, 'lamp']], front: [[800, 'rail'], [2600, 'rail'], [4300, 'rail']] },
+  star: { back: [[0, 'pillar'], [1350, 'pillar'], [2900, 'pillar'], [4000, 'pillar']], front: [] },
+  warm: { back: [[300, 'wood'], [2100, 'sign'], [3700, 'wood']], front: [[1100, 'fence'], [4000, 'fence']] },
+};
+function passMesh(g, kind, front) {
+  const b = new Builder(), G = CAM.groundY, z = front ? -262 : g.zFarRail + 60;
+  const post = (x0, x1, top, col, lean) => {   // a standing post; lean = how far its head is pushed along
+    const l = lean || 0;
+    b.quad([[x0 + l, top, z], [x1 + l, top, z], [x1, G, z], [x0, G, z]], [0, 0, -1], null, col);
+  };
+  const box = (x0, x1, y0, y1, col, top, dz) => b.box(x0, x1, y0, y1, z - (dz || 0), z + 8, col, top || col);
+  const wood = [0.30, 0.20, 0.13], wood2 = [0.46, 0.32, 0.20], iron = [0.13, 0.12, 0.13], iron2 = [0.30, 0.29, 0.31], stone = [0.17, 0.16, 0.19], paint = [0.72, 0.52, 0.16];
+  if (kind === 'pole' || kind === 'wood') {
+    post(-7, 7, 232, wood); post(-7, -3, 232, wood2);
+    box(-44, 44, 248, 257, wood, wood2); box(-30, 30, 276, 283, wood, wood2);
+    for (const x of [-40, -22, 16, 36]) box(x, x + 5, 238, 248, iron2);
+  } else if (kind === 'lean') {
+    post(-7, 7, 268, wood, 46); box(10, 94, 282, 291, wood, wood2);
+  } else if (kind === 'signal') {
+    post(-5, 5, 300, iron); box(-17, 17, 282, 350, iron, iron2, 4);
+    box(-8, 8, 290, 306, [2.2, 0.35, 0.22], null, 6); box(-8, 8, 324, 340, [0.22, 0.20, 0.20], null, 6);
+    box(-13, 13, 420, 428, iron2);
+  } else if (kind === 'sign') {
+    post(-32, -24, 420, iron); post(26, 34, 420, iron); box(-48, 50, 372, 436, iron2, null, 2); box(-42, 44, 378, 430, paint, null, 4);
+    for (let i = 0; i < 4; i++) b.quad([[-30 + i * 20, 384, z - 6], [-20 + i * 20, 384, z - 6], [-34 + i * 20, 424, z - 6], [-44 + i * 20, 424, z - 6]], [0, 0, -1], null, iron);
+  } else if (kind === 'lamp') {
+    post(-6, 6, 262, iron); box(-6, 44, 262, 271, iron, iron2); box(30, 52, 270, 288, iron2, null, 4); box(34, 48, 286, 294, [2.0, 1.45, 0.6], null, 5);
+    box(-13, 13, 540, G, iron2);
+  } else if (kind === 'pillar') {
+    box(-20, 20, 120, G, stone, null, 4); box(-20, -12, 120, G, [0.26, 0.25, 0.29], null, 6);
+    box(-27, 27, 250, 268, stone, [0.30, 0.29, 0.33], 8); box(-7, 7, 332, 352, [2.1, 1.35, 0.55], null, 9);
+  } else if (kind === 'stub') {   // a distance post. The front things stay under the enemies' feet: 66 px of them at the very bottom of the picture
+    post(-6, 6, G - 62, [0.50, 0.47, 0.42]); post(-6, -3, G - 62, [0.66, 0.62, 0.54]); box(-8, 8, G - 66, G - 60, iron2, null, 2); box(-7, 7, G - 50, G - 45, paint, null, 2);
+  } else if (kind === 'drift') {   // a broken fence
+    for (const [x, h, l] of [[-70, 60, 14], [-18, 46, -6], [34, 64, 18], [78, 30, 4]]) post(x - 6, x + 6, G - h, wood, l);
+    box(-82, 58, G - 38, G - 31, wood2, null, 2);
+  } else if (kind === 'fence') {
+    for (const x of [-90, 0, 90]) post(x - 7, x + 7, G - 60, wood);
+    box(-98, 98, G - 52, G - 43, wood2, null, 2); box(-98, 98, G - 28, G - 19, wood2, null, 2);
+  } else if (kind === 'rail') {   // the bridge's side rail: a long run of it (a short piece read as a table)
+    for (let x = -360; x <= 360; x += 90) post(x - 4, x + 4, G - 52, iron);
+    box(-366, 366, G - 56, G - 51, iron2, [0.46, 0.44, 0.46], 2); box(-366, 366, G - 28, G - 25, iron, null, 2);
+  }
+  return mesh(b);
+}
+
 function buildScene(g, F) {
   if (built.vault) { if (vaultKept && vaultKept !== built) dropScene(vaultKept); vaultKept = built; }
   else dropScene(built);
@@ -1216,6 +1285,23 @@ function buildScene(g, F) {
   b = new Builder();
   for (let x = X0; x < X1; x += 46) b.box(x, x + 24, CAM.bankY - 5, CAM.bankY, g.zRail - 15, g.zFarRail + 15, [0.25, 0.19, 0.15], [0.45, 0.36, 0.28]);
   out.sleepers = mesh(b);
+  b = new Builder();
+  {
+    const top = CAM.bankY - 5, z0s = g.zRail - 12, z1s = g.zFarRail + 12, depth = z1s - z0s;
+    b.box(X0 - SMEAR_P, X1, top, CAM.bankY, z0s, z1s, [0.22, 0.175, 0.14], [0.36, 0.29, 0.23]);
+    let seed = 7;
+    const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    for (let row = 0; row < 7; row++) {   // the streaks repeat every SMEAR_P, so the wrap shows no seam
+      const za = z0s + (depth * row) / 7, list = [];
+      for (let x = rnd() * 120; x < SMEAR_P - 60; ) { const len = 40 + rnd() * 110; list.push([x, Math.min(len, SMEAR_P - x), rnd() < 0.55]); x += len + 25 + rnd() * 130; }
+      for (let base = X0 - SMEAR_P; base < X1; base += SMEAR_P) {
+        for (const [x, len, dark] of list) if (base + x < X1) b.box(base + x, Math.min(X1, base + x + len), top - 0.3, top, za + 2, za + depth / 7 - 3, dark ? [0.24, 0.19, 0.15] : [0.47, 0.38, 0.30]);
+      }
+    }
+  }
+  out.smear = mesh(b);
+  const PS = PASS[F.zid];
+  if (PS) out.pass = ['back', 'front'].flatMap((row) => PS[row].map(([x, kind]) => ({ x, front: row === 'front', m: passMesh(g, kind, row === 'front') })));
   b = new Builder();
   for (const zr of [g.zRail, g.zFarRail]) {
     b.box(X0, X1, CAM.railY + 2.4, CAM.bankY - 4, zr - 1.5, zr + 3, [0.30, 0.31, 0.35]);          // web
@@ -1288,7 +1374,9 @@ function buildScene(g, F) {
     const kR = 1 / g.s(g.zRail), R = T.wheelR;
     out.wheelCy = CAM.railScreen - R;                                   // screen y of an axle: the wheel stands on the rail
     const w = T.wheelImg;
-    out.wheel = keep(plate(g, w, Math.round(640 - w.width / 2), Math.round(out.wheelCy - w.height / 2), g.zRail, 5));
+    const wx = Math.round(640 - w.width / 2), wy = Math.round(out.wheelCy - w.height / 2);
+    out.wheel = keep(plate(g, w, wx, wy, g.zRail, 5));
+    out.wheelFast = keep(plate(g, spunWheel(w), wx, wy, g.zRail, 5));
     out.wheelAxle = g.world(640, out.wheelCy, g.zRail);
     const bg = T.bogieImg, zb = g.zNear + 3;
     out.bogie = keep(plate(g, bg, Math.round(640 - bg.width / 2), Math.round(out.wheelCy - T.bogieTopOff), zb, 8));
@@ -1568,7 +1656,7 @@ function painterOf() {
   painter = false;
   if (typeof Worker !== 'function' || typeof OffscreenCanvas !== 'function') return painter;
   try {
-    painter = new Worker('src/floorpaint.js?v=0.11e', { type: 'module' });
+    painter = new Worker('src/floorpaint.js?v=0.11f', { type: 'module' });
     painter.onmessage = (e) => {
       const { key, out } = e.data;
       if (key.startsWith('valley|')) { valleyMade.set(key, out); return; }   // bitmaps: drawn as they are
@@ -1669,6 +1757,10 @@ export function render(F) {
   const bgView = [a, tx, ty];
   const trView = (bob) => { const v = [a, tx + a * F.ox, ty + a * bob]; v.shift = F.ox / g.s(g.zNear); return v; };
   const wrap = (v, p) => ((v % p) + p) % p;
+  const sleeperRow = (P, view, tint) => {
+    const fast = (F.speed || 0) > SMEAR_V, p = fast ? SMEAR_P : 46;
+    draw(P, fast ? built.smear : built.sleepers, { view, off: [wrap(F.camX, p) - (fast ? 0 : p), 0, 0], tint });
+  };
   const props = [], zs = laneDepths(g);
   const br = built.bridge;   // over a gorge there is no ground to stand props on
   const vt = F.vault ? built.vault : null, vtX = vt ? -F.vault.cam / g.s(g.zPeople) : 0;   // inside the vault station: the cave stands still in the world
@@ -1698,7 +1790,7 @@ export function render(F) {
     for (const m of [built.ground, built.shoulder]) draw(P, m, { view, tex: gravel.ground, ground: gScroll, tint: dim });
     draw(P, built.bankTop, { view, tex: bankTex, off: slide, tint: dim });
     draw(P, built.bankFront, { view, tex: gravel.bank, off: slide, tint: dim });
-    draw(P, built.sleepers, { view, off: [wrap(F.camX, 46) - 46, 0, 0], tint: dim });
+    sleeperRow(P, view, dim);
     draw(P, built.rails, { view, tint: dim });
     draw(P, built.joints, { view, off: [wrap(F.camX, 240) - 240, 0, 0], tint: dim });
     if (doorAt) gl.uniform4f(P.u_door, 0, 0, 0, 0);
@@ -1792,7 +1884,12 @@ export function render(F) {
       draw(P, built.small, { view: bgView, tex: smallTex, off: [wrap(F.camX, SMALL_P) - SMALL_P / 2, 0, 0] });
       draw(P, built.rags, { view: bgView, tex: smallTex, off: [wrap(F.camX, SMALL_P) - SMALL_P / 2, 0, 0], sway: [1.8, F.trainX * 0.031, 1] });
     }
-    draw(P, built.sleepers, { view: bgView, off: [wrap(F.camX, 46) - 46, 0, 0] });
+    if (F.speed != null && !vt && built.pass && !sg) for (const it of built.pass) {
+      const x = wrap(F.camX + it.x, PASS_P) - 1100;
+      if (x < -500 || x > 1900 || (dk && !it.front && Math.abs(x - dockX) < (DOCK_W / 2 + 260) / g.s(dk.z)) || (portalX !== null && x >= portalX - 40)) continue;
+      draw(P, it.m, { view: bgView, off: [x, 0, 0] });
+    }
+    sleeperRow(P, bgView);
     draw(P, built.rails, { view: bgView });
     draw(P, built.joints, { view: bgView, off: [wrap(F.camX, 240) - 240, 0, 0] });
     if (sh && !br && (!built.dunes || built.meadow) && !tn && !vt) draw(P, built.grass, { tex: grassTex, off: [wrap(F.camX, 2200) - 1100, 0, 0] });
@@ -1836,10 +1933,12 @@ export function render(F) {
         const z = g.zRail - 6, k = 1 / g.s(z);
         for (let j = 0; j < car.wheelX.length; j++) {
           const sx = T.x + car.wheelX[j], dip = dips ? dips[j < 2 ? 0 : 1] : 0;
-          for (let q = 0; q < 3; q++) {   // a low tail of it behind each wheel
-            const p = (F.trainX * 0.012 + q / 3 + j * 0.37) % 1, size = Math.round((3.4 - 1.8 * p) * amt); if (size < 1) continue;
-            const [X, Y] = g.world(Math.round(sx + 10 + 64 * p), Math.round(517 - 9 * p + dip - size / 2), z);
-            draw(P, built.puff, { view: bgView, off: [X, Y, z], scl: [size * k, size * k, 1], tint: [0.95 - 0.3 * p, 0.74 - 0.24 * p, 0.6 - 0.2 * p] });
+          for (let q = 0; q < 3; q++) {   // a low tail of it behind each wheel (the long dust behind the car is bg25d's)
+            const u = F.trainX * 0.006 + q / 3 + j * 0.37, p = u % 1, r = Math.abs(Math.sin((Math.floor(u) + q * 3 + j * 7) * 12.9898)); if (amt < 0.35) continue;
+            for (let n = 0; n < 2; n++) {   // two small grains, never the same path twice
+              const size = n || p > 0.5 ? 1 : 2, [X, Y] = g.world(Math.round(sx + 10 + 64 * p + (n ? 9 * r - 6 : 8 * r)), Math.round(517 - (4 + 10 * r) * p + dip - size / 2 - (n ? 2 * r : 0)), z);
+              draw(P, built.puff, { view: bgView, off: [X, Y, z], scl: [size * k, size * k, 1], tint: [0.72 - 0.2 * p, 0.56 - 0.17 * p, 0.45 - 0.14 * p] });
+            }
           }
         }
       };
@@ -1851,9 +1950,10 @@ export function render(F) {
           const rot = [-F.trainX / T.hubR, ax[0], ax[1]];
           const clip = !sh && built.t3 && car === F.tail;
           if (clip) { gl.enable(gl.SCISSOR_TEST); gl.scissor(0, 0, ww, Math.round((720 - built.t3.y - 1) * wh / 720)); }
-          plateDraw(built.wheel, { view: trView(dip), off: [X, 0, g.zFarRail - g.zRail], rot, tint: FAR });
+          const W = (F.speed || 0) > SPIN_V ? built.wheelFast : built.wheel;
+          plateDraw(W, { view: trView(dip), off: [X, 0, g.zFarRail - g.zRail], rot, tint: FAR });
           if (clip) gl.disable(gl.SCISSOR_TEST);
-          plateDraw(built.wheel, { view: trView(dip), off: [X, 0, -1], rot, tint: ONE });
+          plateDraw(W, { view: trView(dip), off: [X, 0, -1], rot, tint: ONE });
         }
       };
       const bogies = (car, dx, dips, sway) => {

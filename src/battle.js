@@ -675,7 +675,7 @@
     b.gv += (tg - b.gv) * Math.min(1, D.GROUND.ease * dt);
     if (Math.abs(tg - b.gv) < 0.003) b.gv = tg;
   }
-  function groundVxAt(b, k) { return D.GROUND.px * b.gv * (k == null ? D.GROUND.laneK : k); }   // px/s the lane under the enemies slides backwards (to the right)
+  function groundVxAt(b, k) { return D.GROUND.px * (D.GROUND.boost || 1) * b.gv * (k == null ? D.GROUND.laneK : k); }   // px/s the lane under the enemies slides backwards (to the right)
   function castMine(b, q, m) {
     if (b.towMines.filter(function (x) { return !x.dead; }).length >= q.eff.max) return false;
     let near = null;

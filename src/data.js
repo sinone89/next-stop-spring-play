@@ -2,7 +2,7 @@
   'use strict';
   const D = {};
 
-  D.VER_TAG = '0.11e';                     // v0.7: the one place to bump per release; index.html's ?v= tags must match (a test checks it)
+  D.VER_TAG = '0.11f';                     // v0.7: the one place to bump per release; index.html's ?v= tags must match (a test checks it)
   D.VERSION = 'v' + D.VER_TAG;
 
   D.SAVE_VERSION = 4;   // v0.8b: village.stats / village.unlocked (version 3 saves are migrated once, see core.migrateSaves)
@@ -242,7 +242,7 @@ D.ART.gearMouth = { grenade: [26, -27], harpoonL: [49, -5] };
   D.CUTIN = { inT: 0.25, stay: 1.4, outT: 0.25, bossStay: 1.7, bossWait: 1.1, bossBandY: 150, darkT: 0.3, darkA: 0.45, stampBig: 0.08, stampShake: 0.14, faceSx: 0, faceSy: 0, faceW: 222, faceH: 112, faceX: 128, bandY: 280, bandH: 84, arriveStay: 0.8, arriveFade: 0.4 };
   D.HIT5 = { bigFrac: 0.04, pushT: 0.12, flashT: 0.12, lean: 3, leanH: 100, tintA: 0.45, brace: 7, braceHold: 0.12, braceDustT: 0.22, braceFoot: 10, vigHp: 0.25, vigHz: 1, vigA: 0.55 };
   D.STOPFEEL = { endK: 0.1, lurchPx: 2, lurchT: 0.28, stopAt: 0.92 };
-  D.GROUND = { px: 380, laneK: 1.25, slow: 0.22, ease: 1.6, blockedK: 0.35 };
+  D.GROUND = { px: 760, ref: 380, boost: 1, laneK: 1, slow: 0.22, ease: 1.6, blockedK: 0.35 };
   D.ART.gearKick = { px: 2, t: 0.08 };
   D.ART.gearRecoil = { turret: [1, 0.05], grenade: [6, 0.22], harpoonL: [7, 0.25], flame: [1, 0.06], fuelcan: [4, 0.18], mine: [4, 0.18] };
   D.ART.gearLight = {
@@ -289,15 +289,15 @@ D.ART.gearMouth = { grenade: [26, -27], harpoonL: [49, -5] };
     cacheMax: 96,
     lag: { gain: 0.05, max: 26, rate: 4 },
     clack: { kick: 22, kickSp: 14, spring: 900, damp: 20, minV: 20, bobMul: 0.35, hist: 0.3, crewDelay: 0.04 },
-    wake: { rate: 46, cap: 60 },
-    lines: { count: 26, minV: 150, span: 400, maxLen: 110, ash: 70 },
-    wind: { amp: 2.2, rows: 34, hz: 11 },
+    wake: { rate: 46, cap: 60, roll: 30, rollV: 420, rollCap: 36 },   // roll = low dust puffs a second dragged behind the car at full speed (none below rollV px/s)
+    lines: { count: 18, minV: 300, span: 400, maxLen: 150, ash: 70 },   // wind streaks: none under 300 px/s, about 20 at full speed (so a slowed train is plain to see)
+    wind: { amp: 3.2, rows: 34, hz: 11 },
     arrive: { sw: 560, signDx: 70, signSc: 1.0, lane: 0.9, stopFrac: 0.35, stopX: 240, dur: 1.2, hold: 3.0, skipAfter: 0.7, cam: { s: 1.2, inT: 0.7, fromX: 260, toX: 900, y: 430, panAt: 0.5, panT: 2.3 }, plateDx: 320, plateChainCut: 20,   // v0.7.7: platform right end = stopX+sw/2 = 520 = tail rear (480) + 40; the name plate is moved clear of the hero (plateDx), the platform is not
       bayPitch: 212, stripDy: -22, bayDy: 4, plateDy: 30, plateTextDy: 42 },   // v0.7.6 art: bays overlap by 30 px so the shared pillar lines up; plate hangs under the roof between them
     drift: { tileW: 1280, n: 6, h: 110, ry: [14, 30], y1: 60, y2: 170, sp1: 0.12, sp2: 0.22, a1: 0.5, a2: 0.55, wind: 6, hiMix: 0.5, loMix: 0.45, veilMix: 0.45, veilH: 130, veilA: 0.25 },   // v0.7.6 code sky haze (no sky art needed)
-    foot: { stride: 150, dustMinV: 150 },   // ground-beast run: px of ground that pass under the feet in one run cycle; dust only above this ground speed
+    foot: { stride: 150, dustMinV: 150, maxHz: 4.4 },   // ground-beast run: px of ground that pass under the feet in one run cycle (at most maxHz cycles a second); dust only above this ground speed
     bridgeDrop: 44,
-    rail: { front: 5, back: 4, gravel: 9, dipPx: 1, dipT: 0.06, sparkMin: 0.5, sparkMax: 1.5, sparkBrake: 6, sparkLife: 0.1 },
+    rail: { front: 5, back: 4, gravel: 9, dipPx: 1, dipT: 0.06, sparkMin: 0.5, sparkMax: 1.5, sparkBrake: 6, sparkLife: 0.1, hitV: 540, hitChance: 0.1, smearV: 540 },
     plant: { s: 0.86, gap: 100 },
     ground: { rutS: [1.14, 1.34], rutCell: 260, rutA: 0.3, grassS: [1.22, 1.45], grassCell: 56, grassDens: 0.55, grassCol: 'rgba(150,128,84,0.6)' },
     vary: { kMin: 0.8, kMax: 1.2, treeKMax: 1.25, aMin: 0.92 },   // v0.7.5 (4-5/4-6): per-prop scale, mirror and a little see-through (about -8% brightness) by the lane seed
@@ -569,7 +569,7 @@ D.ART.gearMouth = { grenade: [26, -27], harpoonL: [49, -5] };
     { id: 'grenade',  name: '유탄 발사기',    kind: 'attack',  tags: ['explosion'], rarity: 'common', interval: 3.5,  scale: 'mul', scaleKeys: ['dmg'],
       eff: { dmg: 42, radius: 100 },
       desc: '{interval}초마다 적이 가장 몰린 곳을 터뜨린다' },
-    { id: 'mine',     name: '지뢰 투하기',    kind: 'attack',  tags: ['explosion'], rarity: 'common', interval: 5,    scale: 'mul', scaleKeys: ['dmg'],
+    { id: 'mine',     name: '지뢰 투하기',    kind: 'attack',  tags: ['explosion'], rarity: 'common', interval: 7,    scale: 'mul', scaleKeys: ['dmg'],   // 12-29: 5 -> 7 with the faster ground (GROUND.px 760): a mine now sweeps back over more enemies
       eff: { dmg: 221, radius: 95, max: 2 },
       desc: '지뢰를 {max}개까지 깔아 둔다. 밟은 적은 터진다' },
     { id: 'fuelcan',  name: '연료통 투하기',  kind: 'attack',  tags: ['explosion'], rarity: 'epic',   interval: 14,   scale: 'mul', scaleKeys: ['dmg'],

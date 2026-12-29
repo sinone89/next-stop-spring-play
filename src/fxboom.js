@@ -1,6 +1,6 @@
-import { takePicture } from './fxsheet.js?v=0.11e';
-import { FRAMES, SETS, SHAPES, TURNS, blastSize, frameAt, bodyFrame, dustFrame, spoutFrame, bitFrame } from './fxblast.js?v=0.11e';
-import { take as takeFall } from './fxfall.js?v=0.11e';
+import { takePicture } from './fxsheet.js?v=0.11f';
+import { FRAMES, SETS, SHAPES, TURNS, blastSize, frameAt, bodyFrame, dustFrame, spoutFrame, bitFrame } from './fxblast.js?v=0.11f';
+import { take as takeFall } from './fxfall.js?v=0.11f';
 
 const SUNK = [0, 0, 0, 0.2, 0.3, 0.45, 0.6, 0.75, 0.9, 1, 1, 1, 1, 1];   // how far each frame is hidden by blowing sand
 
@@ -143,7 +143,7 @@ export function prewarm(ground) {
   warmed = true;
   if (typeof Worker !== 'function') return warmHere();
   try {
-    const helper = new Worker('src/fxbake.js?v=0.11e', { type: 'module' });
+    const helper = new Worker('src/fxbake.js?v=0.11f', { type: 'module' });
     helper.onmessage = (e) => {
       const m = e.data;
       if (!m) return helper.terminate();

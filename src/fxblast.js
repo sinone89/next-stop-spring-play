@@ -1,4 +1,4 @@
-import { baked } from './fxsheet.js?v=0.11e';
+import { baked } from './fxsheet.js?v=0.11f';
 
 export const DUR = [0.035, 0.045, 0.05, 0.06, 0.06, 0.065, 0.07, 0.075, 0.08, 0.085, 0.09, 0.1, 0.11, 0.12];   // s, each frame
 export const FRAMES = DUR.length, SETS = 3;
