@@ -1,6 +1,6 @@
-import * as FALLFX from './fxfall.js?v=0.12';   // the shot-down glider
+import * as FALLFX from './fxfall.js?v=0.12a';   // the shot-down glider
 export function fallBegin(q, groundY, id) { FALLFX.begin(q, groundY, id); }
-export function fallStep(q, dt, vx, u) { FALLFX.step(q, dt, vx, u); }
+export function fallStep(q, dt, vx, u, gvx) { FALLFX.step(q, dt, vx, u, gvx); }
 
 
 export const HIT = { knockT: 0.13, markT: 0.11, whiteGap: 0.16, whiteT: 0.035, whiteA: 0.13, bossWhiteA: 0.12, bossGap: 0.15, keep: 3, pull: 0.55 };

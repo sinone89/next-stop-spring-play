@@ -17,9 +17,9 @@ function disc(c, x, y, r, col) {   // a blocky disc
   for (let dy = -R; dy < R; dy += PX) { const w = snap(Math.sqrt(Math.max(0, R * R - (dy + PX / 2) * (dy + PX / 2)))); if (w > 0) c.fillRect(snap(x) - w, snap(y) + dy, w * 2, PX); }
 }
 function noise(a, b) { const s = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return s - Math.floor(s); }
-import { planBoom, drawBoom, prewarm, KINDS } from './fxboom.js';
-import { drawStream, warmStream } from './fxflame.js?v=0.12';
-import './fxfire.js?v=0.12';   // 이그네아의 바닥 불(window.I4FIRE, skillview.js 가 쓴다)
+import { planBoom, drawBoom, prewarm, ride, KINDS } from './fxboom.js';
+import { drawStream, warmStream } from './fxflame.js?v=0.12a';
+import './fxfire.js?v=0.12a';   // 이그네아의 바닥 불(window.I4FIRE, skillview.js 가 쓴다)
 import { dotsOf, widthOf, heightOf, put, putPart } from './dots.js';
 export function markHalf(rw, rh) { return Math.max(14, Math.min(40, Math.round(Math.max(rw, rh)) + 4)); }
 
@@ -612,10 +612,10 @@ export function createGearFx(h) {
   }
   function drawScorch() {
     if (!booms.length) return;
-    const ground = D.FIELD.groundY, vx = h.groundVx();
+    const ground = D.FIELD.groundY;
     for (const e of booms) {
       if (e.y < ground - 96 || e.plan.kind === 'mini') continue;
-      const x = Math.round(e.x + vx * e.t), a = ramp01((e.life - e.t) / 0.5), rx = e.r * 0.52, ry = Math.max(6, Math.round(rx * 0.2));
+      const x = Math.round(e.x + (e.plan.flow || 0)), a = ramp01((e.life - e.t) / 0.5), rx = e.r * 0.52, ry = Math.max(6, Math.round(rx * 0.2));
       if (x - rx * 1.3 > D.SCREEN.W) continue;
       for (let dy = -ry; dy <= ry; dy++) {
         let from = 0, tone = 0;
@@ -706,7 +706,7 @@ export function createGearFx(h) {
     for (const c of contacts) c.t += dt;
     contacts = contacts.filter(function (c) { return c.t < c.life; });
     if (fenceQuiet > 0) fenceQuiet -= dt;
-    for (const e of booms) e.t += dt;
+    if (booms.length) { const vx = h.groundVx(); for (const e of booms) { const was = Math.max(0, e.t); e.t += dt; ride(e.plan, was, Math.max(0, e.t), vx, D.FIELD.groundY); } }
     booms = booms.filter(function (e) { return e.t < e.life; });
     for (const k of knocks) k.t += dt;
     knocks = knocks.filter(function (k) { return k.t < k.life && !k.e.dead; });

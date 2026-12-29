@@ -1,6 +1,6 @@
-import { takePicture } from './fxsheet.js?v=0.12';
-import { FRAMES, SETS, SHAPES, TURNS, blastSize, frameAt, bodyFrame, dustFrame, spoutFrame, bitFrame } from './fxblast.js?v=0.12';
-import { take as takeFall } from './fxfall.js?v=0.12';
+import { takePicture } from './fxsheet.js?v=0.12a';
+import { FRAMES, SETS, SHAPES, TURNS, blastSize, frameAt, bodyFrame, dustFrame, spoutFrame, bitFrame } from './fxblast.js?v=0.12a';
+import { take as takeFall } from './fxfall.js?v=0.12a';
 
 const SUNK = [0, 0, 0, 0.2, 0.3, 0.45, 0.6, 0.75, 0.9, 1, 1, 1, 1, 1];   // how far each frame is hidden by blowing sand
 
@@ -33,6 +33,21 @@ export function planBoom(x, y, r, kind, seed, ground) {
 }
 
 const BIT_G = 980;
+const SMOKE_LAG = 0.18;   // the smoke body starts drifting this long after the blast
+
+function flight(P, b, ground) {
+  const y0 = Math.min(P.cy, ground - 12), floor = ground - 3;
+  const land = (-b.vy + Math.sqrt(b.vy * b.vy + 2 * BIT_G * Math.max(0, floor - y0))) / BIT_G;
+  const up = (b.vy + BIT_G * land) * 0.3;
+  return { y0, floor, land, up, air: 2 * up / BIT_G };
+}
+
+export function ride(P, was, now, vx, ground) {
+  const gone = (from) => vx * (Math.max(from, now) - Math.max(from, was));
+  P.flow = (P.flow || 0) + gone(0);
+  P.late = (P.late || 0) + gone(SMOKE_LAG);
+  for (const b of P.bits) { const f = flight(P, b, ground); b.ride = (b.ride || 0) + gone(f.land + f.air); }
+}
 
 function throwLight(c, P, T, o) {   // the light it throws, added to the scene
   if (T >= 0.24 || KINDS[P.kind].small || o.flash === 0) return;
@@ -51,16 +66,16 @@ function throwLight(c, P, T, o) {   // the light it throws, added to the scene
 
 const EMBER = ['#ffd843', '#ff9a1e', '#e9521a', '#a62a18'];
 function drawPieces(c, P, t, stay, vx, ground) {
-  const x0 = P.cx, y0 = Math.min(P.cy, ground - 12), floor = ground - 3, a0 = c.globalAlpha;
+  const x0 = P.cx, a0 = c.globalAlpha;
   for (let i = 0; i < P.bits.length; i++) {
     const b = P.bits[i];
-    const land = (-b.vy + Math.sqrt(b.vy * b.vy + 2 * BIT_G * Math.max(0, floor - y0))) / BIT_G;
-    const up = (b.vy + BIT_G * land) * 0.3, air = 2 * up / BIT_G;
+    const { y0, floor, land, up, air } = flight(P, b, ground);
+    const rest = P.floor ? 0 : b.ride !== undefined ? b.ride : vx * Math.max(0, t - land - air);   // lying still: with the ground
     let x, y;
     if (t < land) { x = x0 + b.vx * t; y = y0 + b.vy * t + BIT_G / 2 * t * t; }
     else {
       const u = t - land, v = Math.min(u, air);
-      x = x0 + b.vx * (land + v * 0.35) + vx * Math.max(0, u - air);
+      x = x0 + b.vx * (land + v * 0.35) + rest;
       y = floor - (u < air ? up * u - BIT_G / 2 * u * u : 0);
     }
     const hot = t < land + 0.12 && t < 0.45 + b.spin * 0.2;
@@ -93,12 +108,13 @@ export function drawBoom(c, P, time, o) {
   const a0 = c.globalAlpha, seen = (x, hid) => o.sand ? 1 - (1 - Math.pow(o.sand(x), 1.35)) * hid : 1;
   if (time > 0.085 && time < 0.2) drawPieces(c, P, time, K.stay, vx, G);   // at first the iron is still inside the ball
   const earth = (pic, x) => { if (!pic) return; c.globalAlpha = a0 * seen(x, 1); c.drawImage(pic.img, x - pic.ox, G - pic.oy, pic.img.width, pic.img.height); };
-  const drift = x0 + Math.round(vx * 0.35 * time);
+  const drift = x0 + Math.round(P.floor ? 0 : P.flow !== undefined ? P.flow : vx * time);   // on the ground: with the ground
   if (f >= 0 && P.low && K.dust) earth(dustFrame(P.size, P.set, f), drift);
   const spout = f >= 0 && P.low && K.spout ? spoutFrame(P.size, P.set, f) : null;
   if (f < 7) earth(spout, drift);
   if (f >= 0) {
-    const pic = bodyFrame(P.size, P.set, f, K.style), x = x0 + Math.round(vx * 0.35 * Math.max(0, time - 0.18));   // the smoke hangs while the train goes on
+    const gone = P.floor ? 0 : P.late !== undefined ? P.late : vx * Math.max(0, time - SMOKE_LAG);
+    const pic = bodyFrame(P.size, P.set, f, K.style), x = x0 + Math.round(gone * 0.35);   // the risen smoke hangs while the train goes on
     const w = pic.img.width, top = y0 - pic.oy, h = Math.max(1, Math.min(pic.img.height, G + 6 - top));
     c.globalAlpha = a0 * seen(x, SUNK[f]);
     c.drawImage(pic.img, 0, 0, w, h, x - pic.ox, top, w, h);
@@ -145,7 +161,7 @@ export function prewarm(ground) {
   warmed = true;
   if (typeof Worker !== 'function') return warmHere();
   try {
-    const helper = new Worker('src/fxbake.js?v=0.12', { type: 'module' });
+    const helper = new Worker('src/fxbake.js?v=0.12a', { type: 'module' });
     helper.onmessage = (e) => {
       const m = e.data;
       if (!m) return helper.terminate();

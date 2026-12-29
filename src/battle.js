@@ -788,6 +788,7 @@
     if (fresh) { p = { id: b.nextMineId++, x: x, half: FX.oilStripHalf, lit: true, dead: false }; b.puddles.push(p); }
     const ff = FX.floorFire[Math.min(3, q.lv)];
     p.t = p.dur = ff.dur;
+    p.drift = 0;   // 다시 뿌리면 뒤끝 아래의 줄로 돌아온다
     p.burn = ff.dps * b.tune.bulletDmgMul;
     b.events.push({ t: 'oilDrop', id: p.id, x: x, w: p.half * 2, dur: p.dur, refresh: !fresh });
     if (fresh) b.events.push({ t: 'oilIgnite', id: p.id, x: x, w: p.half * 2 });
@@ -796,9 +797,10 @@
     for (const p of b.puddles) {
       if (p.dead) continue;
       p.t -= dt;
+      if (p.t < 0.5) p.drift = (p.drift || 0) + groundVxAt(b) * Math.min(dt, 0.5 - p.t);
       for (const e of b.enemies) {
         if (e.dead || e.kind !== 'ground' || e.st === 'deck') continue;
-        if (Math.abs(e.x - p.x) <= p.half + e.w / 2) { b.stats.help.floor += dt; igniteTarget(b, e, p.burn, FX.oilIgniteT, false); }
+        if (Math.abs(e.x - p.x - (p.drift || 0)) <= p.half + e.w / 2) { b.stats.help.floor += dt; igniteTarget(b, e, p.burn, FX.oilIgniteT, false); }
       }
       if (p.t <= 0) { p.dead = true; b.events.push({ t: 'oilEnd', id: p.id, x: p.x }); }
     }

@@ -246,19 +246,28 @@ export function bakeAll(it, post) { for (const [kind, i, side] of names()) post(
 export function begin(q, groundY, id) {
   const r = (n) => hash((id || q.seed || 0) + 1, n);
   q.fall = { x0: q.x, y0: q.y, ground: groundY, gy: Math.max(q.y + 20, groundY - 81 * q.sc), side: r(1) < 0.5 ? 0 : 1, way: r(2) < 0.5 ? 1 : -1, air: FALL.air * (0.9 + 0.2 * r(3)),
-    turns: 1.25 + 0.5 * r(4), ride: FALL.ride + 0.08 * r(5), trail: [], tick: 0, hit: 0, slide: 0, u: 0 };
+    turns: 1.25 + 0.5 * r(4), ride: FALL.ride + 0.08 * r(5), trail: [], tick: 0, hit: 0, slide: 0, u: 0, run: 0, log: [] };
 }
 const spinAt = (F, u) => unit((u - FALL.dive) / (F.air - FALL.dive));
 function path(q, u) {
   const F = q.fall, k = unit(u / F.air), s = spinAt(F, u);
   return { x: F.x0 + F.way * Math.sin(s * F.turns * Math.PI * 2) * 52 * q.sc * (1 - 0.3 * s) - 26 * q.sc * unit(u / FALL.dive) * (1 - s), y: mix(F.y0, F.gy, 0.14 * k + 0.86 * k * k) };
 }
-export function step(q, dt, vx, u) {
+function runAt(F, at) {
+  const L = F.log;
+  let i = L.length - 1;
+  while (i > 0 && L[i][0] > at) i--;
+  if (i < 0) return F.run;
+  if (i === L.length - 1 || at <= L[i][0]) return L[i][1];
+  return mix(L[i][1], L[i + 1][1], (at - L[i][0]) / (L[i + 1][0] - L[i][0]));
+}
+export function step(q, dt, vx, u, gvx = vx) {
   const F = q.fall;
   F.u = u;
   for (const p of F.trail) { p.t += dt; p.x += (p.vx + vx * 0.55) * dt; p.y += p.vy * dt; }
   F.trail = F.trail.filter((p) => p.t < p.life);
   if (u < 0) return;
+  if (dt > 0) { F.run += gvx * dt; F.log.push([u, F.run]); }
   const smoke = (x, y, big, life) => { if (F.trail.length < 60) F.trail.push({ x: x, y: y, vx: (hash(F.tick, 1) - 0.4) * 30, vy: -22 - 20 * hash(F.tick, 2), t: 0, life: life, shape: F.tick % 3, big: big, dust: false }); };
   if (!F.hit) {
     const at = path(q, Math.min(u, F.air));
@@ -271,7 +280,7 @@ export function step(q, dt, vx, u) {
     }
   } else {
     const h = u - F.hit, roll = unit((h - FALL.fold) / FALL.roll);
-    q.x += (vx + 150 * (1 - unit(h / (FALL.fold + FALL.roll + 0.2)))) * dt;
+    q.x += (gvx + 150 * (1 - unit(h / (FALL.fold + FALL.roll + 0.2)))) * dt;
     q.y = F.y1 + 10 * q.sc * unit(h / FALL.fold) - Math.sin(Math.PI * roll) * 8 * q.sc;
     F.tick += 1;
     if (F.tick % 7 === 0 && h < 0.9) smoke(q.x + (hash(F.tick, 5) - 0.5) * 70 * q.sc, q.y + 10 * q.sc, h > 0.4 ? 0 : 1, 0.7);
@@ -349,8 +358,9 @@ export function draw(ctx, q, dustColor) {
     if (t <= 0 || t > 1.1) continue;
     for (let i = 0; i < n; i++) {
       const vx = (hash(i, n) - 0.35) * 170, vy = up * (0.3 + 0.7 * hash(i + 3, n)), cloth = i % 3 !== 2;
-      const fy = y - vy * t + (cloth ? 150 : 430) * t * t, ground = F.ground - 3 * sc;
-      const px = x + vx * Math.min(t, 0.8) + (cloth ? Math.sin(t * 11 + i) * 7 : 0) + (fy >= ground ? 120 * (t - 0.6) : 0), py = Math.min(fy, ground);
+      const g = cloth ? 150 : 430, fy = y - vy * t + g * t * t, ground = F.ground - 3 * sc;
+      const down = (vy + Math.sqrt(Math.max(0, vy * vy - 4 * g * (y - ground)))) / (2 * g), k = Math.min(t, down);
+      const px = x + vx * Math.min(k, 0.8) + (cloth ? Math.sin(k * 11 + i) * 7 : 0) + (t > down ? F.run - runAt(F, from + down) : 0), py = Math.min(fy, ground);
       stamp(ctx, cloth ? B.scrap[i & 1][Math.floor(t * 12 + i) % 4] : B.stick[(Math.floor(t * 14) + i * 3) % 8], px, py, sc, false);
     }
   }

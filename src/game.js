@@ -2,18 +2,18 @@ import { Pane } from '../vendor/tweakpane/tweakpane-4.0.5.min.js';
 import { A, loadArt, frameOf, frameCopy, drawSheet, drawSingle, drawTip, drawArm } from './art.js?v=0.7.7.9';
 import { markDots, dotsOf, widthOf, heightOf, put, putPart, cssPic } from './dots.js';   // pictures with more than one dot a screen point (D.ART.dense)
 import { attackPose, stepAt, seqLen } from './foeanim.js?v=e7';   // dev-brief-5: attack / death timing of the new enemy art
-import * as FXF from './fx-foe.js?v=0.12';   // quality pass A: how enemies look when hit, packed, against the car, dying
+import * as FXF from './fx-foe.js?v=0.12a';   // quality pass A: how enemies look when hit, packed, against the car, dying
 import { createGearFx, GEAR_PARTS } from './gearfx.js?v=0.7.7.13';   // v0.10: how the gear looks and moves on the car (looks only)
 import * as BG from './bg25d.js?v=0.7.7.9';   // v0.7.3: the 2.5D ground (looks only; ?bg=flat = the v0.7.2 flat background)
 import * as HD from './hd3d.js?v=0.8.12';
 import { drawStationGuest, stationDress, drawStationPerson, seenFor } from './stationguest.js?v=0.8.6';
-import { loadSmall, person, hasGun, geo, upperDy, walkFrame, gazeStep, reloadFrame, kickOffset, poseFor, glide, muzzleAt, draw as drawSmall, inkRound } from './small.js?v=0.12';   // the new layered small sprites (assets/small)
+import { loadSmall, person, hasGun, geo, upperDy, walkFrame, gazeStep, reloadFrame, kickOffset, poseFor, glide, muzzleAt, draw as drawSmall, inkRound } from './small.js?v=0.12a';   // the new layered small sprites (assets/small)
 import { loadSeats, drawSeats } from './titleseats.js?v=3';   // the first screen's resting poses
-import * as UI from './ui.js?v=0.12';   // dev/ui: the pixel frames and the labels of the reworked screens (ui.css)
-import { createBossFx, BOSSFX } from './bossfx.js?v=0.12';   // boss entrance / death / elite tag (looks only)
+import * as UI from './ui.js?v=0.12a';   // dev/ui: the pixel frames and the labels of the reworked screens (ui.css)
+import { createBossFx, BOSSFX } from './bossfx.js?v=0.12a';   // boss entrance / death / elite tag (looks only)
 import * as HW from './hubwalk.js';   // the hub's people: walking, foot shadows, the light of the place
-import { sheetFront } from './hd3dhub.js?v=0.12';
-import { createPresent, createPace } from './present.js?v=0.12';   // the one shrink onto the screen, sharper than the browser's
+import { sheetFront } from './hd3dhub.js?v=0.12a';
+import { createPresent, createPace } from './present.js?v=0.12a';   // the one shrink onto the screen, sharper than the browser's
 
 const D = window.I4DATA;
 const C = window.I4CORE;
@@ -3720,7 +3720,7 @@ function updateCorpses(dt) {
   for (const q of fx.corpses) {
     q.t += dt;
     if (q.style === 'fall') {
-      FXF.fallStep(q, dt, wreckVx(q.floor), q.t - q.t0);
+      FXF.fallStep(q, dt, wreckVx(q.floor), q.t - q.t0, wreckVx(D.FIELD.rowY[q.land]));   // 뒤 값 = 내려앉은 줄의 땅 속도
       if (q.fall.hit && q.row == null) q.row = q.land;
       continue;
     }
@@ -3732,8 +3732,8 @@ function updateCorpses(dt) {
       q.vy += 900 * dt; q.y = Math.min(q.floor, q.y + q.vy * dt);
       if (q.y >= q.floor) q.row = q.land;
     }
-    if (q.row != null || q.air) q.x += wreckVx(q.floor) * dt;
-    if (q.style && fx.parts.length < FXF.DEATH.partCap) for (const p of FXF.deathEmit(q, dt, q.row != null || q.air ? wreckVx(q.floor) : 0)) fx.parts.push(p);
+    if (q.row != null || q.air) q.x += wreckVx(q.row != null && !q.toss ? D.FIELD.rowY[q.land] : q.floor) * dt;   // 땅에 닿은 뒤에는 그 줄의 땅 속도
+    if (q.style && fx.parts.length < FXF.DEATH.partCap) for (const p of FXF.deathEmit(q, dt, q.row != null || q.air ? wreckVx(q.row != null && !q.toss ? D.FIELD.rowY[q.land] : q.floor) : 0)) fx.parts.push(p);
     for (const b of FXF.paintedStep(q, stepAt(q.seq, q.t))) gearFx.boom(b.x, b.y, b.r, false, b.kind);
   }
   fx.corpses = fx.corpses.filter(function (q) { return q.t < q.len; });
@@ -7854,7 +7854,7 @@ const OIL_TAIL = 0.5;
 function drawOilStrip(b, p) {
   const tail = p.t < OIL_TAIL;                                   // spraying stopped: only the leftover trail
   const ft = tail ? clamp(p.t / OIL_TAIL, 0, 1) : 1;             // 1 -> 0 over the last half second
-  const drift = tail ? groundVx() * (OIL_TAIL - Math.max(0, p.t)) : 0;   // the leftover trail moves away with the ground
+  const drift = tail ? p.drift || 0 : 0;   // the leftover trail moves away with the ground (battle.js adds up the distance and burns in the same place)
   const x0 = p.x - p.half + drift, x1 = p.x + p.half + drift, W2 = p.half * 2;
   const opic = artOf('proj/oil_puddle');
   const scroll = fx.oilScroll || 0;
