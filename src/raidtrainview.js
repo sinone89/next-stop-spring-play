@@ -1,0 +1,461 @@
+(function (root) {
+  'use strict';
+  const DIR = 'assets/bosses/raidtrain/';
+  const CARS = ['end', 'howitzer', 'missile', 'engine'];
+  const HEADS = [45, 20, 0, -25, -50, -75, 68, 58, 32, 8, -12, -38, -62];   // 미사일과 꼬리 불이 있는 방향
+  const SHELLS = [40, 26, 12, -2, -16, -30, -44, -58];
+  const BEDS = { end: [1330, 1600], howitzer: [1090, 1330], missile: [830, 1090], engine: [548, 830] };
+  const LAND = 440, LAND_Y = 405;   // 큰 포가 떨어지는 자리
+
+  let meta = null, loading = null, artBytes = 0;
+  let sheets = [];
+  /** 29일째 준비 화면 무렵부터 미리 받는다 */
+  function load() {
+    if (loading) return loading;
+    loading = fetch(DIR + 'raidtrain.json').then((r) => r.json()).then((j) => Promise.all(j.sheets.map((file) => new Promise((done, fail) => {
+      const im = new Image();
+      im.onload = () => done(im);
+      im.onerror = fail;
+      im.src = DIR + file;
+    }))).then((ims) => {
+      sheets = ims; meta = j;
+      artBytes = ims.reduce((s, im) => s + im.width * im.height * 4, 0);
+    })).catch(() => { loading = null; });
+    return loading;
+  }
+  /** 싸움이 끝나면 놓아준다 */
+  function release() { meta = null; loading = null; sheets = []; artBytes = 0; }
+
+  const R = () => root.I4RAID;
+  const G = () => root.I4DATA.RAIDTRAIN;
+  const clamp01 = (v) => v < 0 ? 0 : v > 1 ? 1 : v;
+  const nearest = (list, v) => list.reduce((a, b) => Math.abs(b - v) < Math.abs(a - v) ? b : a);
+
+  function baseOf(name) {
+    const C = meta.cars;
+    let m = /^(car|wh)_([a-z]+)/.exec(name);
+    if (m) return C[m[2]].base;
+    if (/^(door|fire|tur|tip)_/.test(name)) return C.engine.base;
+    if (/^(mis|glow68)_/.test(name)) return C.missile.base;
+    return C.howitzer.base;   // gun_*, charge*
+  }
+  function put(ctx, name, dx, dy) {
+    const f = meta.frames[name];
+    if (!f) return;
+    const b = baseOf(name);
+    ctx.drawImage(sheets[f[0]], f[1], f[2], f[3], f[4], Math.round(b[0] - f[5] + dx), Math.round(b[1] - f[6] + (dy || 0)), f[3], f[4]);
+  }
+  function at(ctx, name, x, y) {
+    const f = meta.frames[name];
+    if (!f) return;
+    ctx.drawImage(sheets[f[0]], f[1], f[2], f[3], f[4], Math.round(x - f[5]), Math.round(y - f[6]), f[3], f[4]);
+  }
+  function flashed(ctx, k, name, dx, dy) {
+    put(ctx, name, dx, dy);
+    if (k <= 0) return;
+    ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha *= 0.45 * k;
+    put(ctx, name, dx, dy);
+    ctx.restore();
+  }
+  const puffs = (ctx, list, pal) => root.I4DIGGERVIEW.puffs(ctx, list, pal);
+
+  function chimney(ctx, x, y, t, seed, amount) {
+    const balls = [];
+    for (let i = 0; i < 20; i++) {
+      const u = (t * 0.9 + i / 20 + seed * 0.13) % 1;
+      const px = x + u * 330 + Math.sin(i * 7 + seed) * 7, py = y - 70 * Math.sqrt(u) - Math.sin(i * 3 + u * 6) * 5;
+      if (px > 1250 || py < 30) continue;
+      balls.push([px, py, (11 + 17 * Math.sqrt(u)) * (0.75 + 0.25 * amount), u < 0.55 ? 0 : (u - 0.55) * 1.3, i + seed, u]);
+    }
+    puffs(ctx, balls.sort((a, b) => b[5] - a[5]), 'RS');
+  }
+  function wheelDust(ctx, t, dx) {
+    const list = meta.wheel_dust_x, balls = [];
+    for (let i = 0; i < list.length; i++) {
+      const u = (t * 3 + i * 0.37) % 1;
+      balls.push([list[i] + dx + u * 46, 458 - u * 6, 7 + u * 7, 0.2 + u * 0.5, i]);
+    }
+    puffs(ctx, balls, 'DB');
+  }
+  function shadow(ctx, x0, x1) {
+    if (x0 > 1290 || x1 < -10) return;
+    ctx.fillStyle = 'rgba(14,7,12,0.26)';
+    for (const pad of [8, -6]) {
+      ctx.beginPath();
+      ctx.ellipse((x0 + x1) / 2, 453, (x1 - x0) / 2 + pad, 11 + pad * 0.3, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  function brokenPose(o, p, head) {
+    const since = o.clock - p.diedAt;
+    return head + (since < 0.25 ? 1 : since < 0.55 ? 2 : 3);
+  }
+  function turretPose(o) {
+    const p = o.parts.turret, a = o.atk;
+    if (p.dead) return brokenPose(o, p, 'tur_dead');
+    if (!a || a.id !== 'turret') return 'tur_idle';
+    if (a.canceled != null) { const s = a.t - a.canceled; return s < 0.15 ? 'tur_aim2' : s < 0.3 ? 'tur_aim1' : 'tur_idle'; }
+    const c = G().turret;
+    if (a.t < 0.4) return a.t < 0.15 ? 'tur_aim1' : a.t < 0.3 ? 'tur_aim2' : 'tur_aim3';
+    for (let n = 0; n < c.shots.length; n++) {
+      const s = a.t - c.shots[n];
+      if (s >= 0 && s < 0.16) return 'tur_fire' + (n + 1) + (s < 0.08 ? 1 : 2);
+    }
+    const end = c.shots[c.shots.length - 1] + 0.4;
+    return a.t < end ? 'tur_aim3' : a.t < end + 0.15 ? 'tur_aim2' : a.t < end + 0.3 ? 'tur_aim1' : 'tur_idle';
+  }
+  const TILT = [[1.22, 52], [1.45, 60], [1.64, 71], [1.78, 68]];
+  function missilePose(o) {
+    const p = o.parts.missile, a = o.atk, c = G().missile;
+    if (p.dead) return brokenPose(o, p, 'mis_dead');
+    if (!a || a.id !== 'missile') return 'mis_n4';
+    const left = 4 - a.shot, t = a.t;
+    if (a.canceled != null) {
+      const s = t - a.canceled;
+      if (!a.shot) return t < TILT[0][0] ? 'mis_n4' : s < 0.3 ? 'mis_a60_n4' : s < 0.6 ? 'mis_a52_n4' : 'mis_n4';
+      return s < 0.3 ? 'mis_a68_n' + left : s < 0.6 ? 'mis_n0' : s < 0.9 ? 'mis_rise1' : s < 1.2 ? 'mis_rise2' : 'mis_n4';
+    }
+    if (t < TILT[0][0]) return 'mis_n4';
+    if (t < c.shots[0]) { let ang = 52; for (const k of TILT) if (t >= k[0]) ang = k[1]; return 'mis_a' + ang + '_n4'; }
+    if (t < 4.3) {
+      if (!a.shot) return 'mis_a68_n4';
+      return 'mis_a68_n' + left + (t - c.shots[a.shot - 1] < 0.13 ? 'b' : '');
+    }
+    return t < 4.6 ? 'mis_a68_n0' : t < 4.9 ? 'mis_a60_n0' : t < 5.2 ? 'mis_a52_n0' : t < 5.8 ? 'mis_n0' : t < 6.05 ? 'mis_rise1' : t < 6.3 ? 'mis_rise2' : 'mis_n4';
+  }
+  const RAISE = [[0, 'gun_rest'], [0.2, 'gun_a27'], [0.4, 'gun_a33'], [0.6, 'gun_a39'], [0.8, 'gun_a42'], [0.95, 'gun_a47'], [1.15, 'gun_a42'], [1.3, 'gun_a44']];
+  const step = (list, t) => { let v = list[0][1]; for (const k of list) if (t >= k[0]) v = k[1]; return v; };
+  function gunPose(o) {
+    const p = o.parts.gun, a = o.atk, c = G().gun;
+    if (p.dead) return { name: brokenPose(o, p, 'gun_dead'), gx: 0, charge: 0 };
+    if (!a || a.id !== 'gun') return { name: 'gun_rest', gx: 0, charge: 0 };
+    if (a.canceled != null) return { name: step([[0, 'gun_a39'], [0.08, 'gun_a33'], [0.16, 'gun_rest'], [0.34, 'gun_a27'], [0.48, 'gun_rest']], a.t - a.canceled), gx: 0, charge: 0 };
+    if (!a.shot) {
+      const s = a.t - 1.4;
+      return { name: step(RAISE, a.t), gx: a.t >= 2 ? (Math.floor(a.t * 24) % 2) : 0, charge: s < 0 ? 0 : s < 0.45 ? 1 : s < 0.95 ? 2 : 3 };
+    }
+    const s = a.t - c.sec;
+    const name = s < 0.8 ? 'gun_a44_r' + (s < 0.08 ? 1 : s < 0.2 ? 2 : s < 0.36 ? 3 : s < 0.56 ? 4 : 5)
+      : step([[0, 'gun_a44'], [1.4, 'gun_a39'], [1.65, 'gun_a33'], [1.9, 'gun_a27'], [2.15, 'gun_rest']], s);
+    return { name: name, gx: 0, charge: 0 };
+  }
+  const TUBE = [-33, -11, 11, 33], D68 = [-Math.cos(68 * Math.PI / 180), -Math.sin(68 * Math.PI / 180)], N68 = [Math.sin(68 * Math.PI / 180), -Math.cos(68 * Math.PI / 180)];
+  function tube(i, s, dx) {
+    const o = TUBE[i];
+    return { x: 987.9 + D68[0] * (14 + s) + N68[0] * o + 0.34 * 8 + dx, y: 245.9 + D68[1] * (14 + s) + N68[1] * o + 0.2 * 8 - 4 };
+  }
+  function howitzerDip(a) {
+    if (!a || a.id !== 'gun' || !a.shot) return 0;
+    const s = a.t - G().gun.sec;
+    return s < 0.08 ? 3 : s < 0.2 ? 2 : s < 0.34 ? 1 : 0;
+  }
+
+  function backblast(ctx, o) {
+    const a = o.atk;
+    if (!a || a.id !== 'missile') return;
+    for (const q of a.missiles) {
+      const s = a.t - q.t0;
+      if (s < 0 || s > 0.12) continue;
+      const r = tube(3 - q.k, -46, o.dx);
+      at(ctx, 'tail_68_' + (Math.floor(a.t * 24) % 6), r.x, r.y);
+    }
+  }
+  function draw(ctx, b, opt) {
+    const o = b.boss;
+    if (!o || !meta) { if (o && !o.dead) load(); return; }
+    if (o.dead) { drawDead(ctx, b, o, opt); return; }
+    const t = b.time, dx = Math.round(o.dx), a = o.atk, k = opt.flashK;
+    if (dx > 760) return;
+    const bob = CARS.map((c, i) => [0, 1, 0, -1][(Math.floor(t * 8) + i) % 4]);
+    bob[1] += howitzerDip(a);
+    if (a && a.id === 'missile' && a.t >= 1.78 && a.t < 1.86) bob[2] += 1;
+    const wh = Math.floor(t * 24) % 6, F = o.parts.furnace;
+    ctx.save(); ctx.imageSmoothingEnabled = false;
+    for (const c of CARS) shadow(ctx, BEDS[c][0] + dx, BEDS[c][1] + dx);
+    for (let i = 0; i < 4; i++) {
+      const c = CARS[i];
+      put(ctx, 'car_' + c, dx, bob[i]);
+      if (c === 'engine' && o.door) {
+        const open = o.state === 'open' ? o.t - G().open.doorAt : 1;
+        const d = open < 0.3 ? 1 : Math.floor(open * 5) % 2 ? 2 : 3;
+        flashed(ctx, F.flash > 0 ? k : 0, 'door_' + d, dx, bob[i]);
+        put(ctx, 'fire_' + d + '_' + (Math.floor(t * 12) % 6), dx, bob[i]);
+      }
+      put(ctx, 'wh_' + c + '_' + wh, dx, 0);
+    }
+    flashed(ctx, o.parts.turret.flash > 0 ? k : 0, turretPose(o), dx, bob[3]);
+    backblast(ctx, o);
+    flashed(ctx, o.parts.missile.flash > 0 ? k : 0, missilePose(o), dx, bob[2]);
+    const gp = gunPose(o);
+    flashed(ctx, o.parts.gun.flash > 0 ? k : 0, gp.name, dx + gp.gx, bob[1]);
+    if (a && a.id === 'missile' && a.canceled == null && a.t >= 1.9 && a.t < 3.5 && !o.parts.missile.dead) {
+      const lv = a.t < 2.04 ? 1 : a.t < 2.18 ? 2 : 3;
+      for (let i = 0; i < 4 - a.shot; i++) put(ctx, 'glow68_' + lv + '_tube' + i, dx, bob[2]);
+    }
+    if (gp.charge) put(ctx, 'charge44_' + gp.charge, dx + gp.gx, bob[1]);
+    chimney(ctx, meta.smoke[0][0] + dx, meta.smoke[0][1] + bob[3], t, 0, 0.7);
+    chimney(ctx, meta.smoke[1][0] + dx, meta.smoke[1][1] + bob[3], t, 1, 1);
+    for (const key of ['turret', 'missile', 'gun']) {   // 부서진 자리에서 새는 연기
+      const p = o.parts[key];
+      if (p.dead) puffs(ctx, [0, 1, 2, 3].map((i) => { const u = (t * 0.8 + i / 4) % 1; return [p.x + u * 90, p.y - 10 - u * 56, 7 + u * 12, u * 0.8, i]; }), 'DK');
+    }
+    wheelDust(ctx, t, dx);
+    ctx.restore();
+  }
+
+  const OFF_AT = { end: 0, howitzer: 0.5, missile: 1.0 }, TIP_AT = 1.2, SLIDE = 1.3;
+  const drift = (s, vg) => s <= 0 ? 0 : vg * (s - 0.3 * (1 - Math.exp(-s / 0.3)));
+  function engineOff(d, vg) {
+    const s = d - TIP_AT;
+    if (s <= 0) return 0;
+    return s < SLIDE ? 30 * s : 30 * SLIDE + drift(s - SLIDE, vg);
+  }
+  function fallOff(o, b, d, vg) {
+    const f = o.fall || (o.fall = { t: o.diedAt || 0, end: 0, howitzer: 0, missile: 0, engine: 0 });
+    const dt = Math.max(0, b.time - f.t);
+    f.t = b.time;
+    for (const c in OFF_AT) {
+      const s = d - OFF_AT[c];
+      if (s > 0) f[c] += vg * (1 - Math.exp(-s / 0.3)) * Math.min(dt, s);
+    }
+    const s = d - TIP_AT;
+    if (s > 0) f.engine += (s < SLIDE ? 30 : vg * (1 - Math.exp(-(s - SLIDE) / 0.3))) * Math.min(dt, s);
+    return f;
+  }
+  function drawDead(ctx, b, o, opt) {
+    const d = b.time - (o.diedAt || 0), vg = opt.vg, t = b.time, dx = Math.round(o.dx);
+    if (o.fallDx == null) o.fallDx = dx;
+    const x0 = o.fallDx, moving = d < TIP_AT, wh = Math.floor(t * 24) % 6, gone = fallOff(o, b, d, vg);
+    ctx.save(); ctx.imageSmoothingEnabled = false;
+    const ex = x0 + Math.round(gone.engine);
+    CARS.forEach((c, i) => {
+      if (c === 'engine' && d >= TIP_AT) return;
+      const s = c === 'engine' ? 0 : d - OFF_AT[c];
+      const off = x0 + Math.round(gone[c] || 0), bob = s > 0 ? 2 : [0, 1, 0, -1][(Math.floor(t * 8) + i) % 4];
+      if (BEDS[c][0] + off > 1290) return;
+      shadow(ctx, BEDS[c][0] + off, BEDS[c][1] + off);
+      put(ctx, 'car_' + c, off, bob);
+      put(ctx, 'wh_' + c + '_' + (s > 0 ? 0 : wh), off, s > 0 ? 2 : 0);
+      const weapon = c === 'howitzer' ? 'gun_dead3' : c === 'missile' ? 'mis_dead3' : c === 'engine' ? 'tur_dead3' : null;
+      if (weapon) put(ctx, weapon, off, bob);
+      if (s > 0) puffs(ctx, [0, 1, 2, 3, 4].map((j) => { const u = (t * 1.1 + j / 5 + i * 0.3) % 1; return [(BEDS[c][0] + BEDS[c][1]) / 2 + off + u * 80, 400 - u * 90, 9 + u * 16, u * 0.7, j + i * 7]; }), 'DK');
+    });
+    if (d >= TIP_AT && BEDS.engine[0] + ex < 1290) {
+      const n = 1 + Math.min(4, Math.floor((d - TIP_AT) / 0.26));
+      shadow(ctx, 540 + ex - n * 4, 900 + ex + n * 2);
+      put(ctx, 'tip_' + n, ex, 0);
+      if (d > TIP_AT + 0.8) puffs(ctx, [0, 1, 2, 3, 4, 5].map((j) => { const u = (t * 0.9 + j / 6) % 1; return [700 + ex + (j % 3) * 60 + u * 100, 420 - u * 120, 10 + u * 22, u * 0.75, j]; }), 'DK');
+      const land = [600, 850, 720, 545, 905, 660, 800, 575, 760];
+      const balls = [];
+      land.forEach((x, j) => {
+        const u = (d - TIP_AT - 0.25 - j * 0.11) / 1.0;
+        if (u > 0 && u < 1) balls.push([x + ex + u * 30, 458 - u * 26 - (j % 3) * 4, 14 + u * 30, u * 0.9, j]);
+      });
+      puffs(ctx, balls, 'DP');
+    }
+    if (moving) wheelDust(ctx, t, x0);
+    ctx.restore();
+  }
+  const DEATH = [[0.0, 813, 340, 90], [0.05, 1365, 400, 56], [0.5, 1140, 380, 56], [1.0, 960, 360, 56], [1.2, 640, 390, 56], [1.55, 760, 420, 70], [2.0, 700, 430, 56]];
+  /** d0 < 시간 <= d1 사이에 터질 것. d = 무너지고 난 초 */
+  function deathBooms(o, d0, d1, vg) {
+    const x0 = o.fallDx == null ? o.dx : o.fallDx;
+    return DEATH.filter((q) => q[0] > d0 && q[0] <= d1).map((q) => ({ x: q[1] + x0 + (q[0] > TIP_AT ? engineOff(q[0], vg) : 0), y: q[2], r: q[3] }));
+  }
+
+  function marks(ctx, b, list, k) {
+    if (list.length) root.I4MARKVIEW.drawField(ctx, { marks: list, skillFx: [], enemies: [], drops: [], time: b.time }, { k: k });
+  }
+  const landing = (x, y, r, left, dur, fb) => ({ x: x, y: y, r: r, t: left, dur: dur, hp: 1, maxHp: 1, flash: 0, dead: false, id: fb });
+
+  function missileTrail(ctx, q, age) {
+    const balls = [];
+    for (let j = 1; j <= 16; j++) {
+      const a = age - j * 0.055;
+      if (a < 0) break;
+      const p = R().missilePos(q, a);
+      balls.push([p.x, p.y + (j % 3) - 1, 5 + j * 0.45, j * 0.045, q.k * 16 + Math.floor(a * 18)]);
+    }
+    puffs(ctx, balls.reverse(), 'DS');
+  }
+  function missiles(ctx, o) {
+    const a = o.atk;
+    if (!a || a.id !== 'missile') return;
+    for (const q of a.missiles) {
+      const age = a.t - q.t0;
+      if (q.done != null) {   // 남은 연기는 흩어지며 사라진다
+        const gone = a.t - q.doneAt;
+        if (gone < 0.6) {
+          const end = q.doneAt - q.t0, balls = [];
+          for (let j = 2; j <= 12; j += 2) { const s = end - j * 0.06; if (s < 0) break; const p = R().missilePos(q, s); balls.push([p.x + gone * 60, p.y - gone * 20, 7 + j * 0.4 + gone * 8, 0.25 + gone, j + q.k]); }
+          puffs(ctx, balls, 'DS');
+        }
+        continue;
+      }
+      missileTrail(ctx, q, age);
+      const prev = R().missilePos(q, Math.max(0, age - 0.05)), next = R().missilePos(q, age + 0.05);
+      const deg = Math.atan2(-(next.y - prev.y), -(next.x - prev.x)) * 180 / Math.PI;
+      const head = nearest(HEADS, deg), rad = head * Math.PI / 180;
+      at(ctx, 'tail_' + head + '_' + (Math.floor(a.t * 16) % 6), q.x + Math.cos(rad) * 21, q.y + Math.sin(rad) * 21);
+      at(ctx, 'msl_' + head, q.x, q.y);
+    }
+  }
+  function launchFx(ctx, o) {
+    const a = o.atk;
+    if (!a || a.id !== 'missile') return;
+    for (const q of a.missiles) {
+      const s = a.t - q.t0;
+      if (s < 0 || s > 0.8) continue;
+      const balls = [];
+      for (let j = 0; j < 10; j++) {
+        const u = Math.min(0.99, s / 0.8 + (j % 5) * 0.045), side = j % 2 ? 1 : -0.75;
+        balls.push([1002 + q.dx + side * (8 + (j % 5) * 9 + 62 * Math.sqrt(u)) + q.k * 3, 306 - (j % 3) * 7 - 34 * u * u, 5 + 10 * Math.sqrt(u) - (j % 3), u * 0.75, j + q.k * 10]);
+      }
+      puffs(ctx, balls, 'DS');
+      if (s <= 0.16) { const m = tube(3 - q.k, 46, q.dx); at(ctx, 'muzzle_tube68_' + Math.min(2, Math.floor(s * 18)), m.x, m.y); }
+    }
+  }
+  function turretFx(ctx, o) {
+    const a = o.atk, c = G().turret;
+    if (!a || a.id !== 'turret' || a.canceled != null) return;
+    for (let n = 0; n < a.shot; n++) {
+      const s = a.t - c.shots[n], z = c.muzzle[n], x = z[0] + o.dx, y = z[1];
+      if (s < 0.15) at(ctx, 'muzzle_turret_' + Math.min(2, Math.floor(s * 20)), x, y);
+      const u = s / c.fly;
+      if (u >= 1) continue;
+      const tx = c.hit.x, ty = c.hit.y + n * c.hit.dy, v = Math.max(0, u - 0.35);
+      for (const line of [['#ff9a1e', 4], ['#fff8d6', 2]]) {
+        ctx.strokeStyle = line[0]; ctx.lineWidth = line[1];
+        ctx.beginPath(); ctx.moveTo(x + (tx - x) * v, y + (ty - y) * v); ctx.lineTo(x + (tx - x) * u, y + (ty - y) * u); ctx.stroke();
+      }
+    }
+  }
+  function gunFx(ctx, b, o, k) {
+    const a = o.atk, c = G().gun;
+    if (!a || a.id !== 'gun') return;
+    if (a.canceled != null) {   // 막힌 포신에서 연기만
+      const s = a.t - a.canceled - 0.06;
+      if (s < 0 || s > 1.44) return;
+      const ang = R().gunAngle(Math.min(a.canceled, c.sec)) * Math.PI / 180;
+      const q = { x: c.pivot[0] - Math.cos(ang) * 171 + o.dx, y: c.pivot[1] - Math.sin(ang) * 171 - 4 };
+      const balls = [];
+      for (let i = 0; i < 9; i++) {
+        const u = (s * 1.1 + i / 9) % 1;
+        if (s * 1.1 < 1 && u > s * 1.1) continue;
+        balls.push([q.x - 6 + u * 38 + Math.sin(i * 5) * 5, q.y + 2 - u * 70, 5 + u * 9, s < 1 ? u * 0.6 : u * 0.6 + (s - 0.94), i]);
+      }
+      puffs(ctx, balls, 'DS');
+      return;
+    }
+    const path = c.path, end = path[path.length - 1];
+    if (!a.shot) {
+      if (a.t < 1.4) return;
+      const atk = { dx: o.dx };
+      ctx.strokeStyle = 'rgba(255,90,70,0.75)'; ctx.lineWidth = 2;
+      for (let i = 1; i < 30; i += 2) {
+        const p = R().shellPos(atk, i / 30), q = R().shellPos(atk, (i + 1) / 30);
+        ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(q.x, q.y); ctx.stroke();
+      }
+      marks(ctx, b, [landing(end[0], end[1], 30, c.sec - a.t, c.sec - 1.4, -2)], k);
+      return;
+    }
+    const s = a.t - c.sec, ang = 44 * Math.PI / 180;
+    const mouth = (d) => ({ x: c.pivot[0] - Math.cos(ang) * d + a.dx, y: c.pivot[1] - Math.sin(ang) * d - 4 });
+    if (s < 1.06) {
+      const m = mouth(171), balls = [];
+      for (let i = 0; i < 8; i++) {
+        const u = Math.min(0.99, (s - 0.06) / 0.94 + i * 0.04);
+        if (u <= 0) continue;
+        balls.push([m.x - Math.cos(ang) * (14 + i * 6) + u * 50 + (i % 3) * 5, m.y - Math.sin(ang) * (14 + i * 6) - u * 24 + (i % 2) * 8, 7 + u * 12, u, i]);
+      }
+      puffs(ctx, balls, 'DS');
+    }
+    if (s < 0.2) { const m = mouth(151); at(ctx, 'muzzle_gun44_' + Math.min(2, Math.floor(s * 15)), m.x, m.y); }
+    if (s >= c.flight + 0.2) return;
+    const trail = [];
+    for (let j = 9; j >= 1; j--) {
+      const v = s - j * 0.025;
+      if (v < 0 || v > c.flight) continue;
+      const p = R().shellPos(a, v / c.flight);
+      trail.push([p.x, p.y, 4 + j * 0.5, j * 0.08, j]);
+    }
+    puffs(ctx, trail, 'DS');
+    if (s >= c.flight) return;
+    const u = s / c.flight, p = R().shellPos(a, u), q = R().shellPos(a, Math.min(1, u + 0.02)), r = R().shellPos(a, Math.max(0, u - 0.02));
+    const deg = Math.atan2(-(q.y - r.y), -(q.x - r.x)) * 180 / Math.PI;
+    at(ctx, 'sh7_' + nearest(SHELLS, deg), p.x, p.y);
+  }
+  function crate(ctx, o) {
+    if (o.state !== 'throw' || o.threw) return;
+    const O = G().open, u = clamp01(o.t / O.crate), x0 = O.from[0] + o.throwDx;
+    at(ctx, 'crate', x0 + (O.to[0] - x0) * u, O.from[1] + (O.to[1] - O.from[1]) * u - 200 * u * (1 - u));
+  }
+  function burns(ctx, b, o) {
+    if (!root.I4FIRE) return;
+    const list = [];
+    for (const key of ['turret', 'missile', 'gun', 'furnace']) {
+      const p = o.parts[key];
+      if (!p.burn || p.dead) continue;
+      for (let i = 0; i < 4; i++) list.push({ x: p.x - p.w * 0.3 + i * p.w * 0.2, y: p.y + p.h * 0.32 + (i % 2) * 6, s: i === 1 || i === 2 ? 2 : 1, v: i % 2, f: Math.floor(b.time * 17) + i * 5, pal: 0, lean: 0.3 });
+    }
+    if (list.length) root.I4FIRE.clumps(ctx, list);
+  }
+  function drums(ctx, b) {
+    for (const q of b.skillFx || []) {
+      if (q.kind !== 'drum' || q.done || !root.I4SKILLVIEW || !root.I4FIRE) continue;
+      const u = Math.min(1, q.t / q.dur), at = (v) => ({ x: q.x0 + (q.x - q.x0) * v, y: q.y0 + (q.y - q.y0) * v - 520 * v * (1 - v) });
+      const tail = [];
+      for (let i = 4; i >= 1; i--) if (u > i * 0.06) { const p = at(u - i * 0.06); tail.push({ x: p.x, y: p.y + 10, s: i > 2 ? 1 : 2, v: i % 2, f: Math.floor(b.time * 19) + i * 5, pal: 0, lean: -0.6 }); }
+      root.I4FIRE.clumps(ctx, tail);
+      const p = at(u);
+      root.I4SKILLVIEW.drum(ctx, p.x, p.y, 18, q.t * 14);
+    }
+  }
+  const flames = [], RAIL_Y = 512;   // RAIL_Y: 우리 선로 바닥
+  function addFlame(x, y, at, big) { flames.push({ x: x, y: y, at: at, big: !!big }); if (flames.length > 8) flames.shift(); }
+  function trail(ctx, b, vg) {
+    if (!root.I4FIRE) return;
+    const list = [];
+    for (const f of flames) {
+      const dur = f.big ? 1.1 : 0.85, u = b.time - f.at;
+      if (u < 0.12 || u >= dur) continue;
+      f.go = (f.go || 0) + vg * Math.max(0, b.time - (f.last == null ? f.at : f.last));
+      f.last = b.time;
+      const k = 1 - u / dur, x = f.x + f.go;
+      for (let i = k > 0.6 ? 2 : k > 0.3 ? 1 : 0; i >= 0; i--) {
+        const v = Math.max(0, u - i * 0.04), y = Math.min(RAIL_Y, f.y + 16 + 700 * v * v);
+        list.push({ x: x - i * 22, y: y + (i % 2) * 4, s: k > 0.55 && i === 0 ? (f.big ? 2 : 1) : k > 0.25 ? 1 : 0, v: i % 2, f: Math.floor(b.time * 17) + i * 5, pal: 0, lean: -0.5 });
+      }
+    }
+    if (list.length) root.I4FIRE.clumps(ctx, list);
+  }
+  /** 가려지면 안 되는 것: 사람·작은 적·우리 열차보다 앞 */
+  function drawOver(ctx, b, opt) {
+    const o = b.boss;
+    if (!o || o.dead || !meta) return;
+    ctx.save(); ctx.imageSmoothingEnabled = false;
+    launchFx(ctx, o);
+    burns(ctx, b, o);
+    trail(ctx, b, opt.vg);
+    gunFx(ctx, b, o, opt.flashK);
+    turretFx(ctx, o);
+    crate(ctx, o);
+    drums(ctx, b);
+    ctx.restore();
+  }
+  /** 표식은 장비의 폭발·날씨·어둠보다도 위에(지역 적 표식과 같게) */
+  function drawMarks(ctx, b, opt) {
+    const o = b.boss;
+    if (!o || o.dead || !meta) return;
+    const a = o.atk, c = G().missile;
+    ctx.save(); ctx.imageSmoothingEnabled = false;
+    if (a && a.id === 'missile' && a.canceled == null && a.t >= 1.2 && a.t < c.shots[0]) marks(ctx, b, [landing(c.land[0][0], c.land[0][1], 18, c.shots[0] - a.t, c.shots[0] - 1.2, -3)], opt.flashK);
+    marks(ctx, b, o.marks, opt.flashK);
+    missiles(ctx, o);   // 솟은 미사일은 작아서 표식 위에 그려야 보인다(고리는 그대로 두른다)
+    ctx.restore();
+  }
+
+  root.I4RAIDVIEW = { load: load, release: release, draw: draw, drawOver: drawOver, drawMarks: drawMarks, deathBooms: deathBooms, addFlame: addFlame,
+    stats: () => ({ ready: !!meta, artBytes: artBytes }) };
+})(window);

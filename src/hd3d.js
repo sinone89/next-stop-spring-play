@@ -17,8 +17,9 @@ import * as ART from './hd3dart.js?v=0.8.6';
 import * as ST from './hd3dstation.js?v=0.8.6';
 import * as TNM from './hd3dtunnelmesh.js?v=0.8.6';
 import * as VA from './hd3dvault.js?v=gfx2';
-import * as HUBC from './hd3dhub.js?v=0.12a';
+import * as HUBC from './hd3dhub.js?v=0.13';
 import * as WM from './hd3dwarm.js?v=0.8.6';
+import { SIDE } from './sidetrack.js';
 const hash = (a, b) => { let h = (a * 374761393 + b * 668265263) | 0; h = (h ^ (h >>> 13)) * 1274126177; return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
 const norm = (v) => { const l = Math.hypot(...v) || 1; return v.map((x) => x / l); };
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
@@ -1151,6 +1152,7 @@ const MEADOW_ROWS = [
   { z: 900, P: 3900, h: 84, seed: 54, kind: 'wall' },
 ];
 const HEART = { z: 2150, P: 6400, x: -377, w: 440, h: 300 };   // the big sight of the valley: the great oak over its village; w, h in screen px
+const HEART_GAP = 5;   // see meadowMeshes
 const MEADOW_DULL = [0.74, 0.70, 0.66];
 const meadowTex = {};
 const GREEN_AT = [5, 12, 20, 30], DRY = [1, 0.7, 0.4, 0, 0];
@@ -1165,7 +1167,9 @@ function meadowMeshes(g, green) {
   const sc = g.s(HEART.z), pw = HEART.w / sc, ph = HEART.h / sc, key = 'heart:' + green;
   if (!meadowTex[key]) meadowTex[key] = canvasTex(WM.heart(HEART.w, HEART.h, green));
   const heart = { m: plateAt(HEART.x, HEART.x + pw, CAM.groundY - ph, HEART.z, 1, HEART.P), tex: meadowTex[key], P: HEART.P };
-  return [rows[0], rows[1], heart, rows[2], rows[3]];
+  const once = { m: plateAt(HEART.x, HEART.x + pw, CAM.groundY - ph, HEART.z, -2, HEART.P), tex: meadowTex[key], P: HEART.P * HEART_GAP, side: true };
+  heart.side = false;
+  return [rows[0], rows[1], heart, once, rows[2], rows[3]];
 }
 function desertMeshes(g) {
   const rows = DUNE_ROWS.map((row, i) => {
@@ -1656,7 +1660,7 @@ function painterOf() {
   painter = false;
   if (typeof Worker !== 'function' || typeof OffscreenCanvas !== 'function') return painter;
   try {
-    painter = new Worker('src/floorpaint.js?v=0.12a', { type: 'module' });
+    painter = new Worker('src/floorpaint.js?v=0.13', { type: 'module' });
     painter.onmessage = (e) => {
       const { key, out } = e.data;
       if (key.startsWith('valley|')) { valleyMade.set(key, out); return; }   // bitmaps: drawn as they are
@@ -1812,8 +1816,11 @@ export function render(F) {
     clearYard(props, g.zFarRail, dk.z + 150, dockX - half, dockX + Math.max(half, (dk.side || 0) / g.s(dk.z)));
   }
   if (sg) clearYard(props, g.zFarRail, sg.z1 + 90, -1e5, 1e5);
+  const side = typeof SIDE !== 'undefined' && SIDE.on && !br && !tn && !vt && !sg, sideZ = side ? g.rowZ(520 - SIDE.full - 6) : 0;
+  const sideFrom = side && dk ? Math.max(0, a * g.scr(dockX + Math.max((DOCK_W / 2 + 80) / g.s(dk.z), (dk.side || 0) / g.s(dk.z)), 0, dk.z)[0] + tx) : 0;
+  if (side) clearYard(props, g.zFarRail, sideZ, -1e5, 1e5);
   if (sg) window.I4NIGHT.openSky(props, g, F.camX, F.station.x0 - F.station.scroll);   // 12-24: no tall ruin stands behind the stop's big thing
-  const poleRow = br || tn ? -1 : propLanes.findIndex((L) => L && L.wired), W =poleRow >= 0 ? wireMesh(g, propLanes[poleRow], zs[poleRow], built.meadow) : null;
+  const poleRow = br || tn ? -1 : propLanes.findIndex((L) => L && L.wired), W = poleRow >= 0 && !(side && zs[poleRow] < sideZ) ? wireMesh(g, propLanes[poleRow], zs[poleRow], built.meadow) : null;
   const gScroll = [wrap(F.camX, 102400), ART.GW, ART.GH];
   const solid = (P, view) => {
     const sh = P === SU;
@@ -1878,7 +1885,7 @@ export function render(F) {
         draw(P, built.bankTop, { view: bgView, tex: bankTex, off: [wrap(F.camX, 2048) - 2048, 0, 0] });
         draw(P, built.bankFront, { view: bgView, tex: bankFrontTex, off: [wrap(F.camX, 2048) - 2048, 0, 0] });
         if (W) draw(P, W.m, { view: bgView, off: [wrap(F.camX, W.cell), 0, 0], sway: [W.amp, F.trainX * 0.014, 2] });
-        if (built.dunes) for (const d of built.dunes) draw(P, d.m, { view: bgView, tex: d.tex, tint: built.meadow ? built.tint.row : undefined, off: [wrap(F.camX, d.P), 0, 0] });   // they cast no shadow: soft light
+        if (built.dunes) for (const d of built.dunes) if (d.side === undefined || d.side === side) draw(P, d.m, { view: bgView, tex: d.tex, tint: built.meadow ? built.tint.row : undefined, off: [wrap(F.camX, d.P), 0, 0] });   // they cast no shadow: soft light
         if (!built.dunes || built.meadow) draw(P, built.grass, { view: bgView, tex: grassTex, tint: built.meadow ? built.tint.leaf : undefined, off: [wrap(F.camX, 2200) - 1100, 0, 0], sway: [built.meadow ? 3.4 : 1.6, F.trainX * 0.022, 0] });   // the meadow lies down in the wind
       }
       draw(P, built.clutter, { view: bgView, off: [wrap(F.camX, CLUTTER) - CLUTTER, 0, 0] });
@@ -1887,12 +1894,22 @@ export function render(F) {
     }
     if (F.speed != null && !vt && built.pass && !sg) for (const it of built.pass) {
       const x = wrap(F.camX + it.x, PASS_P) - 1100;
-      if (x < -500 || x > 1900 || (dk && !it.front && Math.abs(x - dockX) < (DOCK_W / 2 + 260) / g.s(dk.z)) || (portalX !== null && x >= portalX - 40)) continue;
+      if (x < -500 || x > 1900 || (side && !it.front) || (dk && !it.front && Math.abs(x - dockX) < (DOCK_W / 2 + 260) / g.s(dk.z)) || (portalX !== null && x >= portalX - 40)) continue;
       draw(P, it.m, { view: bgView, off: [x, 0, 0] });
     }
     sleeperRow(P, bgView);
     draw(P, built.rails, { view: bgView });
     draw(P, built.joints, { view: bgView, off: [wrap(F.camX, 240) - 240, 0, 0] });
+    if (side && !sh && sideFrom < 1280) {   // our own track and its bed again, SIDE.dy px higher on screen: same size, same speed; it casts no shadow
+      const v2 = [a, tx, ty - a * SIDE.dy], dim = [0.86, 0.86, 0.9], slide = [wrap(F.camX, 2048) - 2048, 0, 0];
+      gl.enable(gl.SCISSOR_TEST); gl.scissor(Math.round(sideFrom * ww / 1280), 0, ww, wh);
+      draw(P, built.bankTop, { view: v2, tex: bankTex, off: slide, tint: dim });
+      draw(P, built.bankFront, { view: v2, tex: bankFrontTex, off: slide, tint: dim });
+      sleeperRow(P, v2, dim);
+      draw(P, built.rails, { view: v2, tint: dim });
+      draw(P, built.joints, { view: v2, off: [wrap(F.camX, 240) - 240, 0, 0], tint: dim });
+      gl.disable(gl.SCISSOR_TEST);
+    }
     if (sh && !br && (!built.dunes || built.meadow) && !tn && !vt) draw(P, built.grass, { tex: grassTex, off: [wrap(F.camX, 2200) - 1100, 0, 0] });
     for (const [S, x] of [[dk, dockX], [sg, sigX]]) if (S && S.ledge) { const off = [x, 0, 0]; draw(P, S.ledge.stone, { view: bgView, off }); if (!sh) { draw(P, S.ledge.rock, { view: bgView, off, tex: S.ledge.tex }); draw(P, S.ledge.back, { view: bgView, off, tex: S.ledge.backTex }); } }
     if (dk) { draw(P, dk.m, { view: bgView, tex: stTex(), off: [dockX, 0, 0] }); const f = sh ? null : animMesh(dk, F.dock.t); if (f) draw(P, f, { view: bgView, tex: stTex(), off: [dockX, 0, 0] }); }

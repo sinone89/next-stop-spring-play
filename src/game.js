@@ -2,18 +2,18 @@ import { Pane } from '../vendor/tweakpane/tweakpane-4.0.5.min.js';
 import { A, loadArt, frameOf, frameCopy, drawSheet, drawSingle, drawTip, drawArm } from './art.js?v=0.7.7.9';
 import { markDots, dotsOf, widthOf, heightOf, put, putPart, cssPic } from './dots.js';   // pictures with more than one dot a screen point (D.ART.dense)
 import { attackPose, stepAt, seqLen } from './foeanim.js?v=e7';   // dev-brief-5: attack / death timing of the new enemy art
-import * as FXF from './fx-foe.js?v=0.12a';   // quality pass A: how enemies look when hit, packed, against the car, dying
+import * as FXF from './fx-foe.js?v=0.13';   // quality pass A: how enemies look when hit, packed, against the car, dying
 import { createGearFx, GEAR_PARTS } from './gearfx.js?v=0.7.7.13';   // v0.10: how the gear looks and moves on the car (looks only)
 import * as BG from './bg25d.js?v=0.7.7.9';   // v0.7.3: the 2.5D ground (looks only; ?bg=flat = the v0.7.2 flat background)
 import * as HD from './hd3d.js?v=0.8.12';
 import { drawStationGuest, stationDress, drawStationPerson, seenFor } from './stationguest.js?v=0.8.6';
-import { loadSmall, person, hasGun, geo, upperDy, walkFrame, gazeStep, reloadFrame, kickOffset, poseFor, glide, muzzleAt, draw as drawSmall, inkRound } from './small.js?v=0.12a';   // the new layered small sprites (assets/small)
+import { loadSmall, person, hasGun, geo, upperDy, walkFrame, gazeStep, reloadFrame, kickOffset, poseFor, glide, muzzleAt, draw as drawSmall, inkRound } from './small.js?v=0.13';   // the new layered small sprites (assets/small)
 import { loadSeats, drawSeats } from './titleseats.js?v=3';   // the first screen's resting poses
-import * as UI from './ui.js?v=0.12a';   // dev/ui: the pixel frames and the labels of the reworked screens (ui.css)
-import { createBossFx, BOSSFX } from './bossfx.js?v=0.12a';   // boss entrance / death / elite tag (looks only)
+import * as UI from './ui.js?v=0.13';   // dev/ui: the pixel frames and the labels of the reworked screens (ui.css)
+import { createBossFx, BOSSFX } from './bossfx.js?v=0.13';   // boss entrance / death / elite tag (looks only)
 import * as HW from './hubwalk.js';   // the hub's people: walking, foot shadows, the light of the place
-import { sheetFront } from './hd3dhub.js?v=0.12a';
-import { createPresent, createPace } from './present.js?v=0.12a';   // the one shrink onto the screen, sharper than the browser's
+import { sheetFront } from './hd3dhub.js?v=0.13';
+import { createPresent, createPace } from './present.js?v=0.13';   // the one shrink onto the screen, sharper than the browser's
 
 const D = window.I4DATA;
 const C = window.I4CORE;
@@ -3656,6 +3656,7 @@ function resetFx() {
   fx.lobs.length = 0; fx.beams.length = 0; fx.cones.length = 0; fx.blasts.length = 0; fx.later.length = 0; fx.spr.length = 0; fx.muzzle = null; fx.aim = 0;
   gearFx.reset();
   bossFx.reset(); warmWorm(); if (run && D.BOSS_DAYS[run.day] === 'digger') I4DIGGERVIEW.load(PHONE);
+  if (window.I4RAIDVIEW) { if (run && (D.BOSS_DAYS[run.day] === 'raid' || D.BOSS_DAYS[run.day + 1] === 'raid')) window.I4RAIDVIEW.load(); else window.I4RAIDVIEW.release(); }
   fx.shake = 0; fx.wallFlash = 0; fx.brace = 0; fx.braceDust = 0; fx.heroPush = 0; fx.heroFlash = 0; fx.stunText = 0; fx.skyFlash = 0; fx.warmFlash = 0; fx.tired = 0; fx.zoomCool = 0; fx.hitstop = 0; fx.hsCool = 0; fx.slow = 0; fx.zoom = null; fx.debris.length = 0; fx.corpses.length = 0; fx.fencePcs.length = 0; fx.oilScroll = 0;
   fx.cases.length = 0; fx.kick = {}; fx.head = {}; fx.mags = []; fx.reloadWas = false; fx.heroShotAt = -9; fx.compShotAt = {}; fx.gfx.horn = fx.gfx.marker = fx.gfx.scope = fx.gfx.barrier = 0;
   fx.dust = 0; fx.dustOff = 0; fx.dustWait = 0; fx.ghosts.length = 0; fx.blink = 0; fx.lurch = 0; fx.lurchIn = 0; fx.stopDone = false; fx.stopSnd = 0;
@@ -3688,6 +3689,7 @@ function zoomScale() {
 function wreckVx(y) { return groundAtY(y); }
 function groundAtY(y) { return bgOn() ? Math.max(0, BG.groundSpeed()) * groundShare(y) : RUN_LOOK.speed * trainV; }
 function groundShare(y) { return hd3dOn() ? (y - HD.CAM.hz) / (HD.CAM.groundY - HD.CAM.hz) : BG.sAtY(y); }
+function sideSlide() { return bgOn() ? groundShare(454) / groundShare(F.groundY) : 1; }   // the side track's ground against ours
 function veilK(b) { const o = b && b.boss; return o && bossKind(o) === 'digger' ? 1 - 0.65 * Math.min(1, (o.clock || 0) / 1.5) : 1; }
 function sandK(x, weight) { return battle && battle.weather && battle.weather.type === 'sand' ? 1 - C.sandCover(x, D.WEATHER.sandX) * (weight == null ? 1 : weight) * veilK(battle) : 1; }
 function drawDebrisPiece(q) {
@@ -4303,6 +4305,21 @@ function onEvents(evs) {
       case 'markHit': burst(e.x, e.y, 4, '#ffffff', 140, 0.25, 300, 3); sfx('hit'); break;
       case 'markBreak': burst(e.x, e.y, 18, '#ff5a48', 280, 0.55, 500, 4); burst(e.x, e.y, 8, '#ffffff', 200, 0.3, 300, 3); sfx('charm'); break;
       case 'markMiss': sfx('wallHit'); break;
+      case 'raidMark': sfx('lantern'); break;
+      case 'raidShot': sfx(e.weapon === 'missile' ? 'launch' : 'raiderCannon'); if (e.weapon === 'gun') addShake(FEEL.shakeWallHit); break;
+      case 'raidBoom': {   // 땅·우리 열차에 떨어진 것은 그 높이에, 옆 철로의 것은 그 철로 바닥에 터진다
+        const floor = !e.ground && e.y < 440 && !e.air && e.x > 540 ? 454 : undefined;
+        if (e.ground && window.I4RAIDVIEW) I4RAIDVIEW.addFlame(e.x, e.y, battle.time, e.big);   // 우리 열차에 떨어진 불길은 땅과 같이 뒤로 흐른다
+        fx.blasts.push({ x: e.x, y: e.y, r: e.r, life: 0.32, total: 0.32, color: '#ffb070' });
+        gearFx.boom(e.x, e.y, e.r, !!e.big, e.big ? null : e.air ? 'mini' : 'cart', floor, floor && sideSlide());
+        addShake(e.big ? FEEL.shakeBomb : 4); sfx(e.big ? 'bolt' : 'bomb');
+        break;
+      }
+      case 'raidCancel': burst(e.x, e.y, 14, '#ffe08a', 260, 0.5, 400, 4); sfx('charm'); break;
+      case 'raidBreak': gearFx.boom(e.x, e.y, 62, false, 'cart', 454, sideSlide()); addShake(FEEL.shakeBomb); sfx('bomb'); break;
+      case 'raidPing': sparks(e.x, e.y, Math.PI, 5, '#ffe9a8'); break;
+      case 'raidOpen': sfx('raiderHorn'); break;
+      case 'raidThrow': sfx('launch'); break;
       case 'boarRoll': burst(e.x, e.y - 10, 16, '#b9a27a', 240, 0.6, 500, 4); sfx('bump'); break;
       case 'scrapBounce': burst(e.x, e.y, 14, '#c9b06a', 260, 0.55, 600, 4); sfx('bolt'); break;
       case 'bearDown': burst(e.x, e.y - 8, 20, '#b9a27a', 260, 0.7, 500, 5); sfx('frontHit'); break;
@@ -4404,6 +4421,7 @@ function onEvents(evs) {
       case 'bossSpawn':
         bannerText = Tk('boss', e.boss); bannerSub = T('hud.bossDay'); bannerKind = 'boss'; bannerBoss = e.boss;
         bannerT = bannerMax = D.CUTIN.bossWait + D.CUTIN.inT + D.CUTIN.bossStay + D.CUTIN.outT;   // the camera shows the boss first, the band after
+        if (e.boss === 'raid') break;   // 약탈단 열차: 확대도 느려짐도 없이 옆에 따라붙는다
         if (battle && battle.boss) fx.zoom = { x: clamp(battle.boss.x, 640, 820), y: clamp(battle.boss.y, 240, 520), t: 0, boss: true, puff: 0, pan: e.boss === 'shark' ? clamp(battle.boss.x - BOSS_CAM.panAt, 0, BOSS_CAM.pan) : 0 };
         fx.slow = fx.slowTotal = BOSSFX.inSlow; bossFx.appear();   // a short slow motion while the camera goes over
         break;
@@ -4432,6 +4450,11 @@ function onEvents(evs) {
         break;
       case 'bossDead':
         if (e.boss === 'digger') addLater(BOSSFX.stampAt + BOSSFX.stampT, function () { showStory('story.midboss'); });   // after the stamp, not under it
+        if (e.boss === 'raid') {   // 무너지는 장면은 raidtrainview 가 그린다: 멈춤·느려짐 없이, 도장만
+          bannerT = 0; sfx('kill'); addShake(FEEL.shakeBomb);
+          addLater(BOSSFX.stampAt, function () { bannerText = T('hud.bossDown'); bannerSub = ''; bannerKind = 'down'; bannerT = bannerMax = BOSSFX.stampT; });
+          break;
+        }
         if (battle && battle.boss) { bossFx.die(battle.boss, bossKind(battle.boss)); fx.hitstop = BOSSFX.stop; bannerT = 0; }
         sfx('kill'); addShake(FEEL.shakeBomb); fx.slow = D.HITFEEL.slowT; fx.slowTotal = D.HITFEEL.slowT;
         burst(e.x, e.y, FEEL.particleCount * 3, '#c9b8ff', 340, 0.8, 600, 5);
@@ -4461,6 +4484,7 @@ function onEvents(evs) {
       case 'waveWarn':   // a swarm is coming: dust band at the right edge until waveStart (the rules give the 1.5 s lead)
         if (battle.practice) break;   // nothing is coming in the practice
         if (battle.boss && battle.boss.type === 'digger' && (!battle.boss.dead || battle.time - battle.boss.diedAt < 3.6)) break;
+        if (battle.boss && battle.boss.type === 'raid') break;   // 열차 싸움에는 떼가 따로 몰려오지 않는다
         fx.dust = 0.0001; fx.dustOff = 0;
         { let air = 0, tot = 0;   // the warning sits high when most of this wave flies, low when it walks
           for (const sp of battle.spawns) if (sp.wave === e.wave) { tot++; if (D.ENEMIES[sp.type] && D.ENEMIES[sp.type].kind === 'air') air++; }
@@ -4479,10 +4503,12 @@ function onEvents(evs) {
         if (fx.ghosts.length < GHOST_MAX) fx.ghosts.push({ x: e.x, y: e.y, type: e.type, t: GHOST_LIFE });
         break;
       case 'win':
-        winT = D.BG.arrive.hold + bossFx.left();   // the arrival scene, whole, before the settlement screen (a click skips it)
         {
+          const bo = battle && battle.boss;
+          const wait = bo && bo.dead && bo.type === 'raid' ? Math.max(0, D.RAIDTRAIN.fallSec - (battle.time - bo.diedAt)) : bossFx.left();   // 마지막 보스가 다 쓰러진 뒤에
+          winT = D.BG.arrive.hold + wait;   // the arrival scene, whole, before the settlement screen (a click skips it)
           const arrive = function () { bannerText = T('hud.arrive'); bannerSub = ''; bannerKind = 'arrive'; bannerT = bannerMax = FEEL.winDelay + 0.6; faceArrivePending = true; };
-          if (bossFx.left() > 0) addLater(bossFx.left(), arrive); else arrive();   // the last boss gets its "down" stamp first
+          if (wait > 0) addLater(wait, arrive); else arrive();   // the last boss gets its "down" stamp first
         }
         input.fire = false;
         break;
@@ -4535,6 +4561,11 @@ function updateFx(dt) {
   for (const k in fx.kick) { fx.kick[k].t -= dt; if (fx.kick[k].t <= 0) delete fx.kick[k]; }
   updateHeads(dt);
   bossFx.update(dt, function (id) { const en = enemyById(id); return en ? B.centerOf(en).x < W - 40 : null; });
+  if (bo && bo.dead && bo.type === 'raid' && window.I4RAIDVIEW) {   // 쓰러지는 열차의 잇단 폭발
+    const d = battle.time - bo.diedAt;
+    for (const q of I4RAIDVIEW.deathBooms(bo, bo.boomAt == null ? -1 : bo.boomAt, d, groundAtY(454))) { gearFx.boom(q.x, q.y, q.r, q.r >= 80, q.r >= 80 ? null : 'cart', 454, sideSlide()); sfx('bomb'); addShake(4); }
+    bo.boomAt = d;
+  }
   gearFx.update(dt);
   updateMags(dt);
   for (const k in fx.gfx) fx.gfx[k] = Math.max(0, fx.gfx[k] - dt);
@@ -4592,7 +4623,8 @@ function stepBattle(dt) {
   battle.markMinR = PHONE ? Math.ceil(D.PHONE.markPx / 2 / cssK) : 0;   // phone only: the mark and its hit range grow together
   const S = PHONE && fill.on && pad && pad.layout() ? pad.layout().spot : null;   // phone only: no mark comes up under a thumb button or a top plate
   battle.markPads = S ? [S.fire, S.load, S.skill].filter(Boolean) : null;
-  battle.markMinY = S ? Math.max(hudLow.trip || 0, hudLow.wallet || 0) + battle.markMinR + 6 : 0;
+  const bar = battle.boss && !battle.boss.dead && battle.boss.type === 'raid';   // the train's fight draws only its own bar up there (94: under the pause button too; the ring is drawn half again as wide as its hit range)
+  battle.markMinY = S ? (bar ? fill.top + 94 * fill.k + Math.ceil(battle.markMinR * 0.5) : Math.max(hudLow.trip || 0, hudLow.wallet || 0)) + battle.markMinR + 6 : 0;
   battle.viewTop = S ? fill.top : 0;   // the first picture row that shows (the digging machine sizes its red ring by it)
   if (battle.practice) window.I4PRACTICE.step(battle, input, dt); else B.step(battle, input, dt);
   heroWalk += Math.abs(battle.hero.x - hx);
@@ -6747,8 +6779,8 @@ function drawTurrets(b) {
   }
 }
 
-function bossKind(o) { const known = (v) => v === 'shark' || v === 'storm' || v === 'digger'; return known(o.type) ? o.type : known(o.kind) ? o.kind : 'shark'; }
-const behindPeople = (o) => bossKind(o) === 'storm' || bossKind(o) === 'digger';
+function bossKind(o) { const known = (v) => v === 'shark' || v === 'storm' || v === 'digger' || v === 'raid'; return known(o.type) ? o.type : known(o.kind) ? o.kind : 'shark'; }
+const behindPeople = (o) => bossKind(o) === 'storm' || bossKind(o) === 'digger' || bossKind(o) === 'raid';
 
 function drawWarnRing(x, y, r, p, t) {
   const pulse = 0.5 + 0.5 * Math.sin(t * 22);
@@ -7077,6 +7109,7 @@ function drawShells(b) {
 const wormRising = (b) => !!b.boss && !b.boss.dead && bossKind(b.boss) === 'shark' && ['erupt', 'ram', 'stuck', 'dig'].includes(b.boss.state);
 function drawBoss(b) {
   const o = b.boss;
+  if (o && bossKind(o) === 'raid') { if (window.I4RAIDVIEW) I4RAIDVIEW.draw(ctx, b, { flashK: flashMul(), vg: groundAtY(454) }); return; }
   if (o && o.dead && bossKind(o) === 'storm') { drawRaiderWrecks(b, o); return; }   // v0.7.4: the defeated train stays as wrecks (art only)
   if (o && o.dead && bossKind(o) === 'shark') { const u = bossFx.sink(); if (u != null) drawWormDying(b, o, u); return; }
   if (o && o.dead && bossKind(o) === 'digger') { I4DIGGERVIEW.draw(ctx, b); return; }   // it keels over into the sand
@@ -7127,7 +7160,7 @@ function drawVeils(b) {
   const w = b.weather && b.weather.type;
   if (w === 'sand') {
     ctx.save(); ctx.globalAlpha *= veilK(b); drawSandHaze(b); ctx.restore();
-    if (!(b.boss && bossKind(b.boss) === 'digger')) drawBossThroughSand(b);
+    if (!(b.boss && (bossKind(b.boss) === 'digger' || bossKind(b.boss) === 'raid'))) drawBossThroughSand(b);
     drawElitesThroughSand(b); drawAntThroughSand(b); return;
   }
   if (w !== 'dark' && fx.zoom && fx.zoom.boss && b.boss && bossKind(b.boss) === 'shark') drawBossThroughSand(b);
@@ -7784,7 +7817,11 @@ function drawWorld(b) {
   drawShots(b, bobY);
   drawBossSign(b, bobY);
 }
-function drawBossSign(b, bobY) { if (b.boss && bossKind(b.boss) === 'digger') I4DIGGERVIEW.drawOver(ctx, b, bobY, flashMul()); }
+function drawBossSign(b, bobY) {
+  if (!b.boss) return;
+  if (bossKind(b.boss) === 'digger') I4DIGGERVIEW.drawOver(ctx, b, bobY, flashMul());
+  else if (bossKind(b.boss) === 'raid') window.I4RAIDVIEW && I4RAIDVIEW.drawOver(ctx, b, { flashK: flashMul(), vg: groundAtY(480) });   // 표식·미사일·포탄·포구 불·흘러가는 불길
+}
 
 const FLAME_SHAPES = [
   { w: [1.00, 0.95, 0.82, 0.64, 0.44, 0.24, 0.08], lean: [0, 0, 0, 1, 1, 2, 2] },
@@ -8140,6 +8177,7 @@ function drawOverlays(b) {
   if (fx.skyFlash > 0) rect(-20, -20, W + 40, H + 40, 'rgba(255,255,240,' + (clamp(fx.skyFlash * 3, 0, 0.6) * flashMul()).toFixed(2) + ')');
   if (bossFx.flash() > 0) rect(-20, -20, W + 40, H + 40, 'rgba(255,246,228,' + (bossFx.flash() * flashMul()).toFixed(3) + ')');   // the killing blow
   ctx.restore();
+  if (b.boss && bossKind(b.boss) === 'raid' && window.I4RAIDVIEW) I4RAIDVIEW.drawMarks(ctx, b, { flashK: flashMul() });
   if (MV) MV.drawField(ctx, b, { k: flashMul(), scrap: A.img['gear_parts/barrier_broken'], flame: drawFlame, glow: drawFlameGlow, bomb: drawBomb, head: drawSpearHead, art: function (t) { return enemyAct({ type: t }); }, sheet: drawSheet });
   if (SV) SV.draw(ctx, b, { vx: groundVx(), flame: drawFlame, glow: drawFlameGlow, embers: drawEmbers, head: drawSpearHead, body: (e) => drawEnemy(b, e) });
 }
@@ -8326,9 +8364,32 @@ function aboveLight(e) {
   const s = window.I4DIGGER.spotOf(battle.boss);
   return Math.hypot(e.x - s.x, e.y - s.y) < s.r + 12 ? s.y - s.r - 16 : e.y;
 }
+const ownsTop = (b) => !!b.boss && !b.boss.dead && (bossKind(b.boss) === 'digger' || bossKind(b.boss) === 'raid');
+function drawRaidBar(o, top) {
+  const R = window.I4RAID, x = W / 2 - 230;
+  stBox(x, top, 460, 60, 12, V5C.panel, '#8d55c4', 2);
+  const live = R.alive(o);
+  if (live.length) {
+    ['turret', 'missile', 'gun'].forEach(function (k, i) {
+      const p = o.parts[k], px = x + 14 + i * 148;
+      stText(Tk('raid', k), px + 68, top + 26, 15, p.dead ? '#5f6478' : '#ffffff', 'center', 800);
+      stBar(px, top + 36, 136, 14, p.dead ? 0 : p.hp / p.max, p.flash > 0 ? '#ffffff' : '#b07ae0');
+    });
+  } else {
+    const p = o.parts.furnace;
+    stText(Tk('raid', 'furnace'), W / 2, top + 26, 16, '#ffffff', 'center', 800);
+    stBar(x + 14, top + 36, 432, 14, p.hp / p.max, p.flash > 0 ? '#ffd9b0' : o.door ? '#ff8a3c' : '#8a5a48');
+  }
+  if (o.clock < 6) {
+    const hint = Tk('raid', 'hint'), w = stWidth(hint, 14) + 32;
+    stBox(W / 2 - w / 2, top + 66, w, 28, 14, V5C.panel);
+    stText(hint, W / 2, top + 85, 14, V5C.warm, 'center', 800);
+  }
+}
 function drawNotice(b, wt) {
   if (b.boss && !b.boss.dead) {
-    const up = fill.on || diggerUp(b) ? 82 : 0;
+    const up = fill.on || ownsTop(b) ? 82 : 0;
+    if (bossKind(b.boss) === 'raid') { drawRaidBar(b.boss, 92 - up); return; }
     stBox(W / 2 - 192, 92 - up, 384, 60, 12, V5C.panel, '#8d55c4', 2);
     stText(Tk('boss', bossKind(b.boss)), W / 2, 118 - up, 16, '#ffffff', 'center', 800);
     stBar(W / 2 - 176, 128 - up, 352, 14, b.boss.hp / b.boss.maxHp, b.boss.flash > 0 ? '#ffffff' : '#b07ae0');
@@ -8423,8 +8484,8 @@ function zoneTail(b, wt) {
 }
 function drawHud(b) {
   hudGroup(20, fill.left, function () { drawTailHud(b); });
-  if (!diggerUp(b)) hudGroup(W - 20, fill.pauseLeft, function () { drawWalletHud(b); });   // the machine's teeth and its light are up there
-  const bossUp = (fill.on || diggerUp(b)) && b.boss && !b.boss.dead && !talk;   // a phone's low picture (and the machine's fight): the boss bar takes the route bar's place
+  if (!ownsTop(b)) hudGroup(W - 20, fill.pauseLeft, function () { drawWalletHud(b); });   // the machine's teeth and its light are up there (and the train's big gun)
+  const bossUp = (fill.on || ownsTop(b)) && b.boss && !b.boss.dead && !talk;   // a phone's low picture (and these two fights): the boss bar takes the route bar's place
   if (!bossUp) hudGroup(W / 2, W / 2, function () { drawTripBar(b); });
   const wt = b.weather ? b.weather.type : 'none';
   if (!talk) {   // v0.7.7.3 (26): no zone line or notice while a dialogue is open (same rule as the night bar, item 23)
@@ -8660,6 +8721,13 @@ function drawZoneJoin(hd3) {
   ctx.restore();
 }
 let topInk = true, topShown = true;   // the upper canvas: drawn on in this frame / in the page. An empty one still costs the browser a full screen of mixing
+function syncSideTrack() {
+  const o = scene === 'battle' && battle ? battle.boss : null;
+  if (!o || bossKind(o) !== 'raid') { BG.setSideTrack(false); return; }
+  const ease = (u) => { const k = clamp(u, 0, 1); return k * k * (3 - 2 * k); };
+  const k = ease(o.clock / 1.6) * (1 - (o.dead ? ease((battle.time - o.diedAt - 5) / 1.5) : 0));
+  BG.setSideTrack(k > 0, k);
+}
 function draw() {
   drawPicture(); present.show();
   if (topInk !== topShown) { topShown = topInk; cvTop.style.display = topShown ? 'block' : 'none'; }
@@ -8673,6 +8741,7 @@ function drawPicture() {
   ctx.clearRect(0, 0, W, H);
   if (topInk) { topCtx.setTransform(pixelK, 0, 0, pixelK, 0, 0); topCtx.clearRect(0, 0, W, H); topInk = false; }
   updateHudDom();
+  syncSideTrack();
   if (scene === 'final') syncFinalWho();
   if (overlay === 'route' && routeView) { drawRoute(); return; }   // 0.10n: the map covers the station (and the title on the very first run)
   if (scene === 'night' || scene === 'eve') {
@@ -8801,8 +8870,9 @@ function hdLayers(b, m, g) {   // the same draw order as drawWorld
   if (gearFx.hasRope()) add(zP, false, () => gearFx.drawRope());   // the harpoon line: behind the people, as in drawWorld
   const t3 = hdCar3d(g), zC = t3 ? t3.standZ : zP;   // on the 3D car the people and gear stand on the planks, not at its edge
   const person = () => { if (t3) out[out.length - 1].rim = true; };
-  const raid = !!b.boss && !swept && behindPeople(b.boss);
-  if (raid) add(g.zRail, bossKind(b.boss) === 'storm', () => drawBoss(b));   // the machine's layer is mostly dust: no shadow
+  const train = !!b.boss && bossKind(b.boss) === 'raid';
+  const raid = !!b.boss && behindPeople(b.boss) && (train ? !calm && !hdValley() && !dockRest() : !swept);
+  if (raid) add(train ? g.rowZ(468) : g.zRail, train || bossKind(b.boss) === 'storm', () => drawBoss(b));   // the machine's layer is mostly dust: no shadow
   if (b.comps.length) { add(zC, true, () => moved(crewY, () => drawComps(b))); person(); }   // an empty layer is not worth a canvas and an upload
   const rising = !swept && wormRising(b);
   const zW = b.boss && !raid ? g.rowZ(wormGy(b.boss) + 3) : 0;

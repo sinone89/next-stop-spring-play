@@ -1,4 +1,4 @@
-import { baked } from './fxsheet.js?v=0.12a';
+import { baked } from './fxsheet.js?v=0.13';
 import { planBoom, drawBoom } from './fxboom.js';
 
 const PAL = [

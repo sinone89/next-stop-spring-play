@@ -296,6 +296,11 @@
     F.clumps(c, [clump(x - r * 0.85, cy + r * 0.2, 1, 8), clump(x + 2, cy - r * 0.7, 1, 9)]);
     o.embers(x - 24, cy + 6, 44, 74, b.time, 3, 5, 1);
   }
+  function drum(c, x, y, r, ang) {
+    const n = ((Math.round(ang / (TAU / FRAMES)) % FRAMES) + FRAMES) % FRAMES;
+    c.drawImage(drumBody(r), Math.round(x) - r - 1, Math.round(y) - r - 1 - DEPTH);
+    c.drawImage(drumFrames(r)[n], Math.round(x) - r - 1, Math.round(y) - r - 1);
+  }
   function drawFire(c, b, o) {
     const F = root.I4FIRE, list = b.skillFx || [];
     if (!F) return;
@@ -507,5 +512,5 @@
     for (const f of list) if (f.kind === 'crater') fxDebris(c, f);
   }
 
-  root.I4SKILLVIEW = { draw: draw, drawGround: drawGround, drawFire: drawFire };
+  root.I4SKILLVIEW = { draw: draw, drawGround: drawGround, drawFire: drawFire, drum: drum };
 })(typeof window !== 'undefined' ? window : globalThis);

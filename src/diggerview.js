@@ -11,9 +11,10 @@
     DB: [[139, 118, 86], [152, 131, 96], [166, 144, 107], [180, 158, 119], [193, 171, 131], [205, 184, 144]],   // 뒤 모래
     DS: [[43, 32, 40], [62, 49, 54], [84, 70, 70], [108, 93, 88], [133, 118, 107], [158, 144, 128]],           // 배기 연기
     DK: [[22, 18, 26], [32, 26, 34], [46, 38, 46], [62, 52, 58], [82, 70, 72], [106, 92, 90]],                 // 검은 연기
+    RS: [[34, 22, 22], [52, 34, 30], [70, 48, 42], [88, 64, 52], [110, 82, 66], [134, 104, 86]],          // 약탈단 열차 굴뚝(갈색)
     FR: [[92, 30, 30], [168, 58, 30], [226, 104, 34], [250, 160, 52], [255, 214, 110], [255, 246, 214]],       // 불
   };
-  const LOOK = { DP: [0.14, 2.5, 1.5], DB: [0.36, 1.8, 2.0], DS: [0.22, 2.3, 1.2], DK: [0.3, 2.2, 1.3], FR: [0.2, 2.4, 1.8] };
+  const LOOK = { DP: [0.14, 2.5, 1.5], DB: [0.36, 1.8, 2.0], DS: [0.22, 2.3, 1.2], DK: [0.3, 2.2, 1.3], RS: [0.24, 2.3, 1.3], FR: [0.2, 2.4, 1.8] };
   const STONE = ['#221a1c', '#3a2a28', '#584236', '#7c604a', '#a08262', '#c4a67e', '#e2caa0'];
 
   function rnd(a, b, c) {
@@ -446,5 +447,5 @@
     ctx.restore();
   }
 
-  root.I4DIGGERVIEW = { load: load, draw: draw, drawOver: drawOver, stats: () => ({ artBytes: artBytes, spriteBytes: spriteBytes, sprites: sprites.size, ready: !!meta && Object.keys(imgs).length }) };
+  root.I4DIGGERVIEW = { load: load, draw: draw, drawOver: drawOver, puffs: puffs,stats: () => ({ artBytes: artBytes, spriteBytes: spriteBytes, sprites: sprites.size, ready: !!meta && Object.keys(imgs).length }) };
 })(window);

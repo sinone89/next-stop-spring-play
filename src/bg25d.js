@@ -1,5 +1,6 @@
 import { treeSprite } from './hd3dwarm.js?v=0.8.6';
 import { loadPic, loadData } from './load.js?v=1';
+import { SIDE as SW, setSideTrack } from './sidetrack.js';
 
 const W = 1280, H = 720;
 let ctx = null, D = null, B = null;
@@ -921,8 +922,9 @@ function drawProp(p, dx, yaw0) {
   if (p.a) ctx.globalAlpha = ga;
   st.DC++;
 }
-function drawLane(L, camX, ghostDt, skipTall) {
-  const list = laneList(L, camX);
+function drawLane(L, camX, ghostDt, skipTall, side) {
+  let list = laneList(L, camX);
+  if (side) list = clearOfSide(list, L);
   if (!L.regular) list.sort((a, b) => a.sy - b.sy);
   ctx.fillStyle = 'rgba(12,10,10,0.22)'; ctx.beginPath();
   for (const p of list) { const hw = Math.max(3, p.model.w * 0.5 * (p.k || 1)); ctx.rect(Math.round(p.sx - hw), Math.round(p.sy) - 1, Math.round(hw * 2), 2); ctx.rect(Math.round(p.sx - hw * 0.7), Math.round(p.sy) + 1, Math.round(hw * 1.4), 1); }
@@ -1048,6 +1050,18 @@ function drawStation(a) {
   const sg = zz.st.signs[a.sid] || zz.st.signs.final;
   drawProp({ model: sg, sx: bx, sy: sy + 1, so }, 0, 0);
 }
+const SIDE = { dy: SW.dy, farS: 0.5, back: 12, clear: 4 };
+export { setSideTrack };
+export const sideTrackTop = () => C.railY - 3 - SIDE.dy;   // screen y of the second track's rail heads
+function clearOfSide(list, L) {
+  const top = sideTrackTop();
+  if (L.s < SIDE.farS) { for (const p of list) p.sy = Math.min(p.sy, top - SIDE.back + (p.sy - yAt(L.s))); return list; }
+  if (L.wired) return [];   // the pole line (and its wires) would cross the other train
+  return list.filter((p) => p.sy - stackImg(p.model, yawAt(p.sx), squashAt(p.sy)).oy * (p.k || 1) >= top - SIDE.clear);
+}
+function drawSideTrack(camX) {
+  ctx.save(); ctx.translate(0, -SW.dy); drawTrack(camX); ctx.restore();   // SW.dy moves while the track splits off
+}
 export function drawScene(camX, ex) {
   if (!cur) return;
   st.DC = 0; st.props = 0;
@@ -1057,7 +1071,12 @@ export function drawScene(camX, ex) {
   drawGroundDetail(camX);
   let lanes = ex && ex.tree ? cur.lanes.concat(cur.treeLanes).sort((a, b) => a.s - b.s) : cur.lanes;
   if (LOW) lanes = lanes.filter((L) => L.s >= 0.6);   // ?q=low: the far prop lanes are skipped
-  for (const L of lanes) { const list = drawLane(L, camX, 0, false); if (L.wired) drawWires(list, L); }
+  let side = SW.on && !cur.bridge && !cur.tunnel;
+  for (const L of lanes) {
+    if (side && L.s >= SIDE.farS) { drawSideTrack(camX); side = false; }
+    const list = drawLane(L, camX, 0, false, SW.on && !cur.bridge && !cur.tunnel); if (L.wired) drawWires(list, L);
+  }
+  if (side) drawSideTrack(camX);
   if (ex && ex.arrive) drawStation(ex.arrive);
   if (cur.bridge) drawBridge(camX);
   drawTrack(camX);

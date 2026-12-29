@@ -2,7 +2,7 @@
   'use strict';
   const D = {};
 
-  D.VER_TAG = '0.12a';                     // v0.7: the one place to bump per release; index.html's ?v= tags must match (a test checks it)
+  D.VER_TAG = '0.13';                     // v0.7: the one place to bump per release; index.html's ?v= tags must match (a test checks it)
   D.VERSION = 'v' + D.VER_TAG;
 
   D.SAVE_VERSION = 4;   // v0.8b: village.stats / village.unlocked (version 3 saves are migrated once, see core.migrateSaves)
@@ -89,7 +89,7 @@
   D.DAYS_TOTAL = 30;
   D.SEG_DAYS = 5;
   D.ELITE_DAYS = [5, 10, 20, 25];
-  D.BOSS_DAYS = { 15: 'digger', 30: 'storm' };
+  D.BOSS_DAYS = { 15: 'digger', 30: 'raid' };
 
   D.DIFF = {
     budgetBase: 16, budgetPerDay: 3.5, budgetPerSeg: 16,
@@ -445,6 +445,7 @@ D.ART.gearMouth = { grenade: [26, -27], harpoonL: [49, -5] };
              cars: [{ dx: -105, w: 115, h: 108, role: 'engine' }, { dx: 5, w: 105, h: 85, role: 'car' }, { dx: 110, w: 106, h: 85, role: 'car' }],
              summonEvery: 4.0, summonTypes: ['grunt', 'runner', 'swift', 'flyer'], summonCount: [1, 3],
              shellEvery: 3.2, shellWarn: 1.2, shellFall: 0.5, shellRadius: 44, shellStun: 0.8, shellDmg: 10, reward: 60, waveMul: 0.25 },
+    raid: { name: '약탈단 열차', hp: 500, x: 920, y: 360, w: 714, h: 184, reward: 60, waveMul: 0.33 },
   };
 
   D.BOMB = { gravity: 650, heroHitRadius: 26, r: 7, warnR: 40, nearHero: 0.6 };
@@ -1025,7 +1026,7 @@ D.ART.gearMouth = { grenade: [26, -27], harpoonL: [49, -5] };
     },
     howl: { types: ['grunt', 'runner'], at: 4, max: 2 },   // a wave with this many beasts is called out; at most `max` times a day
     first: { bear: 'bear', scorpion: 'scorpion', hooktruck: 'hookTruck', gate: 'gatekeeper' },   // once, when it first comes on screen
-    boss: { shark: { come: 'wormArrive', hit: 'wormAttack' }, digger: { come: 'wormArrive', hit: 'wormAttack' }, storm: { come: 'raiderHorn', hit: 'raiderCannon' } },
+    boss: { shark: { come: 'wormArrive', hit: 'wormAttack' }, digger: { come: 'wormArrive', hit: 'wormAttack' }, storm: { come: 'raiderHorn', hit: 'raiderCannon' }, raid: { come: 'raiderHorn', hit: 'raiderCannon' } },
     zone: { home: ['trainRoll', 'windField'], sand: ['trainRoll', 'windSand'], storm: ['trainRoll', 'windCanyon'], star: ['tunnel'], warm: ['trainRoll', 'greenValley'] },
     scene: { eve: ['vault'], night: ['station'], final: ['greenValley'], plant: ['greenValley'] },
     windows: ['settings', 'rooms', 'log', 'build', 'fac', 'guest', 'route', 'pause', 'replace', 'start'],   // open / close (route: map)
@@ -1209,6 +1210,11 @@ D.ART.gearMouth = { grenade: [26, -27], harpoonL: [49, -5] };
     'hud.eliteDay': '강한 적이 온다',
     'hud.bossDay': '보스가 온다',
     'hud.bossDown': '격파',
+    'raid.turret': '앞 포탑',
+    'raid.missile': '미사일',
+    'raid.gun': '큰 포',
+    'raid.furnace': '화로',
+    'raid.hint': '무기를 하나씩 부수자.',
     'hud.wind': '옆바람',
 
     'run.migration': '번째 운행',

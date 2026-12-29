@@ -1,4 +1,4 @@
-import * as FALLFX from './fxfall.js?v=0.12a';   // the shot-down glider
+import * as FALLFX from './fxfall.js?v=0.13';   // the shot-down glider
 export function fallBegin(q, groundY, id) { FALLFX.begin(q, groundY, id); }
 export function fallStep(q, dt, vx, u, gvx) { FALLFX.step(q, dt, vx, u, gvx); }
 

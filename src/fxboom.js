@@ -1,6 +1,6 @@
-import { takePicture } from './fxsheet.js?v=0.12a';
-import { FRAMES, SETS, SHAPES, TURNS, blastSize, frameAt, bodyFrame, dustFrame, spoutFrame, bitFrame } from './fxblast.js?v=0.12a';
-import { take as takeFall } from './fxfall.js?v=0.12a';
+import { takePicture } from './fxsheet.js?v=0.13';
+import { FRAMES, SETS, SHAPES, TURNS, blastSize, frameAt, bodyFrame, dustFrame, spoutFrame, bitFrame } from './fxblast.js?v=0.13';
+import { take as takeFall } from './fxfall.js?v=0.13';
 
 const SUNK = [0, 0, 0, 0.2, 0.3, 0.45, 0.6, 0.75, 0.9, 1, 1, 1, 1, 1];   // how far each frame is hidden by blowing sand
 
@@ -43,7 +43,8 @@ function flight(P, b, ground) {
 }
 
 export function ride(P, was, now, vx, ground) {
-  const gone = (from) => vx * (Math.max(from, now) - Math.max(from, was));
+  vx *= P.slide || 1;   // the side track is further back: its ground goes by slower
+  const gone =(from) => vx * (Math.max(from, now) - Math.max(from, was));
   P.flow = (P.flow || 0) + gone(0);
   P.late = (P.late || 0) + gone(SMOKE_LAG);
   for (const b of P.bits) { const f = flight(P, b, ground); b.ride = (b.ride || 0) + gone(f.land + f.air); }
@@ -70,7 +71,7 @@ function drawPieces(c, P, t, stay, vx, ground) {
   for (let i = 0; i < P.bits.length; i++) {
     const b = P.bits[i];
     const { y0, floor, land, up, air } = flight(P, b, ground);
-    const rest = P.floor ? 0 : b.ride !== undefined ? b.ride : vx * Math.max(0, t - land - air);   // lying still: with the ground
+    const rest = P.floor && !P.slide ? 0 : b.ride !== undefined ? b.ride : vx * Math.max(0, t - land - air);   // lying still: with the ground
     let x, y;
     if (t < land) { x = x0 + b.vx * t; y = y0 + b.vy * t + BIT_G / 2 * t * t; }
     else {
@@ -100,7 +101,7 @@ function drawPieces(c, P, t, stay, vx, ground) {
 }
 
 export function drawBoom(c, P, time, o) {
-  const K = KINDS[P.kind], G = P.floor || o.ground, vx = P.floor ? 0 : o.vx || 0;
+  const K = KINDS[P.kind], G = P.floor || o.ground, held = P.floor && !P.slide, vx = held ? 0 : (o.vx || 0) * (P.slide || 1);
   if (time >= K.stay) return;
   const T = time * K.rate, f = frameAt(T, K.hold), x0 = Math.round(P.cx), y0 = Math.round(P.cy);
   c.save(); c.imageSmoothingEnabled = false;
@@ -108,12 +109,12 @@ export function drawBoom(c, P, time, o) {
   const a0 = c.globalAlpha, seen = (x, hid) => o.sand ? 1 - (1 - Math.pow(o.sand(x), 1.35)) * hid : 1;
   if (time > 0.085 && time < 0.2) drawPieces(c, P, time, K.stay, vx, G);   // at first the iron is still inside the ball
   const earth = (pic, x) => { if (!pic) return; c.globalAlpha = a0 * seen(x, 1); c.drawImage(pic.img, x - pic.ox, G - pic.oy, pic.img.width, pic.img.height); };
-  const drift = x0 + Math.round(P.floor ? 0 : P.flow !== undefined ? P.flow : vx * time);   // on the ground: with the ground
+  const drift = x0 + Math.round(held ? 0 : P.flow !== undefined ? P.flow : vx * time);   // on the ground: with the ground
   if (f >= 0 && P.low && K.dust) earth(dustFrame(P.size, P.set, f), drift);
   const spout = f >= 0 && P.low && K.spout ? spoutFrame(P.size, P.set, f) : null;
   if (f < 7) earth(spout, drift);
   if (f >= 0) {
-    const gone = P.floor ? 0 : P.late !== undefined ? P.late : vx * Math.max(0, time - SMOKE_LAG);
+    const gone = held ? 0 : P.late !== undefined ? P.late : vx * Math.max(0, time - SMOKE_LAG);
     const pic = bodyFrame(P.size, P.set, f, K.style), x = x0 + Math.round(gone * 0.35);   // the risen smoke hangs while the train goes on
     const w = pic.img.width, top = y0 - pic.oy, h = Math.max(1, Math.min(pic.img.height, G + 6 - top));
     c.globalAlpha = a0 * seen(x, SUNK[f]);
@@ -161,7 +162,7 @@ export function prewarm(ground) {
   warmed = true;
   if (typeof Worker !== 'function') return warmHere();
   try {
-    const helper = new Worker('src/fxbake.js?v=0.12a', { type: 'module' });
+    const helper = new Worker('src/fxbake.js?v=0.13', { type: 'module' });
     helper.onmessage = (e) => {
       const m = e.data;
       if (!m) return helper.terminate();

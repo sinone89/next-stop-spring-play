@@ -62,6 +62,7 @@
   const isBig = function (e) { return e.w * e.h >= 12000; };
   const onBoss = function (b) { return env.bossHittable(b) && b.boss.x - b.boss.w / 2 < D.SCREEN.W ? b.boss : null; };
   const bossAt = function (o) { return { x: o.x, y: o.y - o.h / 2 }; };
+  const train = function (b) { return env.raid && env.raid.isRaid(b) ? env.raid : null; };
   function grounded(boss) { return !!boss.onGround || boss.y > F.groundY - 90; }
 
   function column(b, q, e, dmg) {
@@ -279,13 +280,13 @@
       for (const at of q.tugs) if (q.t >= at) off = 26 * Math.exp(-(q.t - at) * 9) * Math.cos((q.t - at) * 22);
       if (q.t >= q.dur - 1e-9) off = 0;
       o.x += off - q.off; q.off = off;
-      const at = bossAt(o);
+      const at = o.part ? { x: o.x, y: o.y } : bossAt(o);   // o.part = 열차의 부위
       q.x = at.x; q.y = at.y;
       while (q.n < q.tugs.length && q.t >= q.tugs[q.n]) {
         q.n += 1;
         counted(b, function () {
           for (const m of b.marks.slice()) if (m.host === o && !m.noHit && !m.dead) MARK.breakMark(b, m);
-          if (env.bossHittable(b)) env.damageBoss(b, g.dmg * c.bossMul / 3, 'hero', at.x, at.y, null);
+          if (env.bossHittable(b)) env.damageBoss(b, g.dmg * c.bossMul / 3, 'hero', at.x, at.y, o.part ? { part: o.part } : null);
         });
         b.events.push({ t: 'skillSlam', x: at.x, y: at.y, boss: true });
       }
@@ -318,13 +319,20 @@
           const q = env.rectOf(e), wide = { x0: q.x0 - c.width, x1: q.x1 + c.width, y0: q.y0 - c.width, y1: q.y1 + c.width };
           if (env.segRect(a.mx, a.my, x1, y1, wide) >= 0) { const at = env.centerOf(e); hit(b, e, g.dmg * c.mul, 4, at.x, at.y); }
         }
-        if (env.bossHittable(b) && env.segRect(a.mx, a.my, x1, y1, env.rectOf(b.boss)) >= 0) env.damageBoss(b, g.dmg * c.mul, 'hero', b.boss.x, b.boss.y - b.boss.h / 2, null);
+        if (!train(b) && env.bossHittable(b) && env.segRect(a.mx, a.my, x1, y1, env.rectOf(b.boss)) >= 0) env.damageBoss(b, g.dmg * c.mul, 'hero', b.boss.x, b.boss.y - b.boss.h / 2, null);
       });
       b.events.push({ t: 'skillPierce', x0: a.mx, y0: a.my, x1: x1, y1: y1 });
       b.skillFx.push({ kind: 'pierce', x0: a.mx, y0: a.my, x1: x1, y1: y1, t: 0, dur: 0.35 });
       return true;
     },
     barrel: function (b, c, x, y, g) {
+      const T = train(b);
+      if (T && onBoss(b)) {   // 땅에 굴리면 옆 철로에 닿지 않는다: 겨눈 부위로 던져 터뜨린다
+        const p = T.aimPart(b, x, y), a = env.heroArm(b);
+        b.skillFx.push({ kind: 'drum', part: p.part, x0: a.mx, y0: a.my, x: p.x, y: p.y, t: 0, dur: D.RAIDTRAIN.drumSec, dmg: g.dmg * c.boomMul });
+        b.events.push({ t: 'skillBomb', x0: a.mx, y0: a.my });
+        return true;
+      }
       const x0 = F.carRightX - 6;
       const q = { kind: 'barrel', x: x0, x0: x0, r: c.r, speed: c.speed, v: c.speed, rolled: 0, burn: c.dur, fade: c.die, t: 0, dur: c.dur + c.die, end: null, boomed: false, next: 0, hit: {}, marked: {}, knocks: 0,
         head: x0, tail: x0, die: 1, hx: null, dEnd: 0, dCut: null,
@@ -342,7 +350,8 @@
       if (!boss && !prey) return false;
       const arm = env.heroArm(b);
       if (boss) {
-        b.skillFx.push({ kind: 'hurl', boss: true, e: boss, ax: arm.mx, ay: arm.my, x: bossAt(boss).x, y: bossAt(boss).y, t: 0, dur: 1.5, hookT: HOOK, tugs: [0.35, 0.7, 1.05], n: 0, off: 0 });
+        const T = train(b), o = T ? T.aimPart(b, b.hero.aimX, b.hero.aimY) : boss, at = T ? { x: o.x, y: o.y } : bossAt(o);   // 열차는 겨눈 부위에 작살이 박힌다
+        b.skillFx.push({ kind: 'hurl', boss: true, e: o, ax: arm.mx, ay: arm.my, x: at.x, y: at.y, t: 0, dur: 1.5, hookT: HOOK, tugs: [0.35, 0.7, 1.05], n: 0, off: 0 });
       } else {
         const at = env.centerOf(prey);
         const q = { kind: 'hurl', boss: false, e: prey, h: prey.h, px: at.x, py: at.y, x: at.x, y: at.y, ax: arm.mx, ay: arm.my, spots: slamSpots(b, c, prey),
@@ -368,8 +377,17 @@
     counted(b, function () {
       for (const m of b.marks.slice()) if (Math.hypot(m.x - q.x, m.y - q.y) <= c.r) MARK.hurtPts(b, m, c.markPts);
       for (const e of live(b)) if (inRadius(e, q.x, q.y, c.r)) { const at = env.centerOf(e); hit(b, e, q.dmg, 5, at.x, at.y); }
-      if (env.bossHittable(b) && inRadius(b.boss, q.x, q.y, c.r)) env.damageBoss(b, q.dmg, 'hero', q.x, q.y, null);
+      if (!train(b) && env.bossHittable(b) && inRadius(b.boss, q.x, q.y, c.r)) env.damageBoss(b, q.dmg, 'hero', q.x, q.y, null);
     });
+  }
+  function drumStep(b, c, q) {
+    const p = train(b) && b.boss.parts[q.part];
+    if (p) { q.x = p.x; q.y = p.y; }
+    if (q.t < q.dur || q.done) return;
+    q.done = true;
+    b.events.push({ t: 'explosion', x: q.x, y: q.y, r: c.boomR, dmg: q.dmg, src: 'skill', look: 'barrel' });
+    b.events.push({ t: 'skillHit', big: true });
+    counted(b, function () { for (const e of live(b)) if (inRadius(e, q.x, q.y, c.boomR)) { const at = env.centerOf(e); hit(b, e, q.dmg, 8, at.x, at.y); } });
   }
 
   function step(b, input, dt) {
@@ -395,6 +413,7 @@
       if (q.kind === 'barrel') barrelStep(b, c, q, dt);
       else if (q.kind === 'hurl') hurlStep(b, c, q);
       else if (q.kind === 'bomb' && q.t >= q.dur && !q.done) { q.done = true; boom(b, c, q); }
+      else if (q.kind === 'drum') drumStep(b, c, q);
     }
     b.skillFx = b.skillFx.filter(function (q) {
       if (q.t < q.dur) return true;

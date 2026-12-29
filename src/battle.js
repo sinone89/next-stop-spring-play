@@ -6,6 +6,7 @@
   const MARK = isNode ? require('./mark.js') : root.I4MARK;   // 빨간 표식과 새 움직임 (mark.js)
   const SKILL = isNode ? require('./skill.js') : root.I4SKILL;   // 다섯 사람의 스킬 (skill.js)
   const DG = isNode ? require('./digger.js') : root.I4DIGGER;   // 15일째 굴착 기계 (digger.js)
+  const RAID = isNode ? require('./raidtrain.js') : root.I4RAID;   // 30일째 약탈단 열차 (raidtrain.js)
   const F = D.FIELD;
   const FX = D.EQUIP_FX;
   const DEG = Math.PI / 180;
@@ -118,6 +119,7 @@
     const o = { type: type, kind: 'boss', name: d.name, x: 0, y: 0, w: d.w, h: d.h, hp: hp, maxHp: hp, max: hp,
                 flash: 0, dead: false, state: 'idle', t: 0, dir: -1, bob: 0, vx: 0, vy: 0, announced: false };
     if (type === 'digger') return DG.make(d, hp);
+    if (type === 'raid') return RAID.make(d, hp);
     if (type === 'shark') {
       o.lift = d.lift; o.x = d.xMax; o.y = F.groundY + d.h / 2; o.state = 'chase'; o.t = d.chaseT; o.exposed = false; o.markX = 0; o.rammed = false;
     } else {
@@ -271,6 +273,7 @@
     const skillFrom = b.events.length;
     SKILL.step(b, input, dt);
     DG.hear(b, skillFrom);   // 굴착 기계: 섬광탄·큰 폭탄 따위가 약점에 미치는 것
+    { const s0 = b.stats.dmg.hero; RAID.hear(b, skillFrom); b.stats.skill.dmg += b.stats.dmg.hero - s0; }   // 약탈단 열차: 스킬이 부위와 표식에 미치는 것(피해는 스킬 몫)
     updateEquip(b, dt);
     updateComps(b, dt);
     updateTurrets(b, dt);
@@ -396,7 +399,7 @@
     const cap = tuneNum(b, 'aliveCap');
     let alive = -1;
     skipPulled(b);
-    if (DG.isDigger(b)) {   // 굴착 기계가 있는 동안은 정해진 떼가 오지 않는다(밀려서 쌓이지도 않게 지나간 것으로 친다). 숨 돌릴 때만 digger.js 가 부른다
+    if (DG.isDigger(b) || RAID.isRaid(b)) {   // 굴착 기계·약탈단 열차가 있는 동안은 정해진 떼가 오지 않는다(밀려서 쌓이지도 않게 지나간 것으로 친다). 숨 돌릴 때만 digger.js, 작은 떼만 raidtrain.js 가 부른다
       while (b.spawnIdx < b.total && spawnTime(b, b.spawns[b.spawnIdx]) <= b.trip.t) { b.spawnIdx++; skipPulled(b); }
       return;
     }
@@ -543,6 +546,7 @@
                        crit: crit, burn: burn, chain: true, chainAdd: g.chainAdd || 0, boom: boom, dead: false });
       MARK.fire(b, b.bullets[b.bullets.length - 1], h.aimX, h.aimY);
       DG.fire(b, b.bullets[b.bullets.length - 1], h.aimX, h.aimY);
+      RAID.fire(b, b.bullets[b.bullets.length - 1], h.aimX, h.aimY);
     }
     h.ammo[h.gun] -= 1;
     h.bloom = Math.min(g.bloomMax, h.bloom + g.bloom);
@@ -1221,12 +1225,13 @@
     if (o.exposed === false) return;   // the worm underground cannot be hurt
     fx = fx || {};
     const mult = statusMul(b, o);
-    const total = dmg * eyeMul(b, o) * mult * DG.hitMul(o);
+    let total = dmg * eyeMul(b, o) * mult * DG.hitMul(o);
     const before = o.hp;
-    o.hp -= total;
+    if (o.type === 'raid') total = RAID.take(b, o, total, owner, hx, hy, fx);
+    else o.hp -= total;
     account(b, owner, Math.min(total, Math.max(before, 0)), mult);
     const kill = o.hp <= 0;
-    if (!fx.silent) {
+    if (!fx.silent && total > 0) {
       flashOn(o);
       b.events.push({ t: 'hit', id: 'boss', x: hx, y: hy, dmg: total, owner: owner, kill: kill, type: o.type, boss: true, crit: !!fx.crit, marked: mult > 1 });
     }
@@ -1242,7 +1247,7 @@
     b.bossKilled = true;
     if (o.type === 'digger') b.bombs.forEach(function (x) { if (x.rock) x.dead = true; });
     b.events.push({ t: 'bossDead', boss: o.type, x: o.x, y: o.y, owner: owner });
-    if (o.type === 'storm') {
+    if (o.type === 'storm' || o.type === 'raid') {
       b.spawnIdx = b.total;
       for (const e of b.enemies) if (!e.dead) { const c = centerOf(e); damageEnemy(b, e, e.hp + 1, 0, 'storm', c.x, c.y); }
       b.bombs.forEach(function (x) { x.dead = true; });
@@ -1299,7 +1304,8 @@
       if (bu.dead) continue;
       const spot = DG.bullet(b, bu);   // 굴착 기계의 약점: 그리로 가는 총알은 몸(이빨)에 막히지 않는다
       if (bu.dead) continue;
-      const toMark = MARK.bullet(b, bu) || (spot === 1 && !!bu.toSpot);   // 표식을 겨눈 총알은 표식에 닿을 때까지 앞의 적에 막히지 않는다
+      const toRaid = RAID.bullet(b, bu);
+      const toMark = MARK.bullet(b, bu) || toRaid || (spot === 1 && !!bu.toSpot);
       const hits = [];
       for (const e of toMark ? [] : b.enemies) {
         if (e.dead || bu.hits.indexOf(e.id) >= 0) continue;
@@ -1310,7 +1316,10 @@
           if (g >= 0) hits.push({ e: e, f: g, chain: true });
         }
       }
-      if (!toMark && spot !== 1 && bossHittable(b) && bu.hits.indexOf('boss') < 0) {
+      if (RAID.isRaid(b)) {   // 약탈단 열차: 부위와 몸통을 따로 맞힌다
+        const t = bu.hits.indexOf('boss') < 0 ? RAID.touch(b, bu, segRect) : null;
+        if (t) hits.push({ e: b.boss, f: t.f, boss: true, part: t.part });
+      } else if (!toMark && spot !== 1 && bossHittable(b) && bu.hits.indexOf('boss') < 0) {
         const f = segRect(bu.px, bu.py, bu.x, bu.y, rectOf(b.boss));
         if (f >= 0) hits.push({ e: b.boss, f: f, boss: true });
       }
@@ -1327,7 +1336,7 @@
           damageChain(b, hit.e, bu.dmg * cm * far, hx, hy);
           bu.hits.push('c' + hit.e.id);
         } else if (hit.boss) {
-          damageBoss(b, bu.dmg * cm * far, bu.owner, hx, hy, { crit: bu.crit, burn: burn });
+          damageBoss(b, bu.dmg * cm * far, bu.owner, hx, hy, { crit: bu.crit, burn: burn, part: hit.part });
           bu.hits.push('boss');
           if (bu.hold && b.boss && bu.target === b.boss) {   // a boss never stops, it only drags
             b.boss.pinT = bu.hold; b.stats.help.hold += bu.hold * FX.holdBossSlow;
@@ -1621,6 +1630,7 @@
     const d = D.BOSSES[o.type];
     const x0 = o.x, y0 = o.y;
     if (o.type === 'digger') DG.update(b, o, edt);
+    else if (o.type === 'raid') RAID.update(b, o, edt);
     else if (o.type === 'shark') updateShark(b, o, d, edt);
     else updateStorm(b, o, d, edt);
     o.vx = dt > 0 ? (o.x - x0) / dt : 0;
@@ -1845,8 +1855,20 @@
       b.events.push({ t: 'rockThrow', x: sx, y: sy, tx: tx, ty: F.deckY });
     },
     swarm: function (b) { if (aliveNow(b) < tuneNum(b, 'aliveCap')) spawnBonus(b); } });
+  RAID.use({ gunStats: gunStats, segRect: segRect,
+    damage: function (b, amount, owner, x, y, fx) { damageBoss(b, amount, owner, x, y, fx); },
+    smash: function (b, frac, plate) {
+      let dmg = b.wall.max * frac;
+      if (b.fence.layers.length) { dmg *= 1 - D.RAIDTRAIN.fenceCut; if (plate) hitFence(b, { id: 'boss' }, { wallDmg: plate }); }
+      hitWall(b, Math.round(dmg), F.carRightX, F.deckY + 40, 'raid', 'raid');
+    },
+    swarm: function (b, type, max) {
+      if (aliveNow(b) >= Math.min(max, tuneNum(b, 'aliveCap'))) return;
+      const e = spawnEnemy(b, { seq: 2000 + b.bonus, type: type, alt: 0, hoverX: 0, row: Math.floor(b.bonusRng() * F.rowY.length) });
+      e.bonus = true; b.bonus += 1;
+    } });
   MARK.use({ spawnEnemy: spawnEnemy, damageEnemy: damageEnemy, centerOf: centerOf, rectOf: rectOf, hitWall: hitWall, hitFence: hitFence, fenceGapOf: fenceGapOf, reachOf: reachOf });
-  SKILL.use({ damageEnemy: damageEnemy, damageBoss: damageBoss, bossHittable: bossHittable, segRect: segRect, rectOf: rectOf, centerOf: centerOf, heroArm: heroArm, gunStats: gunStats });
+  SKILL.use({ damageEnemy: damageEnemy, damageBoss: damageBoss, bossHittable: bossHittable, segRect: segRect, rectOf: rectOf, centerOf: centerOf, heroArm: heroArm, gunStats: gunStats, raid: RAID });
   const api = { createBattle: createBattle, step: step, gunStats: gunStats, compStats: compStats, turretStats: turretStats,
                 enemyById: enemyById, rectOf: rectOf, centerOf: centerOf, muzzleOfHero: muzzleOfHero, heroFace: heroFace, clampAim: clampAim, muzzleOfComp: muzzleOfComp, heroArm: heroArm, compShoulder: compShoulder, compArmAngle: function (c) { return picAim(c.aimA || 0); },
                 muzzleOfTurret: muzzleOfTurret, muzzleOfTail: muzzleOfTail, TAIL: TAIL, segRect: segRect, heroRange: heroRange,

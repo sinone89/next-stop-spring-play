@@ -18,8 +18,8 @@ function disc(c, x, y, r, col) {   // a blocky disc
 }
 function noise(a, b) { const s = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return s - Math.floor(s); }
 import { planBoom, drawBoom, prewarm, ride, KINDS } from './fxboom.js';
-import { drawStream, warmStream } from './fxflame.js?v=0.12a';
-import './fxfire.js?v=0.12a';   // 이그네아의 바닥 불(window.I4FIRE, skillview.js 가 쓴다)
+import { drawStream, warmStream } from './fxflame.js?v=0.13';
+import './fxfire.js?v=0.13';   // 이그네아의 바닥 불(window.I4FIRE, skillview.js 가 쓴다)
 import { dotsOf, widthOf, heightOf, put, putPart } from './dots.js';
 export function markHalf(rw, rh) { return Math.max(14, Math.min(40, Math.round(Math.max(rw, rh)) + 4)); }
 
@@ -600,10 +600,10 @@ export function createGearFx(h) {
   }
   function ramp01(v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
 
-  function boom(x, y, r, big, kind, floor) {   // floor: what it burst on, when that is not the ground
+  function boom(x, y, r, big, kind, floor, slide) {   // floor: what it burst on, when that is not the ground. slide: that floor goes by too (side track)
     const k = KINDS[kind] ? kind : big ? 'fuel' : 'bomb', seed = ((x * 7 + y * 13) | 0) % 97 + (boomN = (boomN + 1) % 1000) * 31;
     booms.push({ x: x, y: y, r: r, big: !!big, t: 0, life: KINDS[k].stay, seed: seed, plan: planBoom(x, y, r, k, seed, floor || D.FIELD.groundY) });
-    if (floor) booms[booms.length - 1].plan.floor = floor;
+    if (floor) { booms[booms.length - 1].plan.floor = floor; booms[booms.length - 1].plan.slide = slide; }
     if (booms.length > 14) booms.shift();
     if (k === 'skillFuel') for (const side of [[-0.58, 0.14], [0.62, 0.24]]) {
       boom(x + side[0] * r, y - 6, r * 0.42, false, 'mini');

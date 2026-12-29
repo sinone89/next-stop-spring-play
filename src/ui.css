@@ -686,7 +686,7 @@ body #ui .uik.nwin .trade .q { background: none; border: 2px dashed var(--st-min
 #ui .rmap .rboss { flex: none; width: 100px; height: 84px; background: center / 100px auto no-repeat; image-rendering: pixelated; }
 #ui .rmap .rboss.shark { background-image: url(../assets/route/b_worm.png); }
 #ui .rmap .rboss.digger { background-image: url(../assets/bosses/digger/run_0_1.png); background-size: auto 84px; }
-#ui .rmap .rboss.storm { background-image: url(../assets/route/b_loco.png); background-size: auto 84px; }
+#ui .rmap .rboss.storm, #ui .rmap .rboss.raid { background-image: url(../assets/route/b_loco.png); background-size: auto 84px; }
 #ui .rmap .rbossname { margin-left: 8px; white-space: nowrap; }
 #ui .rmap .rbossname b { color: var(--st-warm); }
 #ui .rmap .rask { flex: none; width: 640px; padding-left: 10px; font: 900 27px/34px var(--st-face); color: #fff; }
