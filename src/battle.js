@@ -51,7 +51,7 @@
       countMul: C.dayCountMul(state, day), treeRoad: C.inTreeRoad(state, day), keyMul: C.keyDmgMul(state, day),
       trip: { sec: layout.sec, t: 0, frac: 0, blocked: false, arrived: false, arriveT: 0 },
       waves: layout.waves, waveWarned: {}, waveStarted: {}, fellAway: 0, bossPending: cfg.boss || null, aliveMax: 0, aliveSum: 0, aliveN: 0,
-      weather: { type: C.inTreeRoad(state, day) ? 'none' : (D.ZONES[zone].weather || 'none'), windDir: C.windDir(state.seed, cfg.seg) },   // v0.7: no weather on a tree-road day
+      weather: { type: C.inTreeRoad(state, day) ? 'none' : (D.ZONES[zone].weather || 'none'), windDir: C.windDir(state.seed, cfg.seg), hinder: !cfg.boss },   // v0.7: no weather on a tree-road day
       gv: D.GROUND.slow, enemies: [], bullets: [], bombs: [], towMines: [], puddles: [], fence: { layers: [] }, barricades: [], turrets: [], shells: [], lobs: [], gusts: [],
       boss: null, bossKilled: false, firstClimb: false,
       wall: { hp: wallHp, max: wallMax, start: wallHp },
@@ -489,7 +489,7 @@
       }
     }
     h.x = nx;
-    if (typeof input.aimX === 'number') { h.aimX = input.aimX; h.aimY = input.aimY; }
+    if (typeof input.aimX === 'number') { h.aimX = input.aimX; h.aimY = input.aimY + C.windPush(b); }   // canyon wind pushes the aim; bullets fly straight
     const g = gunStats(b, h.gun);
     if (h.ammo[h.gun] > g.mag) h.ammo[h.gun] = g.mag;
     h.cd = Math.max(h.cd - dt, -dt);
@@ -1283,13 +1283,23 @@
     }
   }
 
+  function whirlStop(b, bu) {
+    const w = C.whirl(b);
+    if (!w || w.k < 0.5 || bu.harpoon || bu.shell || bu.chainAdd || bu.toMark || bu.toSpot) return -1;
+    const P = D.WEATHER.whirl;
+    const f = segRect(bu.px, bu.py, bu.x, bu.y, { x0: w.x - P.half, x1: w.x + P.half, y0: P.top, y1: F.groundY });
+    if (f < 0) return -1;
+    const v = bu.vx * bu.vx + bu.vy * bu.vy;
+    for (const bo of b.bombs) {
+      const s = v > 0 && !bo.dead ? ((bo.x - bu.x) * bu.vx + (bo.y - bu.y) * bu.vy) / v : -1;
+      if (s > 0 && Math.hypot(bo.x - bu.x - bu.vx * s, bo.y - bu.y - bu.vy * s) <= (bo.hr || D.BOMB.r) + 6) return -1;
+    }
+    return f;
+  }
   function updateBullets(b, dt) {
-    const wind = b.weather && b.weather.type === 'wind' ? b.weather.windDir * D.WEATHER.windAccel : 0;
-
     for (const bu of b.bullets) {
       if (bu.dead) continue;
       bu.px = bu.x; bu.py = bu.y;
-      if (wind) bu.vy += wind * dt;
       bu.x += bu.vx * dt; bu.y += bu.vy * dt;
       for (const bo of b.bombs) {
         if (bo.dead) continue;
@@ -1324,7 +1334,9 @@
         if (f >= 0) hits.push({ e: b.boss, f: f, boss: true });
       }
       hits.sort(function (p, q) { return p.f - q.f; });
+      const stop = toMark ? -1 : whirlStop(b, bu);
       for (const hit of hits) {
+        if (stop >= 0 && hit.f > stop) break;
         const hx = bu.px + (bu.x - bu.px) * hit.f, hy = bu.py + (bu.y - bu.py) * hit.f;
         const step = bu.chainAdd || 0;   // the harpoon gun: each enemy already gone through makes the next one take more
         const cm = step > 0 ? 1 + step * bu.hits.length : 1;
@@ -1354,6 +1366,9 @@
         }
         goOff(b, bu, hx, hy);
         if (bu.hits.length > bu.pierce || (!hit.boss && !hit.chain && plateHit(hit.e, hy))) { bu.dead = true; break; }
+      }
+      if (!bu.dead && stop >= 0) {
+        bu.dead = true; b.events.push({ t: 'sandBlock', x: bu.px + (bu.x - bu.px) * stop, y: bu.py + (bu.y - bu.py) * stop });
       }
       if (bu.dead) continue;
       if (bu.y >= F.groundY) { bu.dead = true; goOff(b, bu, bu.x, F.groundY); b.events.push({ t: 'dust', x: bu.x, y: F.groundY }); continue; }

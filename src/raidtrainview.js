@@ -6,6 +6,7 @@
   const SHELLS = [40, 26, 12, -2, -16, -30, -44, -58];
   const BEDS = { end: [1330, 1600], howitzer: [1090, 1330], missile: [830, 1090], engine: [548, 830] };
   const LAND = 440, LAND_Y = 405;   // 큰 포가 떨어지는 자리
+  const WEAK = ['turret', 'missile', 'gun', 'furnace'], visibleMarks = [];
 
   let meta = null, loading = null, artBytes = 0;
   let sheets = [];
@@ -27,6 +28,7 @@
   function release() { meta = null; loading = null; sheets = []; artBytes = 0; }
 
   const R = () => root.I4RAID;
+  const attack = (o, id) => R().attackOf(o, id);
   const G = () => root.I4DATA.RAIDTRAIN;
   const clamp01 = (v) => v < 0 ? 0 : v > 1 ? 1 : v;
   const nearest = (list, v) => list.reduce((a, b) => Math.abs(b - v) < Math.abs(a - v) ? b : a);
@@ -92,25 +94,25 @@
     return head + (since < 0.25 ? 1 : since < 0.55 ? 2 : 3);
   }
   function turretPose(o) {
-    const p = o.parts.turret, a = o.atk;
+    const p = o.parts.turret, a = attack(o, 'turret');
     if (p.dead) return brokenPose(o, p, 'tur_dead');
     if (!a || a.id !== 'turret') return 'tur_idle';
     if (a.canceled != null) { const s = a.t - a.canceled; return s < 0.15 ? 'tur_aim2' : s < 0.3 ? 'tur_aim1' : 'tur_idle'; }
     const c = G().turret;
     if (a.t < 0.4) return a.t < 0.15 ? 'tur_aim1' : a.t < 0.3 ? 'tur_aim2' : 'tur_aim3';
     for (let n = 0; n < c.shots.length; n++) {
-      const s = a.t - c.shots[n];
+      const s = a.t - (a.sec + n * 0.25);
       if (s >= 0 && s < 0.16) return 'tur_fire' + (n + 1) + (s < 0.08 ? 1 : 2);
     }
-    const end = c.shots[c.shots.length - 1] + 0.4;
+    const end = a.sec + 0.9;
     return a.t < end ? 'tur_aim3' : a.t < end + 0.15 ? 'tur_aim2' : a.t < end + 0.3 ? 'tur_aim1' : 'tur_idle';
   }
   const TILT = [[1.22, 52], [1.45, 60], [1.64, 71], [1.78, 68]];
   function missilePose(o) {
-    const p = o.parts.missile, a = o.atk, c = G().missile;
+    const p = o.parts.missile, a = attack(o, 'missile'), c = G().missile;
     if (p.dead) return brokenPose(o, p, 'mis_dead');
     if (!a || a.id !== 'missile') return 'mis_n4';
-    const left = 4 - a.shot, t = a.t;
+    const left = Math.max(0, 4 - a.shot), t = a.t;
     if (a.canceled != null) {
       const s = t - a.canceled;
       if (!a.shot) return t < TILT[0][0] ? 'mis_n4' : s < 0.3 ? 'mis_a60_n4' : s < 0.6 ? 'mis_a52_n4' : 'mis_n4';
@@ -152,12 +154,12 @@
   }
 
   function backblast(ctx, o) {
-    const a = o.atk;
+    const a = attack(o, 'missile');
     if (!a || a.id !== 'missile') return;
     for (const q of a.missiles) {
       const s = a.t - q.t0;
       if (s < 0 || s > 0.12) continue;
-      const r = tube(3 - q.k, -46, o.dx);
+      const r = tube(3 - q.k % 4, -46, o.dx);
       at(ctx, 'tail_68_' + (Math.floor(a.t * 24) % 6), r.x, r.y);
     }
   }
@@ -184,7 +186,7 @@
       }
       put(ctx, 'wh_' + c + '_' + wh, dx, 0);
     }
-    flashed(ctx, o.parts.turret.flash > 0 ? k : 0, turretPose(o), dx, bob[3]);
+    flashed(ctx, o.parts.turret.flash > 0 ? k : 0, turretPose(o), Math.round(o.parts.turret.x - G().parts.turret.x), bob[3]);
     backblast(ctx, o);
     flashed(ctx, o.parts.missile.flash > 0 ? k : 0, missilePose(o), dx, bob[2]);
     const gp = gunPose(o);
@@ -280,8 +282,8 @@
     puffs(ctx, balls.reverse(), 'DS');
   }
   function missiles(ctx, o) {
-    const a = o.atk;
-    if (!a || a.id !== 'missile') return;
+    const a = attack(o, 'missile') || o.emberFx;
+    if (!a) return;
     for (const q of a.missiles) {
       const age = a.t - q.t0;
       if (q.done != null) {   // 남은 연기는 흩어지며 사라진다
@@ -302,7 +304,7 @@
     }
   }
   function launchFx(ctx, o) {
-    const a = o.atk;
+    const a = attack(o, 'missile');
     if (!a || a.id !== 'missile') return;
     for (const q of a.missiles) {
       const s = a.t - q.t0;
@@ -313,18 +315,19 @@
         balls.push([1002 + q.dx + side * (8 + (j % 5) * 9 + 62 * Math.sqrt(u)) + q.k * 3, 306 - (j % 3) * 7 - 34 * u * u, 5 + 10 * Math.sqrt(u) - (j % 3), u * 0.75, j + q.k * 10]);
       }
       puffs(ctx, balls, 'DS');
-      if (s <= 0.16) { const m = tube(3 - q.k, 46, q.dx); at(ctx, 'muzzle_tube68_' + Math.min(2, Math.floor(s * 18)), m.x, m.y); }
+      if (s <= 0.16) { const m = tube(3 - q.k % 4, 46, q.dx); at(ctx, 'muzzle_tube68_' + Math.min(2, Math.floor(s * 18)), m.x, m.y); }
     }
   }
   function turretFx(ctx, o) {
-    const a = o.atk, c = G().turret;
+    const a = attack(o, 'turret'), c = G().turret;
     if (!a || a.id !== 'turret' || a.canceled != null) return;
     for (let n = 0; n < a.shot; n++) {
-      const s = a.t - c.shots[n], z = c.muzzle[n], x = z[0] + o.dx, y = z[1];
+      const s = a.t - (a.sec + n * 0.25), z = c.muzzle[n], x = z[0] + o.parts.turret.x - G().parts.turret.x, y = z[1];
       if (s < 0.15) at(ctx, 'muzzle_turret_' + Math.min(2, Math.floor(s * 20)), x, y);
       const u = s / c.fly;
       if (u >= 1) continue;
-      const tx = c.hit.x, ty = c.hit.y + n * c.hit.dy, v = Math.max(0, u - 0.35);
+      const lane = a.sweep === 1 ? 2 - n : a.sweep === 2 ? [1, 0, 2][n] : n;
+      const tx = c.hit.x + (lane - 1) * 34, ty = c.hit.y + lane * c.hit.dy, v = Math.max(0, u - 0.35);
       for (const line of [['#ff9a1e', 4], ['#fff8d6', 2]]) {
         ctx.strokeStyle = line[0]; ctx.lineWidth = line[1];
         ctx.beginPath(); ctx.moveTo(x + (tx - x) * v, y + (ty - y) * v); ctx.lineTo(x + (tx - x) * u, y + (ty - y) * u); ctx.stroke();
@@ -332,7 +335,7 @@
     }
   }
   function gunFx(ctx, b, o, k) {
-    const a = o.atk, c = G().gun;
+    const a = attack(o, 'gun'), c = G().gun;
     if (!a || a.id !== 'gun') return;
     if (a.canceled != null) {   // 막힌 포신에서 연기만
       const s = a.t - a.canceled - 0.06;
@@ -450,8 +453,22 @@
     if (!o || o.dead || !meta) return;
     const a = o.atk, c = G().missile;
     ctx.save(); ctx.imageSmoothingEnabled = false;
+    for (const id of WEAK) {
+      const p = o.parts[id];
+      if (p.dead || (id === 'furnace' && !o.door)) continue;
+      const r = Math.max(id === 'gun' ? 48 : 43, b.markMinR || 0);
+      if (p.x - r > 1280 || p.x + r < 0) continue;
+      const x = Math.min(1270 - r, p.x), y = Math.max(p.y, b.viewTop ? b.viewTop + r + 8 : G().markTop + r);   // 쉬는 표식은 맞는 자리인 무기 위에 둔다(휴대폰도). 빨간 표식만 위쪽 정보판 아래로 내린다
+      const crowded = o.marks.some((m) => !m.dead && m.active !== false && Math.hypot(m.x - x, m.y - y) < m.r + r + 10);
+      ctx.save();
+      if (crowded) { ctx.globalAlpha *= 0.28; ctx.setLineDash([5, 7]); }
+      root.I4MARKVIEW.drawAmber(ctx, x, y, r, b.time, false);
+      ctx.restore();
+    }
     if (a && a.id === 'missile' && a.canceled == null && a.t >= 1.2 && a.t < c.shots[0]) marks(ctx, b, [landing(c.land[0][0], c.land[0][1], 18, c.shots[0] - a.t, c.shots[0] - 1.2, -3)], opt.flashK);
-    marks(ctx, b, o.marks, opt.flashK);
+    visibleMarks.length = 0;
+    for (const m of o.marks) if (m.active !== false) visibleMarks.push(m);
+    marks(ctx, b, visibleMarks, opt.flashK);
     missiles(ctx, o);   // 솟은 미사일은 작아서 표식 위에 그려야 보인다(고리는 그대로 두른다)
     ctx.restore();
   }

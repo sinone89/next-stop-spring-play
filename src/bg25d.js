@@ -1,6 +1,6 @@
 import { treeSprite } from './hd3dwarm.js?v=0.8.6';
 import { loadPic, loadData } from './load.js?v=1';
-import { SIDE as SW, setSideTrack } from './sidetrack.js';
+import { SIDE as SW, setSideTrack, trackRange } from './sidetrack.js';
 
 const W = 1280, H = 720;
 let ctx = null, D = null, B = null;
@@ -390,6 +390,15 @@ Object.assign(GEN, {
     for (let i = 0; i < 7; i++) dot(1 + Math.floor(r() * (bw - 2)), z0 + 1 + Math.floor(r() * (bh - 2)), i % 2 ? 9 : board);   // flaked paint
     return { vox: v };
   },
+  flowers(r, sc) {   // the flower field beside the line (tree-road days)
+    const w = Math.max(16, Math.round(62 * sc)) | 1, d = Math.max(7, Math.round(16 * sc)), h = Math.max(12, Math.round(36 * sc)), v = new Vox(w, d, h + 3);
+    for (let k = 0; k < 22; k++) { const x = Math.floor(r() * w), y = Math.floor(r() * d), z = 2 + Math.floor(r() * h * 0.45); v.box(x, y, 0, x + 1, y + 1, z, k % 2 ? 13 : 23); }
+    for (let k = 0; k < 9; k++) {
+      const x = 1 + Math.floor(r() * (w - 3)), y = Math.floor(r() * (d - 2)), z = Math.round(h * (0.3 + r() * 0.7)), col = BLOOM0 + Math.floor(r() * 4);
+      v.box(x, y, 0, x + 1, y + 1, z, 13); v.box(x - 1, y, z, x + 2, y + 2, z + 2, col); v.box(x, y, z + 2, x + 1, y + 2, z + 3, col);
+    }
+    return { vox: v };
+  },
   tgreen(r, sc) {
     const h = Math.max(22, Math.round((72 + r() * 28) * sc)), w = Math.max(14, Math.round((34 + r() * 10) * sc)) | 1, v = new Vox(w, w, h), c = (w - 1) / 2;
     const tr = Math.max(2, Math.round(4 * sc)), th0 = Math.round(h * 0.34);
@@ -426,6 +435,8 @@ Object.assign(GEN, {
 PAL.push([150, 132, 98], [118, 102, 76], [52, 104, 62], [74, 134, 78], [104, 168, 84], [92, 66, 46], [52, 56, 64], [86, 92, 102],
   [34, 36, 42], [54, 58, 66], [96, 80, 66], [70, 120, 168], [200, 140, 60], [150, 96, 70], [190, 70, 60], [86, 170, 96], [220, 200, 120],
   [120, 116, 108], [200, 170, 60]);
+const BLOOM0 = PAL.length;   // the four flower heads of the flower field
+PAL.push([222, 84, 70], [242, 190, 72], [238, 228, 208], [190, 130, 206]);
 
 const SLOT = { zones: {}, stacks: {}, bosses: {}, flat: {}, parts: {}, trainMeta: null, ui: {}, icons: {}, dk: {}, sky: {}, skyMeta: {}, fail: 0, count: 0 };
 let LOW = false;   // v0.7.4 ?q=low: drop the far prop lanes and the front lane
@@ -546,6 +557,18 @@ export function drawSkyDrift(zid, off, t) {
 }
 const bandCache = {};
 export const skyBandsOn = () => !!(SLOT.sky.band_high || SLOT.sky.band_cumulus || SLOT.sky.band_dust);
+function sunEdge(c) {   // keep the existing disc's colour, lose the two-tone ring
+  const x = c.getContext('2d'), img = x.getImageData(0, 0, c.width, c.height), d = img.data;
+  const cx = c.width / 2, cy = c.height / 2, r = Math.min(cx, cy), at = (Math.floor(cy) * c.width + Math.floor(cx)) * 4, core = [d[at], d[at + 1], d[at + 2]];
+  for (let py = 0; py < c.height; py++) for (let px = 0; px < c.width; px++) {
+    const dist = Math.hypot(Math.floor(px / 2) * 2 + 1 - cx, Math.floor(py / 2) * 2 + 1 - cy) / r;
+    const u = Math.max(0, Math.min(1, (dist - 0.62) / 0.38)), a = 1 - u * u * (3 - 2 * u), i = (py * c.width + px) * 4;
+    const grain = ((px >> 1) * 13 + (py >> 1) * 7) % 17 / 17;
+    for (let k = 0; k < 3; k++) d[i + k] = core[k] * (1 - 0.035 * Math.min(1, dist));
+    d[i + 3] = Math.min(d[i + 3], Math.floor(a * 48 + grain) / 48 * 255);
+  }
+  x.putImageData(img, 0, 0); return c;
+}
 function tintedBand(name, zid, tint, flip) {
   const key = name + '|' + zid + (flip ? '|f' : ''); if (bandCache[key]) return bandCache[key];
   const img = SLOT.sky[name]; if (!img) return null;
@@ -557,6 +580,7 @@ function tintedBand(name, zid, tint, flip) {
   x.globalCompositeOperation = 'destination-in';
   if (flip) { x.translate(c.width, 0); x.scale(-1, 1); }
   x.drawImage(img, 0, 0);
+  if (name === 'sun') sunEdge(c);
   return (bandCache[key] = c);
 }
 const highCache = {};
@@ -755,15 +779,13 @@ export function ensureZone(zid, z) {
   const haze = cfg.tunnel ? [22, 24, 29] : mix(sk0, sk1, kHz);
   const phaze = cfg.tunnel ? [18, 20, 25] : mix(haze, hex(z.hills), 0.5);
   const g = hex(z.ground), line = hex(z.groundLine);
-  const zz = { id: zid, cfg, haze, phaze, g, line, bridge: !!cfg.bridge, tunnel: !!cfg.tunnel, lanes: [], fg: null, treeLanes: [], plant: [], st: null, tex: null };
+  const zz = { id: zid, cfg, haze, phaze, g, line, bridge: !!cfg.bridge, tunnel: !!cfg.tunnel, lanes: [], fg: null, treeLanes: [], st: null, tex: null };
   const pH = HAZE, pP = PHAZE; HAZE = haze; PHAZE = phaze;
   const hs = zid.length * 131 + zid.charCodeAt(0);
   zz.lanes = cfg.lanes.map((L, li) => buildLane(L, li, 1000 + hs, zid === 'warm'));
   zz.fg = buildLane(cfg.fg, 50, 3000 + hs);
   zz.treeLanes = D.BG.treeLanes.map((L, i) => buildLane(L, 80 + i, 5000 + hs, zid === 'warm'));
-  const AR = D.BG.art, stg = AR.plantStages.map((n) => SLOT.stacks[n]);
-  if (stg.every(Boolean)) { for (const sl of stg) zz.plant.push(bakeSheet(sl, 0.02, 0, D.BG.plant.s * AR.stackK)); zz.plantArt = true; }
-  else for (let vi = 0; vi < 3; vi++) { const gg = GEN.tgreen(rng(7000 + hs + vi * 11), D.BG.plant.s, {}); const m = bake(gg.vox, 0.02, 0); m.meta = null; zz.plant.push(m); }
+  const AR = D.BG.art;
   { const A = D.BG.arrive, plat = GEN.platform(rng(8000 + hs), A.lane, { w: A.sw }), pm = bake(plat.vox, 0.05, 0); pm.meta = null;
     const signs = {};
     for (const [sid, col] of Object.entries(D.BG.signCol)) { const sg = GEN.stsign(rng(8100 + hs), A.lane * A.signSc, { col }), sm = bake(sg.vox, 0.04, 0); sm.meta = null; signs[sid] = sm; }
@@ -958,7 +980,7 @@ function drawWires(list, L) {
   ctx.fill(); st.DC++;
 }
 let trackImg = null, trackBlur = null;
-export const setTrackArt = (img) => { trackImg = img || null; trackBlur = null; };
+export const setTrackArt = (img) => { if (trackImg === (img || null)) return; trackImg = img || null; trackBlur = null; };
 function smearStrip(img, gap) {
   const c = mk(img.width, img.height), x = c.getContext('2d');
   for (let k = 0; k < 4; k++) { const o = Math.round((k * gap) / 4); x.globalAlpha = 1 / (k + 1); x.drawImage(img, o, 0); x.drawImage(img, o - img.width, 0); }
@@ -1037,7 +1059,7 @@ function drawStationArt(x, sy, sid) {
 function drawStation(a) {
   const zz = cur, A = B.arrive, u = clamp(a.u, 0, 1), k = ease(u);
   const so = A.lane, sy = yAt(so), cx0 = -A.sw / 2 - 60, cx1 = A.stopX;
-  const x = cx0 + (cx1 - cx0) * k;
+  const x = cx0 + (cx1 - cx0) * k - (a.off || 0);
   if (stationImgs) { drawStationArt(x, sy, a.sid); return; }
   drawProp({ model: zz.st.platform, sx: x, sy, so }, 0, 0);
   if (!a.sid) return;   // an ordinary arrival: the platform only; a stop (or the end of the road) also gets its station board
@@ -1051,7 +1073,8 @@ function drawStation(a) {
   drawProp({ model: sg, sx: bx, sy: sy + 1, so }, 0, 0);
 }
 const SIDE = { dy: SW.dy, farS: 0.5, back: 12, clear: 4 };
-export { setSideTrack };
+export { setSideTrack, trackRange };
+export const sideTrack = () => SW;
 export const sideTrackTop = () => C.railY - 3 - SIDE.dy;   // screen y of the second track's rail heads
 function clearOfSide(list, L) {
   const top = sideTrackTop();
@@ -1059,8 +1082,23 @@ function clearOfSide(list, L) {
   if (L.wired) return [];   // the pole line (and its wires) would cross the other train
   return list.filter((p) => p.sy - stackImg(p.model, yawAt(p.sx), squashAt(p.sy)).oy * (p.k || 1) >= top - SIDE.clear);
 }
-function drawSideTrack(camX) {
-  ctx.save(); ctx.translate(0, -SW.dy); drawTrack(camX); ctx.restore();   // SW.dy moves while the track splits off
+export function drawSideTrack(camX) {
+  if (!SW.active) return;
+  const left = Math.max(-100, SW.from), right = Math.min(1380, SW.to);
+  if (right <= left) return;
+  ctx.save(); ctx.beginPath(); ctx.rect(left, 0, right - left, 720); ctx.clip();
+  ctx.translate(0, -SW.full); drawTrack(camX); ctx.restore();
+  if (!trackImg) return;
+  const y = sideTrackTop(), w = trackImg.width, h = trackImg.height;
+  for (const x of [SW.from, SW.to]) {
+    if (!Number.isFinite(x) || x < -100 || x > 1380) continue;
+    const dir = x === SW.from ? -1 : 1;
+    for (let i = 1; i <= 4; i++) {
+      ctx.drawImage(trackImg, (i * 37) % Math.max(1, w - 12), Math.max(0, h - 8), 12, 8, Math.round(x + dir * i * 17), y + 8, 12, 8);
+    }
+    ctx.drawImage(trackImg, 0, 0, Math.min(44, w), Math.min(7, h), Math.round(x - 22), y - 14, 44, 7);
+    for (const dx of [-16, 12]) ctx.drawImage(trackImg, 4, Math.max(0, h - 12), 5, 12, Math.round(x + dx), y - 12, 5, 25);
+  }
 }
 export function drawScene(camX, ex) {
   if (!cur) return;
@@ -1071,10 +1109,10 @@ export function drawScene(camX, ex) {
   drawGroundDetail(camX);
   let lanes = ex && ex.tree ? cur.lanes.concat(cur.treeLanes).sort((a, b) => a.s - b.s) : cur.lanes;
   if (LOW) lanes = lanes.filter((L) => L.s >= 0.6);   // ?q=low: the far prop lanes are skipped
-  let side = SW.on && !cur.bridge && !cur.tunnel;
+  let side = SW.active && !cur.bridge && !cur.tunnel;
   for (const L of lanes) {
     if (side && L.s >= SIDE.farS) { drawSideTrack(camX); side = false; }
-    const list = drawLane(L, camX, 0, false, SW.on && !cur.bridge && !cur.tunnel); if (L.wired) drawWires(list, L);
+    const list = drawLane(L, camX, 0, false, false); if (L.wired) drawWires(list, L);
   }
   if (side) drawSideTrack(camX);
   if (ex && ex.arrive) drawStation(ex.arrive);
@@ -1091,15 +1129,28 @@ export function drawFG(camX) {
   const fast = st.V > 200;
   drawLane(cur.fg, camX, fast ? 1 / 60 : 0, true);
 }
-export function drawPlantTree(sx, grow, i) {
-  if (!cur) return;
-  const sy = yAt(B.plant.s);
-  if (cur.plantArt) {   // v0.7.4: the three art stages (sapling -> young -> tree), picked by growth
-    const cut = D.BG.art.plantCut, g = Math.min(1, Math.max(0, grow)), m = cur.plant[g < cut[0] ? 0 : g < cut[1] ? 1 : 2];
-    drawProp({ model: m, sx, sy, so: B.plant.s }, 0); return;
+const BLOOM_C = ['#de5446', '#f2be48', '#eee4d0', '#be82ce'], PATCH = [], PW = 84, PH = 46;
+function bloomPatch(v) {
+  if (PATCH[v]) return PATCH[v];
+  const cv = document.createElement('canvas'); cv.width = PW; cv.height = PH;
+  const c = cv.getContext('2d'), r = rng(9100 + v * 37);
+  const dot = (x, y, w, h, col) => { c.fillStyle = col; c.fillRect(x * 2, y * 2, w * 2, h * 2); };
+  for (let i = 0; i < 36; i++) { const x = 1 + Math.floor(r() * 40), h = 2 + Math.floor(r() * 5); dot(x, 23 - h, 1, h, ['#346a3e', '#4a864e', '#68a854'][i % 3]); }
+  for (let i = 0; i < 11; i++) {   // stems with heads; one colour leads in each patch
+    const x = 2 + Math.round(i * 3.5 + r() * 2), h = 7 + Math.floor(r() * 13), y = 23 - h, col = BLOOM_C[(r() < 0.6 ? v : Math.floor(r() * 4)) % 4];
+    dot(x, y + 2, 1, h - 2, '#4a864e'); if (h > 10) dot(x + (i % 2 ? 1 : -1), y + Math.floor(h / 2) + 1, 1, 1, '#68a854');
+    dot(x - 1, y, 3, 1, col); dot(x - 2, y + 1, 5, 1, col); dot(x - 1, y + 2, 3, 1, col); dot(x, y + 1, 1, 1, '#ffe896');
   }
-  const m = cur.plant[((i % 3) + 3) % 3];
-  drawProp({ model: m, sx, sy, so: B.plant.s, k: grow }, 0);
+  return (PATCH[v] = cv);
+}
+export function drawBloomPatch(c, x, baseY, grow, seed) {
+  const g = Math.min(1, Math.max(0, grow)); if (g <= 0) return;
+  const h = Math.max(2, Math.round(PH * g));
+  c.imageSmoothingEnabled = false; c.drawImage(bloomPatch(((seed % 8) + 8) % 8), Math.round(x - PW / 2), Math.round(baseY - h), PW, h);
+}
+export function drawPlantTree(sx, grow, i) {   // the name stays: one place of the row that the arrival fills
+  if (!cur) return;
+  drawBloomPatch(ctx, sx, yAt(B.plant.s), grow, i); st.DC++;
 }
 export function drawMarker(sx) {
   const im = SLOT.flat[D.BG.art.marker]; if (!im || !cur) return false;

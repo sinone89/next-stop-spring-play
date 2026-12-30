@@ -1629,6 +1629,7 @@
       out.delivered = Math.max(0, Math.floor(v.delivered) || 0);
       out.endingSeen = !!v.endingSeen;
       if (Array.isArray(v.seenTalk)) out.seenTalk = v.seenTalk.filter(function (t) { return typeof t === 'string' && t.length < 40; }).slice(0, 80);   // v0.7.7 (80: the scenes and the reasons told per land)
+      if (typeof v.loseDue === 'string' && D.ZONES[v.loseDue]) out.loseDue = v.loseDue;   // a lost run whose scene at the vault station has not played yet
       if (typeof v.lastBoxes === 'number') out.lastBoxes = clamp(Math.floor(v.lastBoxes) || 1, D.BOX.min, D.BOX.max);
       if (typeof v.nextSeed === 'number' && v.nextSeed >= 0) out.nextSeed = v.nextSeed >>> 0;   // the map of the run that has not left yet
       const guide = cleanGuide(v.guide);
@@ -1770,9 +1771,38 @@
   }
   function hpBarOn(e, sinceHit) { return e.hp < e.maxHp && e.hp > 0 && !e.dead && (!!e.elite || sinceHit < D.FEEL.hpBarSec); }
 
-  const SAND_A = 0.68, SAND_LEAD = 90, SAND_TAIL = 150;
+  const SAND_A = 0.22, SAND_LEAD = 90, SAND_TAIL = 150;
   function sandCover(x, x0) { return SAND_A * Math.max(0, Math.min(1, (x - (x0 - SAND_LEAD)) / (SAND_LEAD + SAND_TAIL))); }
 
+  const smooth = function (k) { k = Math.max(0, Math.min(1, k)); return k * k * (3 - 2 * k); };
+  function dimAt(x) { const K = D.WEATHER.dark; return smooth((x - K.x0) / (K.x1 - K.x0)); }
+  function fanAt(mx, my, ax, ay, x, y) {
+    const K = D.WEATHER.dark;
+    let a = Math.abs(Math.atan2(y - my, x - mx) - Math.atan2(ay - my, ax - mx));
+    if (a > Math.PI) a = Math.PI * 2 - a;
+    const edge = smooth((K.half + K.soft - a * 180 / Math.PI) / (K.soft * 2));
+    return edge * (1 - K.farFade * Math.min(1, Math.hypot(x - mx, y - my) / K.far));
+  }
+
+function gustAt(t) {
+  const G = D.WEATHER.gust, len = G.calm + G.blow, p = t % len;
+  const k = p >= G.calm ? Math.min(1, (p - G.calm) / G.rise) : t >= len ? Math.max(0, 1 - p / G.fall) : 0;
+  return { k: k, show: p >= G.calm - G.warn };
+}
+function windPush(b) {
+  const w = b.weather;
+  return w && w.type === 'wind' && w.hinder ? w.windDir * D.WEATHER.gust.max * gustAt(b.time).k : 0;
+}
+function whirlAt(t) {
+  const P = D.WEATHER.whirl;
+  if (t < P.first) return null;
+  const p = (t - P.first) % (P.life + P.rest);
+  return p < P.life ? { x: P.x0 - P.speed * p, k: Math.min(1, p / P.grow, (P.life - p) / P.fade) } : null;
+}
+function whirl(b) {
+  const w = b.weather;
+  return w && w.type === 'sand' && w.hinder ? whirlAt(b.time) : null;
+}
   function pushDmgNum(list, n, cfg) {
     if (n.id != null) {
       for (let i = list.length - 1; i >= 0; i--) {
@@ -1830,7 +1860,7 @@
     slotCountFor: slotCountFor, equipEffect: equipEffect, equipIntervalMul: equipIntervalMul, equipStats: equipStats,
     pairOn: pairOn, shopPart: shopPart, supportMods: supportMods, gearLayout: gearLayout, gearPictureDx: gearPictureDx,
     judgeDay: judgeDay, settleDay: settleDay, afterSettle: afterSettle, afterCharm: afterCharm, afterLose: afterLose,
-    pushDmgNum: pushDmgNum, crowdOffset: crowdOffset, hpBarOn: hpBarOn, wreckSpot: wreckSpot, sandCover: sandCover, SAND_A: SAND_A, SAND_LEAD: SAND_LEAD, SAND_TAIL: SAND_TAIL,
+    pushDmgNum: pushDmgNum, crowdOffset: crowdOffset, hpBarOn: hpBarOn, wreckSpot: wreckSpot, sandCover: sandCover, dimAt: dimAt, fanAt: fanAt, gustAt: gustAt, windPush: windPush, whirlAt: whirlAt, whirl: whirl, SAND_A: SAND_A, SAND_LEAD: SAND_LEAD, SAND_TAIL: SAND_TAIL,
     isFinalDay: isFinalDay, advanceDay: advanceDay, jumpToDay: jumpToDay,
     daySnapshot: daySnapshot, retryDay: retryDay,
     drawCharms: drawCharms, pickCharm: pickCharm,

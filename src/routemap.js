@@ -607,19 +607,13 @@
       });
       for (let i = -3; i < 5; i++) px(cx + i, by + 1, '92806a', 0.85);
     }
-    function tree(cx, by, q) {
-      const R = RAMP.warm;
-      for (let j = 0; j < 3; j++) { px(cx, by - j, '4a3524', 1); px(cx + 1, by - j, '34261d', 1); }
-      for (let y = -q; y <= q; y++) {
-        for (let x = -q; x <= q; x++) {
-          const d = Math.hypot(x, y * 1.12) + 0.7 * Math.sin(Math.atan2(y, x) * 5 + cx);
-          if (d > q) continue;
-          let v = 3.6 - (x + y) / q * 1.7 + (bay(cx + x, by + y) - 0.5) * 1.2;
-          if (d > q - 1 && x + y > -q * 0.4) v = 0;
-          px(cx + x, by - q - 1 + y, R[clip(Math.round(v), 0, 6)], 1);
-        }
+    function bloom(cx, by, q) {   // one spot of the flower field: low leaves with a few heads
+      const C4 = ['d0573a', 'f2be48', 'f6e7c1', 'be82ce'];
+      for (let i = -q; i <= q; i++) { px(cx + i, by + 1, '457438', 1); if ((cx + i) % 2 === 0) px(cx + i, by, '6a9c48', 1); }
+      for (let k = 0; k < q - 1; k++) {
+        const x = cx - q + 1 + ((k * 5 + cx) % (2 * q - 1)), y = by - 2 - ((k * 3 + by) % 4), c = C4[(cx + by + k) % 4];
+        px(x, y + 1, '457438', 1); px(x, y - 1, c, 1); px(x - 1, y, c, 1); px(x + 1, y, c, 1); px(x, y, 'ffe896', 1);
       }
-      for (let i = -q + 2; i < q; i++) px(cx + i, by + 1, '457438', 1);
     }
     function house(cx, by) {
       const A = ['...cc......', '..rrrrrr...', '.rrrrrrrs..', 'rrrrrrrsss.', '.wwwwwwtts.', '.wwyywwttt.', '.wwyywwtdt.', '.wwwwwwtdt.', 'gggggggggggg'];
@@ -644,8 +638,8 @@
           if (y > 282 || x < 0 || x >= W || y < 0 || own[y * W + x] !== at || own[y * W + Math.max(0, x - 8)] !== at) continue;
           if (!(y < 98 || y > 216 || x > gx + 28)) continue;
           if (into.some(function (e) { for (let i = 0; i < e.q.n; i += 2) if (Math.hypot(e.q.x[i] - x, e.q.y[i] - (y - 5)) < 13) return true; return false; })) continue;
-          const q = u();   // the same spots at every level: a wood only grows
-          if (q < grown) tree(x, y, 5 + (x + y) % 3);
+          const q = u();   // the same spots at every level: the field only grows
+          if (q < grown) bloom(x, y, 5 + (x + y) % 3);
           else if (q < grown + 0.16) dead(x, y);
           else earth(x, y, q);
         }

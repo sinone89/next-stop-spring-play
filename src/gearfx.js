@@ -18,8 +18,8 @@ function disc(c, x, y, r, col) {   // a blocky disc
 }
 function noise(a, b) { const s = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return s - Math.floor(s); }
 import { planBoom, drawBoom, prewarm, ride, KINDS } from './fxboom.js';
-import { drawStream, warmStream } from './fxflame.js?v=0.13';
-import './fxfire.js?v=0.13';   // 이그네아의 바닥 불(window.I4FIRE, skillview.js 가 쓴다)
+import { drawStream, warmStream } from './fxflame.js?v=0.14';
+import './fxfire.js?v=0.14';   // 이그네아의 바닥 불(window.I4FIRE, skillview.js 가 쓴다)
 import { dotsOf, widthOf, heightOf, put, putPart } from './dots.js';
 export function markHalf(rw, rh) { return Math.max(14, Math.min(40, Math.round(Math.max(rw, rh)) + 4)); }
 

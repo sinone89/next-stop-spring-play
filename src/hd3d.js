@@ -17,7 +17,7 @@ import * as ART from './hd3dart.js?v=0.8.6';
 import * as ST from './hd3dstation.js?v=0.8.6';
 import * as TNM from './hd3dtunnelmesh.js?v=0.8.6';
 import * as VA from './hd3dvault.js?v=gfx2';
-import * as HUBC from './hd3dhub.js?v=0.13';
+import * as HUBC from './hd3dhub.js?v=0.14';
 import * as WM from './hd3dwarm.js?v=0.8.6';
 import { SIDE } from './sidetrack.js';
 const hash = (a, b) => { let h = (a * 374761393 + b * 668265263) | 0; h = (h ^ (h >>> 13)) * 1274126177; return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
@@ -30,7 +30,7 @@ const LOOK = {
   warm: { sunDir: norm([0.72, -0.50, -0.46]), rimRight: true, amb: [0.66, 0.70, 0.66], sun: [0.52, 0.43, 0.22], skyTop: [1, 1, 1], skyLow: [1, 1, 1], cool: [0.86, 0.94, 0.78], dusk: 0, side: 0.9, orb: [1.0, 0.86, 0.45], orbK: 0, dof: [1200, 5200, 0.6], deep: [0, 0, 0], deepK: 0,
     haze: [0.72, 0.70, 0.46], haze2: [0.82, 0.77, 0.52], fog: 0.5, fogR: [800, 5200, 0.62], far: 0.6,
     meadow: true, ground: [100, 102, 68], bank: [104, 94, 74], sky: { bands: false } },
-  home: { sunDir: SUN, amb: [0.60, 0.57, 0.68], sun: [0.66, 0.46, 0.27], skyTop: [0.82, 0.82, 0.98], skyLow: [1.10, 0.80, 0.60], cool: [0.88, 0.80, 0.80], dusk: 1, side: 1, orb: [1.0, 0.62, 0.30], orbK: 0.34, orbR: 1.9, dof: [1000, 5200, 0.7], sky: { glow: true }, deep: [0, 0, 0], deepK: 0 },
+  home: { sunDir: SUN, amb: [0.60, 0.57, 0.68], sun: [0.66, 0.46, 0.27], skyTop: [0.82, 0.82, 0.98], skyLow: [1.10, 0.80, 0.60], cool: [0.88, 0.80, 0.80], dusk: 1, side: 1, orb: [1.0, 0.62, 0.30], orbK: 0.22, orbR: 1.9, dof: [1000, 5200, 0.7], sky: { glow: true }, deep: [0, 0, 0], deepK: 0 },
   storm: { trainK: [0.84, 0.85, 0.87], sunDir: norm([-0.28, -0.80, -0.53]),amb: [0.64, 0.68, 0.78], sun: [0.64, 0.58, 0.46], skyTop: [0.90, 1.02, 1.18], skyLow: [1.02, 1.05, 1.08], cool: [0.80, 0.88, 1.16], dusk: 0, side: 0.6, orb: [1.0, 0.96, 0.86], orbK: 0, deep: [0.34, 0.40, 0.58], deepK: 0.6,
     haze: [0.56, 0.51, 0.62], haze2: [0.74, 0.64, 0.66], fog: 0.24, far: 0.36, canyon: true },
   sand: { sunDir: norm([-0.48, -0.82, -0.31]), amb: [0.70, 0.66, 0.63], sun: [0.52, 0.45, 0.32], skyTop: [1, 1, 1], skyLow: [1, 1, 1], cool: [0.90, 0.84, 0.80], dusk: 0, side: 0.5, orb: [1.0, 0.94, 0.74], orbK: 0, dof: [1000, 5200, 0.7], deep: [0, 0, 0], deepK: 0,
@@ -701,7 +701,21 @@ const CLUTTER = 4800;
 function clutterMesh(zBack, avg, grassy) {
   const b = new Builder(), gy = CAM.groundY, col = (k, r = 1, gr = 1, bl = 1) => [Math.min(1, avg[0] / 255 * k * r), Math.min(1, avg[1] / 255 * k * gr), Math.min(1, avg[2] / 255 * k * bl)];
   const reps = [-CLUTTER, 0, CLUTTER];
-  const stone = (x, z, s, c) => { for (const r of reps) b.box(x + r, x + r + s * 1.6, gy - s * 0.55, gy, z - s * 0.5, z + s * 0.5, c, c.map((v) => Math.min(1, v * 1.4))); };
+  const stone = (x, z, s, c) => {
+    const h = s * (0.38 + hash(Math.round(x), Math.round(z)) * 0.3), shade = (k) => c.map((v) => Math.min(1, v * k));
+    const rim = [[0, 0.1], [0.24, -0.45], [0.9, -0.38], [1.6, 0.02], [1.3, 0.48], [0.32, 0.42]];
+    for (const r of reps) {
+      const lo = rim.map(([px, pz]) => [x + r + px * s, gy, z + pz * s]);
+      const hi = rim.map(([px, pz], i) => [x + r + (0.8 + (px - 0.8) * 0.72) * s, gy - h * (i === 3 ? 0.65 : 1), z + pz * s * 0.68]);
+      b.quad([hi[0], hi[1], hi[2], hi[5]], [0, -1, 0], null, shade(1.22));
+      b.quad([hi[5], hi[2], hi[3], hi[4]], norm([0.15, -1, -0.1]), null, shade(1.08));
+      for (let i = 0; i < 6; i++) {
+        const j = (i + 1) % 6, n = norm([lo[j][2] - lo[i][2], 0, lo[i][0] - lo[j][0]]);
+        if (n[2] > 0) continue;   // rear faces are hidden by the cap from this fixed camera
+        b.quad([hi[i], hi[j], lo[j], lo[i]], n, null, shade(i < 2 ? 0.88 : i < 4 ? 0.65 : 0.76));
+      }
+    }
+  };
   const face = (p, c) => {   // p: a0, a1 (nearer), b1, b0 (farther)
     const e1 = [p[1][0] - p[0][0], p[1][1] - p[0][1], p[1][2] - p[0][2]], e2 = [p[3][0] - p[0][0], p[3][1] - p[0][1], p[3][2] - p[0][2]];
     let n = norm(cross(e1, e2)); if (n[1] > 0) n = n.map((v) => -v);
@@ -900,6 +914,17 @@ const signalLamps = (sg, x, t) => sg.lamps.map(([lx, y, z]) => ({ x: lx + x, y, 
   .concat(sg.red && frameOf(t) < FRAMES / 2 ? [{ x: sg.red[0] + x, y: sg.red[1], z: sg.red[2] - 30, reach: 210, c: [1.0, 0.14, 0.09], power: 1.3 }] : []);
 const vaultLights = (g, vt, x, t) => vt.lamps.map((p, i) => ({ x: p[0] + x, y: p[1], z: p[2], reach: 640, c: WARM, power: 1.2 + 0.06 * Math.sin(t * 2.3 + i * 2.1), sx: g.scr(p[0] + x, p[1], p[2])[0] }))
   .filter((L) => L.sx > -260 && L.sx < 1540).sort((a, b) => Math.abs(a.sx - 640) - Math.abs(b.sx - 640)).slice(0, 8);
+const KEEP_KIND = /^(pole|sign|signal)$/, KEEP_HALF = 50;   // half the width of the widest of them, screen px
+function keptClear(keep, x, s) {   // x = world x now; true = it would stand in the patch once the ground stops
+  const sx = 640 + (x - keep.rem - 640) * s;
+  return sx > keep.x0 - KEEP_HALF && sx < keep.x1 + KEEP_HALF;
+}
+function keepSpot(g, props, keep) {
+  for (let i = props.length - 1; i >= 0; i--) {
+    const it = props[i];
+    if (KEEP_KIND.test(it.kind) && keptClear(keep, it.x, g.s(it.z))) props.splice(i, 1);
+  }
+}
 function clearYard(props, z0, z1, x0, x1) {
   for (let i = props.length - 1; i >= 0; i--) {
     const it = props[i];
@@ -912,7 +937,7 @@ function wireMesh(g, L, z, soft) {   // soft: the green valley, where dark wires
   const key = z + '|' + g.hz + (soft ? '|soft' : '');
   if (wires.key !== key) {
     free(wires.m);
-    const s = g.s(z), cell = L.cell * L.s / s, k = 1 / s, model = L.models[L.kinds[0][0]][0], b = new Builder(), t = (soft ? 1 : 1.3) / s, col = soft ? [0.47, 0.47, 0.33] : [0.16, 0.13, 0.16];
+    const s = g.s(z), cell = L.cell * L.s / s, k = 1 / s, model = L.models[L.kinds[0][0]][0], b = new Builder(), t = (soft ? 1 : 0.85) / s, col = soft ? [0.47, 0.47, 0.33] : [0.27, 0.24, 0.27];
     for (let i = Math.floor((-700 - 640) / s / cell) - 1; i <= Math.ceil((1980 - 640) / s / cell) + 1; i++) {
       for (const [v, h] of model.meta.wires) {
         const x0 = 640 + i * cell, y = CAM.groundY - h * k, zw = z - v * k;
@@ -939,14 +964,16 @@ const CLIFF_ROWS = [
   { z: 2900, P: 6144, seed: 173, yTop: 720, art: { style: { gap: 0.66, needle: 0.2, gapW: [130, 420], wide: [30, 130] }, lit: [166, 88, 62], mid: [112, 64, 58], dark: [68, 46, 74], haze: [126, 102, 126] } },
 ];
 const cliffTex = [];
-const DUST_P = 5120, WALK_P = 768;
+const DUST_P = 5120, WALK_P = 1536;
 const SPANS = { z: 4200, P: 20480, x: 2300, yTop: 114, w: 620, h: 209 }, MIST = { z: 7000, P: 12288, y0: 760 }, HAZE = { z: 3500, P: 8192, y0: 1040 }, WRECK = { z: 5100, P: 10240, x: 1500, w: 168, h: 54 }, RAGS = { P: 1540, w: 360, h: 46 };
 let floorTex = null, dustTex = null, walkTex = null, roadTex = null, spanTex = null, mistTex = null, wreckTex = null, ragTex = null, hazeTex = null;
 function bridgeMesh(g) {
   const X0 = -1400, X1 = 2700, zf = -56, zr = g.zRail - 24, top = CAM.groundY, out = {};
   let b = new Builder();
   for (let x = X0; x < X1; x += 24) {
-    face(b, x, x + 24, top + 2, top + 10, zf, [0.30, 0.24, 0.21]);
+    const k = 0.88 + hash(Math.round((x - X0) / 24) % 4, 237) * 0.22;
+    face(b, x, x + 24, top + 2, top + 10, zf, [0.30 * k, 0.24 * k, 0.21 * k]);
+    face(b, x + 22, x + 24, top + 2, top + 10, zf - 0.2, [0.22, 0.20, 0.21]);
     face(b, x + 10, x + 13, top + 4, top + 7, zf - 0.3, [0.14, 0.11, 0.11]);   // bolt heads
   }
   face(b, X0, X1, top, top + 2.2, zf - 0.5, [0.74, 0.69, 0.58]);
@@ -960,26 +987,32 @@ function bridgeMesh(g) {
   out.walk = mesh(b);
   b = new Builder();
   const yA = CAM.bankY, yB = 712;
+  const iron = (x0, y0, x1, y1, w, z, c, hi) => {
+    beam(b, x0 + 3, y0 + 2, x1 + 3, y1 + 2, w, z + 6, c.map((v) => v * 0.56));
+    beam(b, x0, y0, x1, y1, w, z, c);
+    beam(b, x0 - 2, y0, x1 - 2, y1, 2, z - 0.3, hi);
+    beam(b, x0 + 2, y0, x1 + 2, y1, 2, z - 0.4, c.map((v) => v * 0.62));
+  };
   for (let x = X0; x < X1; x += SPAN) {
     b.quad([[x, top + 10, zf + 6], [x + 9, top + 10, zf + 6], [x + 9, top + 58, g.zRail - 26], [x, top + 58, g.zRail - 26]], norm([0, 0.6, -0.8]), null, [0.34, 0.28, 0.27]);
     for (const [z, k] of [[g.zFarRail + 16, 0.62], [g.zRail - 20, 1]]) {
       const c = [0.46 * k, 0.33 * k, 0.29 * k], hi = [0.66 * k, 0.50 * k, 0.40 * k];
-      beam(b, x, yA + 14, x + SPAN / 2, yB - 6, 10, z, c);
-      beam(b, x + SPAN / 2, yB - 6, x + SPAN, yA + 14, 10, z, c);
-      beam(b, x, yA + 10, x, yB, 9, z - 0.4, c);
+      iron(x, yA + 14, x + SPAN / 2, yB - 6, 10, z, c, hi);
+      iron(x + SPAN / 2, yB - 6, x + SPAN, yA + 14, 10, z, c, hi);
+      iron(x, yA + 10, x, yB, 9, z - 0.4, c, hi);
       face(b, x - 7, x + 7, yA + 8, yA + 22, z - 0.8, hi);   // gusset plates
       face(b, x + SPAN / 2 - 8, x + SPAN / 2 + 8, yB - 14, yB - 2, z - 0.8, hi);
-      const lit = hi.map((v) => v * 1.35), dk = c.map((v) => v * 0.5), rust = [0.60 * k, 0.30 * k, 0.13 * k], n = Math.round((x - X0) / SPAN) % 16;
+      const lit = hi.map((v) => v * 1.35), dk = c.map((v) => v * 0.5), rust = [0.60 * k, 0.30 * k, 0.13 * k], n = Math.round((x - X0) / SPAN) % 4;
       for (const [gx, gy] of [[x, yA + 15], [x + SPAN / 2, yB - 8]]) for (const [dx, dy] of [[-5, -4], [3, -4], [-5, 3], [3, 3]]) { face(b, gx + dx, gx + dx + 3, gy + dy, gy + dy + 3, z - 1.6, dk); face(b, gx + dx, gx + dx + 2, gy + dy - 1, gy + dy, z - 1.7, lit); }
-      beam(b, x - 3, yA + 14, x + SPAN / 2 - 3, yB - 6, 2, z - 0.9, hi);   // the edge the sun catches
       for (let i = 0; i < 4; i++) {   // rust blooms and their runs
-        const u = hash(n, 71 + i), rx = x + (i % 2 ? SPAN - u * SPAN / 2 : u * SPAN / 2) - 3, ry = yA + 14 + u * (yB - yA - 20), w = 3 + hash(n, 75 + i) * 7;
-        face(b, rx, rx + w, ry, ry + 3 + hash(n, 79 + i) * 4, z - 1.1, rust); face(b, rx + w * 0.3, rx + w * 0.3 + 2, ry, ry + 10 + hash(n, 83 + i) * 12, z - 1.2, rust.map((v) => v * 0.8));
+        const u = hash(n, 71 + i), rx = x + (i % 2 ? SPAN - u * SPAN / 2 : u * SPAN / 2) - 2, ry = yA + 14 + u * (yB - yA - 20), w = 2 + hash(n, 75 + i) * 3;
+        face(b, rx, rx + w, ry, ry + 3, z - 1.1, rust);
+        face(b, rx + 1, rx + 3, ry + 3, ry + 5, z - 1.2, rust.map((v) => v * 0.8));
       }
     }
   }
   for (let x = X0, i = 0; x < X1; x += SPAN, i++) {   // a few walkway boards have sprung loose at the back edge
-    const q = hash(i % 16, 93); if (q > 0.26) continue;
+    const q = hash(i % 4, 93); if (q > 0.26) continue;
     const lift = 12 + q * 60, x0 = x + 20 + q * 200, z = zr - 3;
     beam(b, x0, top - 1, x0 + 46, top - lift, 7, z, [0.44, 0.33, 0.27]); beam(b, x0, top - 4, x0 + 46, top - lift - 3, 2, z - 0.6, [0.62, 0.48, 0.38]);
     face(b, x0 + 42, x0 + 45, top - lift - 1, top - lift + 2, z - 1, [0.16, 0.12, 0.12]);
@@ -1004,7 +1037,15 @@ function bridgeMesh(g) {
     b.box(x + 4, x + 56, yB + 4, yB + 18, z0 - 4, z1 + 4, lit, lit);
     for (let y = yB + 18, n = 0; y < GORGE; y += 44, n++) {
       const w = y < 930 ? 16 : 19, y1 = Math.min(GORGE, y + 44);
-      b.box(x + 30 - w, x + 30 + w, y, y1, z0, z1, fade(c, y), fade(lit, y));
+      const tone = 0.91 + hash(n, 313) * 0.15;
+      b.box(x + 30 - w, x + 30 + w, y, y1, z0, z1, fade(c.map((v) => v * tone), y), fade(lit, y));
+      flank(b, x + 30 - w - 0.1, y, y1, z0, z1, -1, fade([0.46, 0.37, 0.33], y));
+      flank(b, x + 30 + w + 0.1, y, y1, z0, z1, 1, fade([0.25, 0.25, 0.31], y));
+      face(b, x + 30 + w - 5, x + 30 + w, y, y1, z0 - 0.4, fade([0.29, 0.26, 0.29], y));
+      for (let j = 0; j < 4; j++) {
+        const px = x + 32 - w + hash(n * 11 + j, 315) * (w * 2 - 6), py = y + 4 + hash(n * 13 + j, 317) * 32;
+        face(b, px, px + 2 + hash(n + j, 319) * 4, py, py + 2, z0 - 0.8, fade(j % 3 ? [0.40, 0.33, 0.32] : [0.29, 0.26, 0.29], y));
+      }
       face(b, x + 30 - w, x + 30 - w + 3, y, y1, z0 - 0.5, fade(lit, y));
       face(b, x + 30 - w, x + 30 + w, y1 - 3, y1, z0 - 0.6, fade([0.24, 0.18, 0.19], y));
       face(b, x + (n % 2 ? 24 : 36), x + (n % 2 ? 26 : 38), y, y1 - 3, z0 - 0.6, fade([0.27, 0.21, 0.22], y));
@@ -1495,7 +1536,7 @@ function laneItems(g, L, z, camX, out, src = 0) {
       out.push({ ruin: ['car', carLook(L, i, src), 1], x, z: zz, k: (0.92 + (k - 0.85) * 0.4) / g.s(660), mir });   // one world size: a far car looks smaller
       continue;
     }
-    out.push({ model, x, z: z + (L.regular ? 0 : (hash(li * 43 + 1, i) - 0.5) * 60), k: k / s, mir });
+    out.push({ model, kind, x, z: z + (L.regular ? 0 : (hash(li * 43 + 1, i) - 0.5) * 60), k: k / s, mir });
   }
   return out;
 }
@@ -1660,7 +1701,7 @@ function painterOf() {
   painter = false;
   if (typeof Worker !== 'function' || typeof OffscreenCanvas !== 'function') return painter;
   try {
-    painter = new Worker('src/floorpaint.js?v=0.13', { type: 'module' });
+    painter = new Worker('src/floorpaint.js?v=0.14', { type: 'module' });
     painter.onmessage = (e) => {
       const { key, out } = e.data;
       if (key.startsWith('valley|')) { valleyMade.set(key, out); return; }   // bitmaps: drawn as they are
@@ -1816,6 +1857,7 @@ export function render(F) {
     clearYard(props, g.zFarRail, dk.z + 150, dockX - half, dockX + Math.max(half, (dk.side || 0) / g.s(dk.z)));
   }
   if (sg) clearYard(props, g.zFarRail, sg.z1 + 90, -1e5, 1e5);
+  if (F.keep) keepSpot(g, props, F.keep);
   const side = typeof SIDE !== 'undefined' && SIDE.on && !br && !tn && !vt && !sg, sideZ = side ? g.rowZ(520 - SIDE.full - 6) : 0;
   const sideFrom = side && dk ? Math.max(0, a * g.scr(dockX + Math.max((DOCK_W / 2 + 80) / g.s(dk.z), (dk.side || 0) / g.s(dk.z)), 0, dk.z)[0] + tx) : 0;
   if (side) clearYard(props, g.zFarRail, sideZ, -1e5, 1e5);
@@ -1837,7 +1879,7 @@ export function render(F) {
         draw(P, br.dust, { view: bgView, off: [wrap(F.camX * 1.5, DUST_P), 0, 0], tex: dustTex });
       }
       draw(P, br.piers, at(PIER));
-      draw(P, br.truss, at(SPAN));
+      draw(P, br.truss, at(PIER));   // four spans of wear stay fixed to the moving iron
       draw(P, br.deck, at(96));
       draw(P, br.walk, { ...at(WALK_P), tex: walkTex });
       if (!sh) draw(P, br.rags, { ...at(RAGS.P), tex: ragTex[Math.floor(performance.now() / 150) % 3] });
@@ -1884,7 +1926,7 @@ export function render(F) {
         draw(P, built.shoulder, { view: bgView, tex: groundTex, ground: gScroll, tint: built.meadow ? built.tint.ground : [1.24, 1.18, 1.1] });
         draw(P, built.bankTop, { view: bgView, tex: bankTex, off: [wrap(F.camX, 2048) - 2048, 0, 0] });
         draw(P, built.bankFront, { view: bgView, tex: bankFrontTex, off: [wrap(F.camX, 2048) - 2048, 0, 0] });
-        if (W) draw(P, W.m, { view: bgView, off: [wrap(F.camX, W.cell), 0, 0], sway: [W.amp, F.trainX * 0.014, 2] });
+        if (W && !F.keep) draw(P, W.m, { view: bgView, off: [wrap(F.camX, W.cell), 0, 0], sway: [W.amp, F.trainX * 0.014, 2] });
         if (built.dunes) for (const d of built.dunes) if (d.side === undefined || d.side === side) draw(P, d.m, { view: bgView, tex: d.tex, tint: built.meadow ? built.tint.row : undefined, off: [wrap(F.camX, d.P), 0, 0] });   // they cast no shadow: soft light
         if (!built.dunes || built.meadow) draw(P, built.grass, { view: bgView, tex: grassTex, tint: built.meadow ? built.tint.leaf : undefined, off: [wrap(F.camX, 2200) - 1100, 0, 0], sway: [built.meadow ? 3.4 : 1.6, F.trainX * 0.022, 0] });   // the meadow lies down in the wind
       }
@@ -1895,6 +1937,7 @@ export function render(F) {
     if (F.speed != null && !vt && built.pass && !sg) for (const it of built.pass) {
       const x = wrap(F.camX + it.x, PASS_P) - 1100;
       if (x < -500 || x > 1900 || (side && !it.front) || (dk && !it.front && Math.abs(x - dockX) < (DOCK_W / 2 + 260) / g.s(dk.z)) || (portalX !== null && x >= portalX - 40)) continue;
+      if (F.keep && !it.front && keptClear(F.keep, wrap(F.camX - F.keep.rem + it.x, PASS_P) - 1100 + F.keep.rem, g.s(g.zFarRail + 60))) continue;
       draw(P, it.m, { view: bgView, off: [x, 0, 0] });
     }
     sleeperRow(P, bgView);

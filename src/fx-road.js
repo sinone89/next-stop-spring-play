@@ -124,5 +124,15 @@ function sandNear(c, t, x0, groundY, soft, pics) {
   c.restore();
 }
 
-window.I4ROAD = { rush, sandFar, sandNear, gust, FLOOR_TOP };
+function whirl(c, t, cx, k, P, groundY, pics) {
+  const pic = pics && pics['fx/whirl'];
+  c.save();
+  c.globalAlpha *= k;
+  c.imageSmoothingEnabled = false;
+  if (pic) c.drawImage(pic, (Math.floor(t * 14) % 16) * 110, 0, 110, 216, Math.round(cx / 2) * 2 - 110, groundY - 412, 220, 432);
+  else { c.fillStyle = 'rgba(171,126,76,0.6)'; c.fillRect(Math.round(cx) - P.half, P.top, P.half * 2, groundY - P.top); }   // pictures off
+  c.restore();
+}
+
+window.I4ROAD = { rush, sandFar, sandNear, gust, FLOOR_TOP, whirl };
 })();

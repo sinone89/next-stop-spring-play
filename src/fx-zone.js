@@ -77,13 +77,37 @@
       return b.cv;
     },
     windmill(haze) {   // a pumping windmill: the wheel is turned on screen, the tower stands here
-      const b = brush(56, 100, haze), C = b.C;
-      b.line(12, 99, 26, 22, 2, C.body); b.line(44, 99, 30, 22, 2, C.body);
+      const b = brush(56, 100, haze, 0.64), C = b.C, far = haze.map((v) => Math.round(v * 255));
+      C.lit = css(mix(far, [164, 145, 124], 0.42)); C.dark = css(mix(far, [54, 48, 56], 0.52)); C.rust = css(mix(far, [136, 91, 69], 0.4));
+      b.line(18, 97, 27, 24, 2, C.dim); b.line(38, 97, 29, 24, 2, C.dim);
+      for (const [a, c] of [[12, 26], [44, 30]]) {
+        b.line(a, 97, c, 22, 3, C.body);
+        b.line(a - 1, 97, c - 1, 22, 1, C.lit);
+        b.line(a + 1, 97, c + 1, 22, 1, C.dark);
+        b.box(a - 4, 95, 8, 5, C.dim); b.box(a - 4, 95, 8, 1, C.lit);
+      }
       for (const y of [38, 56, 74, 90]) {
         const k = (y - 22) / 77, a = 26 - 14 * k, c = 30 + 14 * k;
-        b.box(a, y, c - a, 1, C.body); b.line(a, y, c + 3, y + 12, 1, C.dim); b.line(c, y, a - 3, y + 12, 1, C.dim);
+        b.box(a, y, c - a, 2, C.body); b.box(a, y, c - a, 1, C.lit);
+        b.line(a, y, c + 3, y + 12, 1, C.dim); b.line(c, y, a - 3, y + 12, 1, C.body);
+        for (const p of [a, c - 2]) { b.box(p - 1, y - 1, 4, 4, C.body); b.box(p, y, 1, 1, C.lit); b.box(p + 1, y + 2, 1, 1, C.rust); }
       }
-      b.line(28, 22, 52, 26, 2, C.body); b.box(46, 20, 10, 12, C.rust);
+      b.line(28, 22, 52, 26, 2, C.body); b.line(29, 21, 49, 24, 1, C.lit);
+      for (let i = 0; i < 10; i++) { b.box(46 + i, 23 - Math.floor(i / 3), 1, 5 + Math.floor(i / 2), C.dim); b.box(46 + i, 23 - Math.floor(i / 3), 1, 1, C.lit); }
+      b.box(49, 24, 1, 6, C.rust); b.box(27, 18, 4, 8, C.body); b.box(26, 18, 2, 8, C.lit);
+      b.cv.rotors = Array.from({ length: 64 }, (_, frame) => {
+        const p = brush(56, 44, haze, 0.64);
+        for (let s = 0; s < 12; s++) {
+          if (s === 3 || s === 4) continue;
+          const a = frame * Math.PI * 2 / 64 + s * Math.PI / 6, ca = Math.cos(a), sa = Math.sin(a);
+          for (let r = 5; r <= 19; r++) {
+            const w = r > 12 ? 1 : 0;
+            for (let q = -w; q <= w; q++) p.box(27 + ca * r - sa * q, 21 + sa * r + ca * q, 1, 1, q < 0 ? C.lit : q > 0 ? C.dim : C.body);
+          }
+        }
+        p.box(25, 19, 5, 5, C.body); p.box(25, 19, 3, 1, C.lit); p.box(27, 21, 1, 1, C.rust);
+        return p.cv;
+      });
       return b.cv;
     },
     plane(haze) {   // an airliner that came down long ago
@@ -220,15 +244,11 @@
     if (!c) { if (made.size > 24) made.clear(); c = PAINT[id](haze); if (id === 'viaduct') c = mist(c, haze); else if (LIFT[id] < 0) c = bank(c, haze); else if (!LIFT[id]) melt(c, haze); made.set(key, c); }
     return c;
   }
-  function extras(c, id, x, y, t) {
+  function extras(c, id, x, y, t, im) {
     const px = (a, b, w, h, col) => { c.fillStyle = col; c.fillRect(x + Math.round(a) * 2, y + Math.round(b) * 2, w * 2, h * 2); };
     if (id === 'windmill') {
-      for (let s = 0; s < 12; s++) {
-        if (s === 3 || s === 4) continue;   // two blades are gone
-        const a = t * 0.9 + s * Math.PI / 6;
-        for (let r = 5; r <= 19; r++) px(27 + Math.cos(a) * r, 21 + Math.sin(a) * r, r > 11 ? 2 : 1, r > 11 ? 2 : 1, 'rgba(38,28,34,0.85)');
-      }
-      px(26, 20, 3, 3, 'rgb(30,22,28)');
+      const frames = im.rotors, k = Math.floor(((t * 0.9 / (Math.PI * 2)) % 1 + 1) % 1 * frames.length), smooth = c.imageSmoothingEnabled;
+      c.imageSmoothingEnabled = false; c.drawImage(frames[k], x, y, 112, 88); c.imageSmoothingEnabled = smooth;
     } else if (id === 'crane') {
       const sw = Math.sin(t * 0.8) * 4;
       for (let i = 0; i <= 26; i++) px(92 + sw * i / 26, 23 + i, 1, 1, 'rgba(32,22,30,0.9)');
@@ -285,7 +305,7 @@
     c.imageSmoothingEnabled = false;
     c.drawImage(im, x, y, w, h);
     c.imageSmoothingEnabled = smooth;
-    extras(c, id, x + (im.pad || 0) * 2, y, t);
+    extras(c, id, x + (im.pad || 0) * 2, y, t, im);
     return { id, x, y, w, h };
   }
 

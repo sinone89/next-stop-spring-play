@@ -2,18 +2,18 @@ import { Pane } from '../vendor/tweakpane/tweakpane-4.0.5.min.js';
 import { A, loadArt, frameOf, frameCopy, drawSheet, drawSingle, drawTip, drawArm } from './art.js?v=0.7.7.9';
 import { markDots, dotsOf, widthOf, heightOf, put, putPart, cssPic } from './dots.js';   // pictures with more than one dot a screen point (D.ART.dense)
 import { attackPose, stepAt, seqLen } from './foeanim.js?v=e7';   // dev-brief-5: attack / death timing of the new enemy art
-import * as FXF from './fx-foe.js?v=0.13';   // quality pass A: how enemies look when hit, packed, against the car, dying
+import * as FXF from './fx-foe.js?v=0.14';   // quality pass A: how enemies look when hit, packed, against the car, dying
 import { createGearFx, GEAR_PARTS } from './gearfx.js?v=0.7.7.13';   // v0.10: how the gear looks and moves on the car (looks only)
 import * as BG from './bg25d.js?v=0.7.7.9';   // v0.7.3: the 2.5D ground (looks only; ?bg=flat = the v0.7.2 flat background)
 import * as HD from './hd3d.js?v=0.8.12';
 import { drawStationGuest, stationDress, drawStationPerson, seenFor } from './stationguest.js?v=0.8.6';
-import { loadSmall, person, hasGun, geo, upperDy, walkFrame, gazeStep, reloadFrame, kickOffset, poseFor, glide, muzzleAt, draw as drawSmall, inkRound } from './small.js?v=0.13';   // the new layered small sprites (assets/small)
+import { loadSmall, person, hasGun, geo, upperDy, walkFrame, gazeStep, reloadFrame, kickOffset, poseFor, glide, muzzleAt, draw as drawSmall, inkRound } from './small.js?v=0.14';   // the new layered small sprites (assets/small)
 import { loadSeats, drawSeats } from './titleseats.js?v=3';   // the first screen's resting poses
-import * as UI from './ui.js?v=0.13';   // dev/ui: the pixel frames and the labels of the reworked screens (ui.css)
-import { createBossFx, BOSSFX } from './bossfx.js?v=0.13';   // boss entrance / death / elite tag (looks only)
+import * as UI from './ui.js?v=0.14';   // dev/ui: the pixel frames and the labels of the reworked screens (ui.css)
+import { createBossFx, BOSSFX } from './bossfx.js?v=0.14';   // boss entrance / death / elite tag (looks only)
 import * as HW from './hubwalk.js';   // the hub's people: walking, foot shadows, the light of the place
-import { sheetFront } from './hd3dhub.js?v=0.13';
-import { createPresent, createPace } from './present.js?v=0.13';   // the one shrink onto the screen, sharper than the browser's
+import { sheetFront } from './hd3dhub.js?v=0.14';
+import { createPresent, createPace } from './present.js?v=0.14';   // the one shrink onto the screen, sharper than the browser's
 
 const D = window.I4DATA;
 const C = window.I4CORE;
@@ -426,6 +426,7 @@ function startDay() {
   if (run.day === 1) showStory('story.depart');   // 12-23: the departure announcement, after the day band
   const heard = I4RADIO.start(D, { day: run.day, runNo: run.runNo, zone: C.zoneOf(run, run.day), heroId: run.heroId, comps: (run.comps || []).map((c) => c.type), boxes: run.boxes, station: bannerDest, seen: village.seenTalk });   // 12-24: one radio line a day, under the band
   if (heard && heard.why) { village.seenTalk.push('why_' + heard.why); C.saveVillage(store(), village); }   // the reason is told once per land
+  if (heard && heard.story) { village.seenTalk.push(heard.story); C.saveVillage(store(), village); }
   winT = 0; loseT = 0;
   resetInput();
   resetFx();
@@ -459,7 +460,7 @@ function finishWin() {
     doEnd('arrive');
     bannerT = 0;   // the arrival band is over: it would stay frozen behind the talk
     const tr = finalResult && finalResult.tree;
-    talkChain(['firstArrive'].concat(pals.map((w) => 'withArrive_' + w)).filter((id) => D.TALK[id]), function () {
+    talkChain(['boss30b', 'firstArrive'].concat(pals.map((w) => 'withArrive_' + w)).filter((id) => D.TALK[id]), function () {
       if (tr && tr.gain > 0) startPlant(); else { scene = 'final'; overlay = null; renderUI(); }
     });
     return;
@@ -467,10 +468,12 @@ function finishWin() {
   scene = 'settle';
   overlay = null;
   renderUI();
+  if (day === 15) talkOnce('boss15b', null);   // the digger is gone
 }
 function doEnd(outcome) {
   villageBefore = C.clone(village);
   finalResult = C.endRun(store(), village, run, outcome);
+  if (outcome === 'lose') village.loseDue = C.zoneOf(run, run.day);
   C.guideEnd(village, outcome === 'lose'); C.saveVillage(store(), village);
 }
 function goShop() {
@@ -494,6 +497,7 @@ function enterNightScene() {
   I4NOTE.clear();
   resetInput(); resetFx();
   renderUI();
+  if (run.day % D.SEG_DAYS === 0) talkOnce('station' + run.day, null);   // the stations of day 5 ... 25
 }
 function resumePhase(phase) {
   if (phase === 'night') { snapshot = null; enterNightScene(); return; }
@@ -755,11 +759,15 @@ function goTitle() {
   renderUI();
 }
 let plantBattle = null;   // the won battle is put aside so the figures are drawn over the same stopped train
+const plantView = { result: null, travel: 0, pan: 0, skip: null, count: -1 };
 function startPlant() {
   plantBattle = battle; dock.on = false; dock.brake = null;
-  plantT = 0; plantX0 = trainX; scene = 'plant'; overlay = null; battle = null; snapshot = null;
+  plantT = 0; plantX0 = trainX; scene = 'plant'; overlay = null; snapshot = null;
+  plantView.result = finalResult; plantView.travel = D.PLANT.travel(finalResult.tree.before);
+  plantView.pan = 0; plantView.skip = null; plantView.count = -1;
+  trainV = 0; wheelDust = 0; bannerT = 0;
   resetInput(); resetFx();
-  renderUI();
+  renderUI(); draw();
 }
 function endPlant() {
   battle = plantBattle; plantBattle = null;
@@ -775,6 +783,7 @@ function goEve(fromArrive) {
   resetInput(); resetFx();
   renderUI();
   if (fromArrive) homeTalk();
+  else if (village.loseDue && !C.loadRun(store())) loseTalk();
   else if (!(village.runs > 0) && !C.loadRun(store())) talkOnce('firstEve', null);   // 12-24: not for a save whose first departure is behind it
 }
 function homeTalk() {
@@ -1194,8 +1203,22 @@ function whoExpr(who, name) {   // the expression overlay picture of a portrait 
   }
   return e.ok ? { img: e.img, face: j.face } : null;
 }
+function talkLines(id) {
+  const me = walkerId(), land = (D.ZONES[village.loseDue] || D.ZONES.home).name;
+  const eun = (land.charCodeAt(land.length - 1) - 0xac00) % 28 ? '은' : '는';
+  return (D.TALK[id] || []).map((l) => {
+    const who = l.hero ? me : l.who;
+    const text = (l.hero && me !== 'hordea' ? l.plain : l.text).replace('{zone}', land).replace('{eun}', eun);
+    return who === l.who && text === l.text ? l : Object.assign({}, l, { who: who, text: text });
+  });
+}
+function loseTalk() {   // back from a lost run: the next of the four scenes, each once
+  const id = [1, 2, 3, 4].map((n) => 'lose' + n).find((x) => village.seenTalk.indexOf(x) < 0);
+  if (id) talkOnce(id, null);
+  delete village.loseDue; C.saveVillage(store(), village);
+}
 function startTalk(id, after) {   // false = nothing shown (talk off / unknown id): `after` runs at once
-  const lines = D.TALK[id];
+  const lines = talkLines(id);
   if (!TALK_ON || !lines || !lines.length) { if (after) after(); return false; }
   talk = { s: I4S3.makeTalk(id, lines), after: after || null, t: 0, enter: {} };
   ui.classList.add('talking');   // the DOM panels hide while the scene runs
@@ -1765,7 +1788,12 @@ function act(name, arg) {
       }
       break;
     }
-    case 'plantSkip': if (scene === 'plant') endPlant(); break;
+    case 'plantSkip':
+      if (scene === 'plant') {
+        if (plantT >= D.PLANT.growEnd && !plantView.skip) endPlant();
+        else if (!plantView.skip) plantView.skip = { t: 0, from: plantT, pan: plantView.pan };
+      }
+      break;
     case 'endingOk': if (overlay === 'ending') { overlay = null; renderUI(); } break;
     case 'setTree': {
       const n = clamp(Math.floor(Number(arg)), 0, D.TREE.max);
@@ -1916,8 +1944,18 @@ function gearThumb(id, big) {
   q.drawImage(c, x0 * n, y0 * n, w * n, h * n, Math.floor((tw - w / k) / 2) * n, Math.floor((th - h / k) / 2) * n, w * n / k, h * n / k);
   return (gearThumbs[key] = { url: o.toDataURL(), w: tw, h: th });
 }
+const FLOWER_URI = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 14 14" shape-rendering="crispEdges">' +
+  [[1, 13, 12, 1, '#457438'], [3, 7, 1, 6, '#68a854'], [7, 5, 1, 8, '#68a854'], [11, 8, 1, 5, '#68a854'],
+    [2, 4, 3, 1, '#de5446'], [1, 5, 5, 1, '#de5446'], [2, 6, 3, 1, '#de5446'], [3, 5, 1, 1, '#ffe896'],
+    [6, 2, 3, 1, '#f2be48'], [5, 3, 5, 1, '#f2be48'], [6, 4, 3, 1, '#f2be48'], [7, 3, 1, 1, '#ffffff'],
+    [10, 5, 3, 1, '#eee4d0'], [9, 6, 5, 1, '#eee4d0'], [10, 7, 3, 1, '#eee4d0'], [11, 6, 1, 1, '#f2be48']]
+    .map((r) => '<rect x="' + r[0] + '" y="' + r[1] + '" width="' + r[2] + '" height="' + r[3] + '" fill="' + r[4] + '"/>').join('') + '</svg>');
 function iconHtml(kind, id) {
   if (!artUiOn) return '';
+  if (kind === 'misc' && id === 'tree') {   // 12-30: the flower field (drawn here; the icon sheet only has a tree)
+    const k = D.ICONS.scale;
+    return '<i class="ic" style="width:' + D.ICONS.cell[0] * k + 'px;height:' + D.ICONS.cell[1] * k + 'px;background:url(&quot;' + FLOWER_URI + '&quot;) center/contain no-repeat"></i>';
+  }
   if (kind === 'card' && GEAR_THUMB_IDS.indexOf(id) >= 0) {
     const t = gearThumb(id);
     if (t) return '<i class="ic" style="width:' + t.w + 'px;height:' + t.h + 'px;background:url(' + t.url + ') center/' + t.w + 'px ' + t.h + 'px no-repeat"></i>';
@@ -2044,11 +2082,13 @@ function renderUI() {
   if (overlay === 'wipe1' || overlay === 'wipe2') h += viewWipe();
   if (overlay === 'settings') h += viewSettings();
   if (overlay === 'route' && routeView) h = viewRoute();   // the map covers the whole screen: nothing behind it stays clickable
-  const sig = scene + '|' + (overlay || '') + '|' + facPanel, fresh = sig !== uiSig && h !== '';
+  const continuous = scene === 'plant' || scene === 'final' && uiSig.indexOf('plant|') === 0;
+  if (continuous && leaving) { leaving.el.remove(); leaving = null; }
+  const sig = scene + '|' + (overlay || '') + '|' + facPanel, fresh = !continuous && sig !== uiSig && h !== '';
   const resized = PHONE && !!fightWide(window.devicePixelRatio || 1) !== fill.wide;
   const turn = !!uiSig && (uiSig.split('|')[0] !== scene || resized) && uiSig.indexOf('loading|') !== 0;   // another place, not just another window
   let ghost = null;
-  if (sig !== uiSig && uiSig && (turn || ui.querySelector('.panel'))) {   // what is leaving fades out as a ghost copy
+  if (!continuous && sig !== uiSig && uiSig && (turn || ui.querySelector('.panel'))) {   // what is leaving fades out as a ghost copy
     ghost = document.createElement('div'); ghost.className = turn ? 'ghost turn' : 'ghost'; ghost.innerHTML = ui.innerHTML;
     ghost.querySelectorAll('.ghost').forEach(function (e) { e.remove(); });
     ghost.querySelectorAll('[id]').forEach(function (e) { e.removeAttribute('id'); });
@@ -3222,10 +3262,10 @@ function viewBuild() {
 
 function viewPlant() {   // 12-26: nothing covers the field; the trees are counted on a row of places beside the line
   const tr = finalResult && finalResult.tree; if (!tr) return '';
-  const max = D.TREE.max, x0 = 148, step = 33;
+  const max = D.TREE.max, x0 = 148, step = 33, shown = D.PLANT.count(plantT, tr);
   let row = '';
   for (let i = 0; i < max; i++) {   // planted from the far end (right) towards the depot (left)
-    const x = x0 + i * step, planted = i >= max - tr.after, fresh = planted && i < max - tr.before;
+    const x = x0 + i * step, planted = i >= max - shown, fresh = planted && i < max - tr.before;
     row += planted ? (fresh ? '<i class="glow" style="left:' + (x - 24) + 'px"></i>' : '') + '<i class="tree" style="left:' + (x - 10) + 'px"></i>' :
       '<i class="hole" style="left:' + (x + 10) + 'px"></i>';
   }
@@ -3236,7 +3276,7 @@ function viewPlant() {   // 12-26: nothing covers the field; the trees are count
   }
   return '<div class="plant uik plant4" data-act="plantSkip">' +
     '<h1><i class="p4-sprout"></i>' + esc(T('plant.title')) + '<i class="p4-sprout flip"></i></h1>' +
-    '<div class="p4-count"' + tipAttr(T('plant.why') + '\n' + T('plant.skip')) + '>' + esc(T('plant.gain')) + '<b>' + tr.after + '</b><span>/ ' + max + ' ' + esc(T('eve.treeDay')) + '</span></div>' +
+    '<div class="p4-count"' + tipAttr(T('plant.why') + '\n' + T('plant.skip')) + '>' + esc(T('plant.gain')) + '<b>' + D.PLANT.count(plantT, tr) + '</b><span>/ ' + max + ' ' + esc(T('eve.treeDay')) + '</span></div>' +
     '<div class="p4-row"><i class="p4-bar" style="left:' + (x0 - 6) + 'px;width:' + (step * max + 6) + 'px"></i>' + row +
     '<span class="a">' + esc(T('title.village')) + '</span><span class="b" style="left:' + (x0 + step * max + 22) + 'px">' + esc(T('title.to')) + '</span></div>' +
     (open ? '<div class="p4-open">' + open + '</div>' : '') +
@@ -3253,11 +3293,18 @@ function endPx(x, y, k, rows) {
   rows.forEach((line, j) => { for (let i = 0; i < w; i++) if (END_PAL[line[i]]) r += '<rect x="' + i + '" y="' + j + '" width="1.02" height="1.02" fill="' + END_PAL[line[i]] + '"/>'; });
   return '<svg class="px" style="left:' + x + 'px;top:' + y + 'px" width="' + w * k + '" height="' + h * k + '" viewBox="0 0 ' + w + ' ' + h + '" shape-rendering="crispEdges">' + r + '</svg>';
 }
-const END_PICS = { tree: ['assets/ui/end_tree.png', 54, 63], young: ['assets/ui/end_young.png', 36, 54], sapling: ['assets/ui/end_sapling.png', 26, 31],
+const END_PICS = {
   pot: ['assets/station3d/pot_broadleaf.png', 54, 62], vineA: ['assets/station3d/vine_hang_a.png', 19, 84], vineB: ['assets/station3d/vine_hang_b.png', 32, 72], vineC: ['assets/station3d/vine_hang_c.png', 31, 64] };
 function endPic(name, x, foot, k, flip) {   // placed by the middle of the foot
   const p = END_PICS[name];
   return '<img class="pic" alt="" src="' + p[0] + '" width="' + p[1] * k + '" height="' + p[2] * k + '" style="left:' + Math.round(x - p[1] * k / 2) + 'px;top:' + (foot - p[2] * k) + 'px' + (flip ? ';transform:scaleX(-1)' : '') + '">';
+}
+function endBed(x, foot, k, n, rnd) {   // a bed of the flower field: n flowers over tufts, the foot at the bottom middle
+  const at = [];
+  for (let i = 0; i < n; i++) at.push([Math.round(x + (rnd() - 0.5) * n * 3.2 * k), Math.round(foot - 5 * k - rnd() * 9 * k), rnd() < 0.55 ? END_FLOWER : END_DAISY]);
+  let h = at.sort((a, b) => a[1] - b[1]).map((f) => endPx(f[0], f[1], k, f[2])).join('');
+  for (let dx = -n * 1.6 * k; dx < n * 1.6 * k; dx += 8 * k) h += endPx(Math.round(x + dx), foot - 3 * k, k, END_TUFT);
+  return h;
 }
 function endSceneHTML() {
   let seed = 7, h = '';
@@ -3270,9 +3317,8 @@ function endSceneHTML() {
   [8, 70, 150, 232, 318, 356, 906, 950, 1030, 1122, 1196, 1240].forEach((x, i) => {
     h += endPic(['vineA', 'vineB', 'vineC'][i % 3], x, 70 + [84, 72, 64][i % 3] * 2 - (i % 4) * 14, 2, i % 2 === 1);
   });
-  h += endPic('tree', 74, 668, 3) + endPic('young', 214, 690, 3) + endPic('sapling', 330, 684, 3) + endPic('sapling', 420, 706, 2) +
-    endPic('sapling', 868, 700, 2) + endPic('young', 964, 672, 2) + endPic('tree', 1086, 700, 2) + endPic('tree', 1216, 662, 3) +
-    endPic('pot', 368, 512, 1.5) + endPic('pot', 800, 512, 1.5);
+  [[74, 668, 4, 16], [214, 692, 4, 12], [330, 682, 3, 9], [420, 708, 3, 7], [868, 704, 3, 7], [964, 674, 3, 10], [1086, 702, 3, 10], [1204, 664, 4, 16]].forEach((b) => { h += endBed(b[0], b[1], b[2], b[3], rnd); });
+  h += endPic('pot', 368, 512, 1.5) + endPic('pot', 800, 512, 1.5);
   for (let i = 0; i < 46; i++) h += '<i class="petal' + (i % 3 ? '' : ' cream') + '" style="left:' + (i * 173) % 1260 + 'px;top:' + (60 + (i * 89) % 470) + 'px;transform:rotate(' + (i * 37) % 180 + 'deg)"></i>';
   return h;
 }
@@ -3326,7 +3372,7 @@ function viewFinal() {
   const fin = finalResult.final;
   const title = fin.outcome === 'arrive' ? T('final.titleArrive') : T('final.titleLose');
   const whoH = finalWhoHtml(fin);   // v0.7.7.1: while Arguta's line is up the placeholder summary text stays hidden (one text only)
-  let h = '<div class="ov uik v5 v5-final' + (whoH ? ' fin-who' : '') + (fin.outcome === 'arrive' ? ' fin-arrive' : '') + '"><div class="panel uik-screen lines final">' +
+  let h = '<div class="ov uik v5 v5-final' + (whoH ? ' fin-who' : '') + (fin.outcome === 'arrive' ? ' fin-arrive' : '') + '"><div class="panel uik-screen lines final"' + (fin.outcome === 'arrive' && !PHONE ? ' style="left:500px"' : '') + '>' +
     (artUiOn && fin.outcome === 'arrive' && BG.slots().ui.stamp ? '<i class="ic arrive-stamp" style="position:absolute;right:190px;top:2px;pointer-events:none;width:68px;height:70px;background:url(assets/ui/frame_stamp.png) 0 0/68px 70px;display:flex;align-items:center;justify-content:center"><b class="stamp-word" style="display:block;color:#a1111d;font-size:15px;line-height:1;font-weight:900;letter-spacing:0;white-space:nowrap;transform:rotate(-12deg)">' + esc(T('final.arrival')) + '</b></i>' : '') +
     '<h1>' + esc(title) + '</h1>' + (whoH ? '' : '<div class="small">' + esc(T(fin.text)) + '</div>') +
     (whoH && fin.outcome === 'arrive' ? '<div class="arrive-say">' + esc(T(fin.text)) + '</div>' : '<div class="gap"></div>');
@@ -4288,6 +4334,10 @@ function onEvents(evs) {
         burst(e.x, e.y, 5, '#ffcf6a', 180, 0.3, 300, 2);
         sfx('hit');
         break;
+      case 'sandBlock':   // a bullet lost in the whirl: a spray of sand thrown back
+        burst(e.x - 4, e.y, 12, '#f4dca4', 230, 0.32, 320, 5); burst(e.x - 4, e.y, 8, '#80532c', 150, 0.45, 260, 6);
+        fx.rings.push({ x: e.x - 4, y: e.y, r: 4, max: 22, life: 0.18, total: 0.18, color: '#f4dca4' });
+        break;
       case 'dust':
         burst(e.x, e.y, 2, '#7d705c', 60, 0.35, 200, 2);
         break;
@@ -4667,6 +4717,14 @@ function update(dt) {
     updateStreet(dt);
   } else if (scene === 'plant') {
     plantT += dt;
+    const sk = plantView.skip;
+    if (sk) {
+      sk.t += dt; const k = D.PLANT.smooth(sk.t / 0.55);
+      plantT = lerp(sk.from, D.PLANT.growEnd, k); plantView.pan = lerp(sk.pan, plantView.travel, k);
+      if (k >= 1) { plantT = D.PLANT.growEnd; plantView.skip = null; }
+    } else plantView.pan = plantView.travel * D.PLANT.smooth((plantT - D.PLANT.hold) / (D.PLANT.panEnd - D.PLANT.hold));
+    const count = D.PLANT.count(plantT, finalResult.tree);
+    if (count !== plantView.count) { plantView.count = count; renderUI(); }
     if (plantT >= D.PLANT.sec) endPlant();
   }
   if (run && !run.ended && !paused() && !practicing() && PLAY_SCENES.indexOf(scene) >= 0) run.record.playSec += dt;
@@ -5416,7 +5474,7 @@ let trainV = 0;   // 0..1 train speed share (eased)
 let wheelDust = 0;
 function trainTarget() {
   if (scene === 'night' || scene === 'eve') return 0;                    // stopped at the station
-  if (scene === 'plant') return D.PLANT.speed;                           // the empty train goes back: the scenery slides the other way
+  if (scene === 'plant') return 0;
   if (scene === 'battle') {                                              // always running while fighting; after the arrival it eases down to 35 %
     if (battle && battle.trip && battle.trip.arrived) { const u = clamp(battle.trip.arriveT / D.TRIP.arriveSlowSec, 0, 1); return lerp(1, D.STOPFEEL.endK, 1 - (1 - u) * (1 - u)); }
     return 1;
@@ -5438,8 +5496,8 @@ function dockRun() {   // ground px from the arrival to the full stop: battle.js
 }
 function dockView(b) {   // the platform the 3D view draws at the end of a day; on a station day it carries that station's big thing
   const end = scene === 'final' && hdValley(), rest = dockRest() || end, moving = dock.on && dock.b === b;   // b = the battle being drawn (null after a resume)
-  if (scene === 'plant' && hdValley())   // the planting: the station the train has just left stays behind the new trees and falls back with the ground
-    return { cx: DOCK.cx - FIN_PAN.off, off: FIN_PAN.off, rem: plantX0 - trainX, lamp: DOCK.lamp, id: 'final', t: performance.now() / 1000, key: null, rest: true };
+  if (hdValley() && plantView.result === finalResult)
+    return { cx: DOCK.cx - plantView.pan, off: plantView.pan, rem: 0, lamp: DOCK.lamp, id: 'final', t: performance.now() / 1000, key: dock.b, rest: true };
   if (!rest && !moving) return null;
   const id = end ? 'final' : dock.b ? arriveSign(dock.b.day) : null;
   return { cx: DOCK.cx - finPan(), rem: moving && !end ? dock.rem : 0, lamp: DOCK.lamp, id, t: performance.now() / 1000, key: dock.b, rest: !!rest };
@@ -5468,6 +5526,7 @@ function dockBrake(dt) {   // after the win: constant braking, zero exactly at t
   return true;
 }
 function updateTrain(dt) {
+  if (scene === 'plant' || scene === 'final' && hdValley()) { trainV = 0; return; }
   if (dockBrake(dt)) return;
   if (scene === 'battle' && battle && battle.gv != null) trainV = battle.gv;
   else {
@@ -5634,7 +5693,7 @@ function drawBackground25() {
   const zid = zoneKey(), z = D.ZONES[zid], look = ZONE_LOOK[zid] || ZONE_LOOK.home;
   const t = battle ? battle.time : 0, L = RUN_LOOK.layer, hz = D.BG.hz;
   const zseed = zid.length * 977 + zid.charCodeAt(0) * 13;
-  const cam = trainX - BG.lag();
+  const cam = trainX - BG.lag() - (plantSceneOn() ? plantView.pan / D.BG.plant.s : 0);
   const skyArt = BG.skyArtOn(zid);   // v0.7.4: zone sky / far band from art (darkened copies built at load); no art = the code sky below
   if (look.tunnel) BG.drawWall(zid);
   else if (skyArt) { BG.drawSkyArt(zid); if (!BG.drawSkyBands(zid, cam * L.far * D.BG.art.farParallax, D.ZTINT[zid] || '#ffffff', zid === 'star', D.SKYBANDS)) BG.drawSkyDrift(zid, cam, t); BG.drawFarArt(zid, cam * L.far * D.BG.art.farParallax); }
@@ -5662,19 +5721,17 @@ function drawBackground25() {
   BG.setZone(zid, z);
   const onTree = scene === 'battle' && run && battle && C.inTreeRoad(run, battle.day);
   const tr = battle && battle.trip;
-  const arrive = scene === 'battle' && run && tr && tr.arrived ? { u: clamp(tr.arriveT / D.BG.arrive.dur, 0, 1), sid: arriveSign(battle.day) } : null;
+  const arrive = plantSceneOn() ? { u: 1, sid: 'final', off: plantView.pan } : scene === 'battle' && run && tr && tr.arrived ? { u: clamp(tr.arriveT / D.BG.arrive.dur, 0, 1), sid: arriveSign(battle.day) } : null;
   BG.setStationArt(A.on && stImg('station_strip') && stImg('station_bay') && stImg('station_plate') ? { strip: stImg('station_strip'), bay: stImg('station_bay'), plate: stImg('station_plate'),
     label: (sid, cx, cy) => text(sid === 'final' ? T('hud.finalStop') : D.STATION[sid].name, cx, cy, 15, '#f1d9a6', 'center', true) } : null);   // v0.7.6
   BG.setTrackArt(A.on ? (A.img[onTree ? 'train/track_strip_green' : 'train/track_strip_dry'] || null) : null);   // v0.7.6: dry strip on ordinary days, green strip inside the tree road
   BG.drawScene(cam, { tree: !!onTree, arrive });
-  if (scene === 'plant') {
+  if (plantSceneOn()) {
     const tre = finalResult && finalResult.tree;
     if (tre) {
-      const n = D.PLANT.treeTiles, per = Math.ceil(D.TREE.max / n), cnt = Math.ceil(tre.after / per);
-      const old = Math.min(Math.ceil(tre.before / per), cnt - (tre.gain > 0 ? 1 : 0));
-      const rg = BG.plantRange(cam);
       ctx.save(); ctx.translate(0, Math.min(0, PLANT_FOOT - BG.plantY()));
-      drawPlantRow(rg[0], rg[1], (i) => BG.plantX(i, cam));
+      const x0 = plantSpot().first + plantView.travel - plantView.pan - tre.before * D.PLANT.treeGap;
+      drawPlantRow(0, tre.after - 1, (i) => x0 + i * D.PLANT.treeGap);
       ctx.restore();
     }
   }
@@ -5685,9 +5742,9 @@ function drawPlantRow(i0, i1, xOf, noTag) {   // the trees of the tree road, the
   const old = Math.min(Math.ceil(tre.before / per), cnt - (tre.gain > 0 ? 1 : 0)), M = D.PLANT.mark;
   let tagX = null;
   for (let i = i0; i <= i1; i++) {
-    const c = ((i % n) + n) % n;
-    if (c >= cnt) continue;
-    const grow = c < old ? 1 : clamp((plantT - 1 - (c - old) * 0.4) / 2.5, 0, 1);
+    const c = i;
+    if (c < 0 || c >= cnt) continue;
+    const grow = c < old ? 1 : D.PLANT.grow(plantTime(), c - old, tre.gain);
     if (grow <= 0) continue;
     if (c >= old) { ctx.save(); ctx.filter = M.rim; }   // v0.9a (10): the ones planted now stand in a bright rim
     BG.drawPlantTree(xOf(i), c < old ? 1 : 0.15 + 0.85 * grow, c);
@@ -5709,37 +5766,63 @@ function drawPlantTag(x, y) {   // v0.9a (10): one small name tag over the new t
   rect(x - 3, y + 7, 6, 4, 'rgba(10,13,18,0.82)');
   text(s, x, y, 15, '#fff2b0', 'center', true);
 }
-function drawPlantHero() {   // v0.7: the hero stands on the empty tail car
-  ctx.save(); ctx.translate(0, carBob(0));
-  const hw0 = artOf('hordea/hordea_walk'), ha0 = artOf(D.ART.armOf.pistol);
-  const sp0 = heroSmall('pistol');
-  const bw = D.PLANT.bow, bk = clamp(Math.min((plantT - bw.at) / bw.move, (bw.at + bw.move * 2 + bw.hold - plantT) / bw.move), 0, 1);   // v0.9a (10): one short bow as the saplings go in
-  if (sp0) PPL().shadow(ctx, snapPx((GEO.carL + GEO.carR) / 2), snapPx(GEO.deckY + D.HERO.art.footDropCombat));
-  if (sp0) drawSmall(ctx, sp0, { x: snapPx((GEO.carL + GEO.carR) / 2), y: snapPx(GEO.deckY + D.HERO.art.footDropCombat), gun: 'pistol', deg: lerp(REST_DEG, bw.aim, bk), pose: 'stand', gaze: bk > 0.5 ? 'aim' : 'up', bend: bw.deg * bk });
-  else if (hw0 && ha0) {
-    const px = (GEO.carL + GEO.carR) / 2, py = GEO.deckY + D.HERO.art.footDropCombat;
-    drawSheet(ctx, hw0, D.ART.standFrame, px, py, null);
-    drawArm(ctx, ha0, px + D.HERO.art.shoulderDx, py - D.HERO.art.shoulderUp, REST_DEG * DEG, null);
-  } else drawPerson((GEO.carL + GEO.carR) / 2, GEO.deckY, 46, '#5fae9f', '#e7c9a3', false, 0, false);
-  ctx.restore();
+function plantSceneOn() { return hdValley() && plantView.result === finalResult; }
+function plantTime() { return scene === 'final' ? D.PLANT.sec : plantT; }
+let plantPropsFrom = null, plantProps = null;
+function plantPropLanes(zid) {
+  const lanes = BG.propLanes(zid);
+  if (lanes !== plantPropsFrom) { plantPropsFrom = lanes; plantProps = lanes.map((lane, i) => i >= 3 ? null : lane); }
+  return plantProps;
 }
-function hdPlantLayers(m, g) {   // 3D planting: the tree row stands on the ground behind the track and slides with it
-  const gy = PLANT_FOOT, z = g.rowZ(gy), s = g.s(z), gap = BG.plantGap() * D.BG.plant.s, slid = (trainX - plantX0) * s;
-  const layer = (name, lz, fn) => ({ canvas: hdBoard(name, cv.width, cv.height, m, fn), z: lz, shadow: true, fx: false });
-  const trees = (noTag) => {
-    if (!finalResult || !finalResult.tree) return;
+function plantSpot() {
+  const saved = plantBattle || battle;
+  return D.PLANT.layout(saved ? saved.comps.length : 0, finalResult.tree.gain);
+}
+const plantKeep = { x0: 0, x1: 0, rem: 0 };   // the 3D view's clear patch: screen x once stopped, and how far the ground still has to go
+function hdPlantKeep() {
+  const keep = plantSpot().keep;
+  plantKeep.x0 = keep[0]; plantKeep.x1 = keep[1]; plantKeep.rem = (plantView.travel - plantView.pan) / groundShare(PLANT_FOOT);
+  return plantKeep;
+}
+function drawPlantHero() {
+  if (!plantSceneOn() || plantTime() < D.PLANT.panEnd) return;
+  const saved = plantBattle || battle, who = saved && saved.heroId || walkerId();
+  const at = plantView.travel + plantSpot().hero, fy = PLANT_FOOT + 2, now = performance.now() / 1000;
+  const stand = (id, x, seed) => {
+    const S = HUBA.ppl[id];
+    if (PPL()) PPL().shadow(ctx, x, fy);
+    if (S) drawStation(S, x, fy, 1, (now * 0.55 + seed) % (Math.max(1, S.calm) / 1000));
+    else { const p = person(id, 'pistol'); if (p) drawSmall(ctx, p, { x, y: fy, gun: 'pistol', deg: REST_DEG, pose: 'stand', gaze: 'up', bend: 0 }); }
+  };
+  stand(who, at, 0);
+  if (saved) saved.comps.forEach((c, i) => stand(D.COMP_WHO[c.type] || c.type, at - 70 - i * 62, i + 1));
+}
+function hdPlantLayers(m, g) {
+  const gy = PLANT_FOOT, z = g.rowZ(gy), gap = D.PLANT.treeGap;
+  const trees = () => {
+    const tr = finalResult.tree, first = plantSpot().first + plantView.travel, t = plantTime();
     ctx.save(); ctx.translate(0, gy - BG.plantY());
-    const tre = finalResult.tree, per = Math.ceil(D.TREE.max / D.PLANT.treeTiles);
-    const first = Math.min(Math.ceil(tre.before / per), Math.ceil(tre.after / per) - (tre.gain > 0 ? 1 : 0));   // same tile as drawPlantRow's first growing one
-    const x0 = PLANT_NEW_X - first * gap + slid;
-    const tagX = drawPlantRow(Math.floor((-90 - x0) / gap), Math.ceil((W + 90 - x0) / gap), (i) => x0 + i * gap, true);
-    if (!noTag) tagAt = tagX;
+    for (let i = 0; i < tr.after; i++) {
+      const x = first + (i - tr.before) * gap;
+      if (x - plantView.pan < -100 || x - plantView.pan > W + 100) continue;
+      const grow = i < tr.before ? 1 : D.PLANT.grow(t, i - tr.before, tr.gain);
+      if (grow <= 0) continue;
+      const sway = grow >= 1 ? Math.round(Math.sin(performance.now() / 1400 + i * 1.7)) : 0;
+      BG.drawPlantTree(x + sway, grow, i);
+      if (i >= tr.before && grow < 1) {
+        for (let j = 0; j < 6; j++) {
+          const u = grow, dx = (j - 2.5) * 13 * u;
+          ctx.fillStyle = j % 2 ? '#789a48' : '#a17c50';
+          ctx.fillRect(Math.round(x + dx), Math.round(BG.plantY() - Math.sin(u * Math.PI) * (12 + j * 3)), 2, 2);
+        }
+      }
+    }
     ctx.restore();
   };
-  let tagAt = null;   // the name tag has its own layer in front, or the 3D roadside trees cover it
-  const tag = () => { if (tagAt !== null) drawPlantTag(Math.round(tagAt), gy - D.PLANT.mark.tagUp); };
-  const back = () => { ctx.save(); ctx.translate(640 + gap * 0.3, gy - 26); ctx.scale(0.64, 0.64); ctx.translate(-640, -gy); trees(true); ctx.restore(); };   // the name tag only on the front row
-  return [Object.assign(layer('planted2', g.rowZ(gy - 26), back), { behind: true }), Object.assign(layer('planted', z, () => trees(false)), { behind: true }), layer('hero', g.zPeople, drawPlantHero), Object.assign(layer('planttag', g.zPeople, tag), { shadow: false })];
+  const layer = (name, fn) => ({ canvas: hdBoard(name, cv.width, cv.height, m, fn), z, shadow: true, fx: false, behind: true });
+  return [layer('planted', trees), layer('plantpeople', drawPlantHero), Object.assign(layer('planttag', () => {
+    if (plantTime() >= D.PLANT.panEnd && finalResult.tree.gain > 0) drawPlantTag(plantView.travel + plantSpot().tag, gy - D.PLANT.mark.tagUp);
+  }), { shadow: false })];
 }
 const GREET = { dx: 40, k: 0.82 };   // 12-24: 40, so the coat clears the painted name behind
 const GREET_Z = 34.5;
@@ -5800,20 +5883,12 @@ function drawBackground() {
   drawTrackBed(z, look, zseed);
   rect(0, 0, W, H, 'rgba(8,10,14,' + RUN_LOOK.dim + ')');   // the veil: the background stays darker than anything that matters
 }
-function drawTreeShape(x, baseY, s, c1, c2) {
-  rect(x - 3 * s, baseY - 22 * s, 6 * s, 22 * s, '#4a3a28');
-  ctx.fillStyle = c1;
-  ctx.beginPath(); ctx.moveTo(x - 24 * s, baseY - 20 * s); ctx.lineTo(x + 24 * s, baseY - 20 * s); ctx.lineTo(x, baseY - 56 * s); ctx.closePath(); ctx.fill();
-  ctx.fillStyle = c2;
-  ctx.beginPath(); ctx.moveTo(x - 18 * s, baseY - 46 * s); ctx.lineTo(x + 18 * s, baseY - 46 * s); ctx.lineTo(x, baseY - 78 * s); ctx.closePath(); ctx.fill();
-}
 function drawTreeRow(off, baseY, zseed) {
-  const gap = 110, i0 = Math.floor(-off / gap) - 1, i1 = Math.ceil((W - off) / gap) + 1;
+  const gap = 80, i0 = Math.floor(-off / gap) - 1, i1 = Math.ceil((W - off) / gap) + 1;
   for (let i = i0; i <= i1; i++) {
     if (hash01(i * 4421 + zseed) < 0.2) continue;
     const x = i * gap + off + hash01(i * 977 + zseed) * 40;
-    const s = 0.75 + hash01(i * 3119 + zseed) * 0.5;
-    drawTreeShape(x, baseY, s, i % 2 ? '#2f6b45' : '#3a7a4c', i % 2 ? '#3a7a4c' : '#2f6b45');
+    BG.drawBloomPatch(ctx, x, baseY, 0.75 + hash01(i * 3119 + zseed) * 0.25, i);
   }
 }
 function drawPlantTrees() {
@@ -5828,9 +5903,7 @@ function drawPlantTrees() {
     if (c >= cnt) continue;
     const grow = c < old ? 1 : clamp((plantT - 1 - (c - old) * 0.4) / 2.5, 0, 1);
     if (grow <= 0) continue;
-    const x = i * gap + off + 30;
-    const s = (1.5 + hash01(c * 613 + 5) * 0.3) * (c < old ? 1 : 0.15 + 0.85 * grow);   // big enough to stand above the tail car
-    drawTreeShape(x, RAIL_Y - 4, s, '#3a7a4c', '#4a9a5c');
+    BG.drawBloomPatch(ctx, i * gap + off + 30, RAIL_Y - 4, c < old ? 1 : 0.15 + 0.85 * grow, c);
   }
 }
 function drawTunnel(z, zseed) {
@@ -5885,17 +5958,18 @@ function drawSandHaze(b) {
 function paintSandHaze(b) {
   const x0 = D.WEATHER.sandX;
   const g = ctx.createLinearGradient(x0 - 90, 0, x0 + 150, 0);
-  g.addColorStop(0, 'rgba(190,160,112,0)'); g.addColorStop(1, 'rgba(190,160,112,0.68)');
+  g.addColorStop(0, 'rgba(190,160,112,0)'); g.addColorStop(1, 'rgba(190,160,112,0.22)');
   rect(x0 - 90, -20, W - x0 + 110 + bossPan(), H + 40, g);
-  if (window.I4ROAD) window.I4ROAD.sandNear(ctx, b.time, x0, F.groundY, settings.shake !== 'normal', A.img);   // 12-24: flowing patches, grit and gusts (fx-road.js)
+  if (window.I4ROAD) { ctx.save(); ctx.globalAlpha *= 0.22; window.I4ROAD.sandNear(ctx, b.time, x0, F.groundY, settings.shake !== 'normal', A.img); ctx.restore(); }   // 12-24: flowing patches, grit and gusts (fx-road.js)
 }
 function drawSandBehind(b) {
   if (window.I4ROAD && b.weather && b.weather.type === 'sand' && !mouthDoor()) window.I4ROAD.sandFar(ctx, b.time, D.WEATHER.sandX, F.groundY);
 }
 function drawWindStreaks(b) {
   const d = b.weather.windDir > 0 ? 1 : -1, t = b.time;
+  if (b.weather.hinder && !C.gustAt(t).show) return;   // only while the wind is up (and the moment before)
   const fw = W - GEO.carR, span = F.groundY + 120;
-  ctx.strokeStyle = 'rgba(215,228,240,0.26)'; ctx.lineWidth = 2;
+  ctx.strokeStyle = 'rgba(225,238,250,0.45)'; ctx.lineWidth = 2;
   ctx.beginPath();
   for (let i = 0; i < 28; i++) {
     const x = GEO.carR + (((i * 211 + t * 190) % fw) + fw) % fw;
@@ -5905,10 +5979,9 @@ function drawWindStreaks(b) {
   ctx.stroke();
 }
 let nightOff = 0;
-function drawNightHints(cx, cy, R) {
+function drawNightHints(faint) {
   const hint = hd.on && HD && HD.darkHints ? HD.darkHints() : null;
   if (!hint) return;
-  const faint = (x, y) => clamp((Math.hypot((x - cx) / 1.7, y - cy) - R * 0.55) / (R * 0.45), 0, 1);
   const hz = hd.hz, farO = Math.floor(nightOff * 0.35), nearO = Math.floor(nightOff * 0.7);
   for (const [x0, x1] of hint.open) {
     for (let x = Math.max(0, Math.floor(x0 / 4) * 4); x < Math.min(W, x1); x += 4) {
@@ -5956,57 +6029,70 @@ function drawLampBeams(b) {
   ctx.restore();
 }
 
-let darkPad = null;
+let darkPad = null, fanPad = null;
 function drawDarkness(b) {
-  const h = b.hero, R = D.WEATHER.darkRadius;
-  const cx = h.x, cy = GEO.deckY - 40;
-  const SX = 1.7;   // the lit patch is a wide ellipse, so the track ahead stays readable
+  const h = b.hero, K = D.WEATHER.dark, m = B.muzzleOfHero(b);
+  const ang = Math.atan2(h.aimY - m.y, h.aimX - m.x);
+  const unlit = (x, y) => C.dimAt(x) * (1 - C.fanAt(m.x, m.y, h.aimX, h.aimY, x, y));   // 0 = seen as by day, 1 = the darkest
   const sl = sweepActive() ? SWEEP.off : 0;   // the day-start sweep shows that much more on the left: the dark reaches there too, else its edge is a line down the screen
   const ox = snapPx(-(bgOn() ? BG.lag() : 0) + camSweepOff() + lurchOff());
   const hint = hd.on && HD && HD.darkHints ? HD.darkHints() : null;
   const lamps = hint ? hint.lamps.filter((l) => l.c).map((l) => ({ x: l.x - ox, c: l.c.join(','), k: l.k || 1 })) : [];
-  const veil = (c2) => {   // the dark itself, in screen px
-    const g = c2.createRadialGradient(0, 0, R * 0.55, 0, 0, R);
-    g.addColorStop(0, 'rgba(3,4,10,0)'); g.addColorStop(1, 'rgba(3,4,10,0.74)');
-    c2.save(); c2.translate(cx, cy); c2.scale(SX, 1);
-    c2.fillStyle = g; c2.fillRect((-20 - sl - cx) / SX, -20 - cy, (W + 40 + sl + bossPan()) / SX, H + 40);
-    c2.restore();
-  };
   const pool = (c2, x, rgb, a) => {
-    c2.save(); c2.translate(x, 440); c2.scale(130, 270);
+    c2.save(); c2.translate(x, 430); c2.scale(80, 210);
     const g = c2.createRadialGradient(0, 0, 0, 0, 0, 1);
     g.addColorStop(0, 'rgba(' + rgb + ',' + a + ')'); g.addColorStop(0.55, 'rgba(' + rgb + ',' + (a * 0.6).toFixed(3) + ')'); g.addColorStop(1, 'rgba(' + rgb + ',0)');
     c2.fillStyle = g; c2.fillRect(-1, -1, 2, 2); c2.restore();
   };
-  if (!lamps.length) veil(ctx);
-  else {
-    const pad = darkPad || (darkPad = document.createElement('canvas'));
-    const pw = Math.ceil((W + 40 + sl + bossPan()) / 4), ph = Math.ceil((H + 40) / 4);
-    if (pad.width !== pw || pad.height !== ph) { pad.width = pw; pad.height = ph; }
-    const p = pad.getContext('2d');
-    p.setTransform(1, 0, 0, 1, 0, 0); p.globalCompositeOperation = 'source-over'; p.clearRect(0, 0, pw, ph);
-    p.setTransform(0.25, 0, 0, 0.25, 5 + sl / 4, 5); veil(p);
-    p.globalCompositeOperation = 'destination-out';
-    for (const l of lamps) pool(p, l.x, '0,0,0', 0.8 * l.k);
-    const far = p.createLinearGradient(640, 0, 1280, 0);   // the far right end is lifted, so the track ahead does not die into black
-    far.addColorStop(0, 'rgba(0,0,0,0)'); far.addColorStop(1, 'rgba(0,0,0,0.52)');
-    p.fillStyle = far; p.fillRect(640, -20, pw * 4, ph * 4);
-    const roof = p.createLinearGradient(0, -20, 0, 190);   // the ceiling lamps keep the roof readable
-    roof.addColorStop(0, 'rgba(0,0,0,0.7)'); roof.addColorStop(0.6, 'rgba(0,0,0,0.55)'); roof.addColorStop(1, 'rgba(0,0,0,0)');
-    p.fillStyle = roof; p.fillRect(-20 - sl, -20, pw * 4, 210);
-    ctx.save(); ctx.imageSmoothingEnabled = true; ctx.drawImage(pad, -20 - sl, -20, pw * 4, ph * 4);
-    ctx.globalCompositeOperation = 'lighter';   // and its colour falls on whatever passes under it
-    for (const l of lamps) pool(ctx, l.x, l.c, 0.1 * l.k);
-    ctx.restore();
+  const pw = Math.ceil((W + 40 + sl + bossPan()) / 4), ph = Math.ceil((H + 40) / 4);
+  const sheet = (c) => {   // a quarter-size sheet over the whole field, in world coordinates
+    if (c.width !== pw || c.height !== ph) { c.width = pw; c.height = ph; }
+    const g = c.getContext('2d');
+    g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'source-over'; g.clearRect(0, 0, pw, ph);
+    g.setTransform(0.25, 0, 0, 0.25, 5 + sl / 4, 5);
+    return g;
+  };
+  const pad = darkPad || (darkPad = document.createElement('canvas'));
+  const p = sheet(pad), wide = () => [-20 - sl, -20, pw * 4, ph * 4];
+  const night = p.createLinearGradient(K.x0, 0, K.x1, 0);
+  for (let i = 0; i <= 8; i++) { const k = i / 8; night.addColorStop(k, 'rgba(3,4,10,' + (K.max * C.dimAt(K.x0 + (K.x1 - K.x0) * k)).toFixed(3) + ')'); }
+  p.fillStyle = night; p.fillRect(...wide());
+  const f = sheet(fanPad || (fanPad = document.createElement('canvas')));
+  const cone = f.createConicGradient(ang - Math.PI, m.x, m.y), a0 = (K.half - K.soft) / 360, a1 = (K.half + K.soft) / 360;
+  cone.addColorStop(0, 'rgba(0,0,0,0)'); cone.addColorStop(0.5 - a1, 'rgba(0,0,0,0)'); cone.addColorStop(0.5 - a0, '#000');
+  cone.addColorStop(0.5 + a0, '#000'); cone.addColorStop(0.5 + a1, 'rgba(0,0,0,0)'); cone.addColorStop(1, 'rgba(0,0,0,0)');
+  f.fillStyle = cone; f.fillRect(...wide());
+  const reach = f.createRadialGradient(m.x, m.y, 0, m.x, m.y, K.far);
+  reach.addColorStop(0, '#000'); reach.addColorStop(1, 'rgba(0,0,0,' + (1 - K.farFade) + ')');
+  f.globalCompositeOperation = 'destination-in'; f.fillStyle = reach; f.fillRect(...wide());
+  p.globalCompositeOperation = 'destination-out';
+  p.save(); p.setTransform(1, 0, 0, 1, 0, 0); p.drawImage(fanPad, 0, 0); p.restore();
+  for (const l of lamps) pool(p, l.x, '0,0,0', 0.36 * l.k);
+  const mark = gearFx.lamplit();   // the lamp gear's target stands in its beam
+  if (mark) {
+    const c = B.centerOf(mark), r = Math.max(70, mark.h * 0.9);
+    const g = p.createRadialGradient(c.x, c.y, r * 0.35, c.x, c.y, r);
+    g.addColorStop(0, 'rgba(0,0,0,0.9)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+    p.fillStyle = g; p.fillRect(c.x - r, c.y - r, r * 2, r * 2);
   }
-  ctx.save(); ctx.translate(-ox, 0); drawNightHints(cx + ox, cy, R); ctx.restore();
+  const roof = p.createLinearGradient(0, -20, 0, 190);   // the ceiling lamps keep the roof readable
+  roof.addColorStop(0, 'rgba(0,0,0,0.2)'); roof.addColorStop(1, 'rgba(0,0,0,0)');
+  p.fillStyle = roof; p.fillRect(-20 - sl, -20, pw * 4, 210);
+  ctx.save(); ctx.imageSmoothingEnabled = true; ctx.drawImage(pad, -20 - sl, -20, pw * 4, ph * 4);
+  ctx.globalCompositeOperation = 'lighter';   // and its colour falls on whatever passes under it
+  for (const l of lamps) pool(ctx, l.x, l.c, 0.1 * l.k);
+  const warm = f.createLinearGradient(K.x0, 0, K.x1, 0);   // a little of the lamp's colour, only where it is the dark it lights
+  warm.addColorStop(0, 'rgba(255,224,168,0.04)'); warm.addColorStop(1, 'rgba(255,224,168,0.24)');
+  f.globalCompositeOperation = 'source-in'; f.fillStyle = warm; f.fillRect(...wide());
+  ctx.drawImage(fanPad, -20 - sl, -20, pw * 4, ph * 4);
+  ctx.restore();
+  ctx.save(); ctx.translate(-ox, 0); drawNightHints((x, y) => unlit(x - ox, y)); ctx.restore();
   if (b.boss && !b.boss.dead && ((fx.zoom && fx.zoom.boss) || bossFx.rear() > 0)) { ctx.save(); ctx.globalAlpha *= 0.55 + 0.4 * bossFx.rear(); drawBoss(b); ctx.restore(); }   // the push shows its head even in the dark
   const DK = D.WEATHER;
   const main = ctx, layer = FXF.darkLayer(main);
   ctx = layer;
   for (const e of FXF.darkOrder(b.enemies)) {
-    const c = B.centerOf(e), far = Math.hypot((c.x - cx) / SX, c.y - cy);
-    const deep = clamp((far - R * 0.55) / (R * 0.45), 0, 1), p = enemyPose.get(e);
+    const c = B.centerOf(e), deep = unlit(c.x, c.y), p = enemyPose.get(e);
     if (p) {
       ctx.save();
       const x = e.x + p.dx, y = e.y + p.dy;
@@ -6021,7 +6107,7 @@ function drawDarkness(b) {
     }
     const eyes = (p && p.big && MV.eyes(e)) || D.ENEMIES[e.type].eyes;   // 큰 공격 전용 그림은 렌즈 자리가 다르다
     if (eyes) {   // machine lamps are real lights: they show before the body does
-      if (far < R * 0.55) continue;
+      if (deep < 0.15) continue;
       const ex = e.x + (p ? p.dx : 0), fy = e.y + (p ? p.dy : 0);
       for (const o of eyes) {
         rect(ex + o[0] - 4, fy + o[1] - 4, 9, 9, 'rgba(255,60,40,0.22)');
@@ -6029,7 +6115,7 @@ function drawDarkness(b) {
       }
       continue;
     }
-    if (far < R * 0.85) continue;
+    if (deep < 0.6) continue;
     const ey = e.kind === 'air' ? e.y - 2 : e.y - e.h * 0.85;
     rect(e.x - 5, ey, 3, 3, 'rgba(255,90,70,0.6)');
     rect(e.x + 1, ey, 3, 3, 'rgba(255,90,70,0.6)');
@@ -6225,13 +6311,8 @@ function drawFrontCars(car, b0) {
 }
 const SWEEP = { delay: 0.15, sec: 1.8, off: 560 };
 function sweepActive() { return scene === 'battle' && battle && !battle.result && battle.trip && battle.trip.t < SWEEP.delay + SWEEP.sec && !battle.trip.arrived; }
-const FIN_PAN = { off: 200, delay: 0.3, sec: 1.2 };
-let finT0 = null;
 function finPan() {
-  if (!(scene === 'final' && hdValley())) { finT0 = null; return 0; }
-  const t = performance.now() / 1000; if (finT0 === null) finT0 = t;
-  const u = clamp((t - finT0 - FIN_PAN.delay) / FIN_PAN.sec, 0, 1);
-  return Math.round(FIN_PAN.off * u * u * (3 - 2 * u));
+  return plantSceneOn() ? plantView.pan : 0;
 }
 function camSweepOff() {
   if (!sweepActive()) return -bossPan() - finPan();
@@ -6407,12 +6488,12 @@ function calmStand(who, x, fy, face, seed, armed) {   // arrived at Green Valley
   const S = hdValley() && HUBA.on ? HUBA.ppl[who] : null;
   if (!S) return false;
   const now = performance.now() / 1000;
-  if (calmOf !== finalResult) { calmOf = finalResult; calmT0 = scene === 'plant' ? now : -9; }
+  if (calmOf !== finalResult) { calmOf = finalResult; calmT0 = -9; }
   const k = clamp((now - calmT0) / 0.45, 0, 1), px = snapPx(x), y = snapPx(fy);
   if (k < 1) { ctx.save(); ctx.globalAlpha *= 1 - k * k; armed(); ctx.restore(); }
   else PPL().shadow(ctx, px, y);
   ctx.save(); ctx.globalAlpha *= k;
-  const still = function (g) { inkRound(g, px, y, function (h) { drawStation(S, px, y, face, now + seed, h); }); };
+  const still = function (g) { inkRound(g, px, y, function (h) { drawStation(S, px, y, face, (now * 0.55 + seed) % (Math.max(1, S.calm) / 1000), h); }); };
   if (k === 1) PPL().edge(ctx, still, px, y, false, false);
   still(ctx);
   ctx.restore();
@@ -7112,9 +7193,9 @@ function drawBoss(b) {
   if (o && bossKind(o) === 'raid') { if (window.I4RAIDVIEW) I4RAIDVIEW.draw(ctx, b, { flashK: flashMul(), vg: groundAtY(454) }); return; }
   if (o && o.dead && bossKind(o) === 'storm') { drawRaiderWrecks(b, o); return; }   // v0.7.4: the defeated train stays as wrecks (art only)
   if (o && o.dead && bossKind(o) === 'shark') { const u = bossFx.sink(); if (u != null) drawWormDying(b, o, u); return; }
-  if (o && o.dead && bossKind(o) === 'digger') { I4DIGGERVIEW.draw(ctx, b); return; }   // it keels over into the sand
+  if (o && o.dead && bossKind(o) === 'digger') { I4DIGGERVIEW.draw(ctx, b, groundAtY(500)); return; }   // it keels over into the sand
   if (!o || o.dead) return;
-  if (bossKind(o) === 'digger') I4DIGGERVIEW.draw(ctx, b);
+  if (bossKind(o) === 'digger') I4DIGGERVIEW.draw(ctx, b, groundAtY(500));
   else if (bossKind(o) === 'shark') drawWorm(b, o);
   else drawRaiders(b, o);
   FXF.drawMarks(ctx, o, b.time, flashMul());
@@ -7160,6 +7241,8 @@ function drawVeils(b) {
   const w = b.weather && b.weather.type;
   if (w === 'sand') {
     ctx.save(); ctx.globalAlpha *= veilK(b); drawSandHaze(b); ctx.restore();
+    const wh = C.whirl(b);
+    if (wh && window.I4ROAD) window.I4ROAD.whirl(ctx, b.time, wh.x, wh.k, D.WEATHER.whirl, F.groundY, A.img);
     if (!(b.boss && (bossKind(b.boss) === 'digger' || bossKind(b.boss) === 'raid'))) drawBossThroughSand(b);
     drawElitesThroughSand(b); drawAntThroughSand(b); return;
   }
@@ -7351,6 +7434,12 @@ function picTop(e) {
   if (d && d.top && enemyArt(e)) return e.y - d.top * (e.scale > 1 ? e.scale : 1);
   return e.kind === 'air' ? e.y - e.h / 2 : e.y - e.h;
 }
+const FOOT_GAIT = {
+  rat: { stride: 210, maxHz: 3.4, foot: [-12, 12] }, ant: { stride: 230, maxHz: 3.0, foot: [-12, 15] }, locust: { stride: 270, maxHz: 2.8, foot: [-13, 24] },
+  grunt: { stride: 300, maxHz: 2.6, foot: [-28, 34] }, runner: { stride: 320, maxHz: 2.5, foot: [-28, 30] }, patrol: { stride: 300, maxHz: 2.4, foot: [-13, 14] },
+  digworm: { stride: 480, maxHz: 1.6, foot: [-30, 30] }, beetle: { stride: 480, maxHz: 1.6, foot: [-54, 55] }, lamp: { stride: 480, maxHz: 1.6, foot: [-40, 60] },
+  bear: { stride: 520, maxHz: 1.6, foot: [-76, 50] }, shield: { stride: 540, maxHz: 1.4, foot: [-12, 60] }, scorpion: { stride: 560, maxHz: 1.4, foot: [0, 114] },
+};
 const footPh = new WeakMap(), hpSeen = new WeakMap();
 const enemyPose = new WeakMap();   // how each enemy picture was last drawn, so the dark zone can draw it again over the darkness
 const lined = new WeakMap(), lineById = new Map();   // enemy -> eased place; id -> what was last drawn (for its wreck)
@@ -7399,14 +7488,27 @@ function lineUp(b) {
 }
 function footStep(b, e, dust, pitch) {
   let r = footPh.get(e);
-  if (!r) { r = { ph: (e.id * 0.137) % 1, d: (e.id * 7) % 25, t: b.time, n: 0 }; footPh.set(e, r); }
+  if (!r) {
+    const ph = (e.id * 0.61803398875) % 1;
+    r = { ph: ph, d: (e.id * 7) % 25, t: b.time, n: Math.floor(ph * 2), rate: 0.94 + ((e.id * 0.754877666) % 1) * 0.12 };
+    footPh.set(e, r);
+  }
   const dt = b.time - r.t; r.t = b.time;
   if (dt > 0 && dt < 0.2) {
-    const rel = groundAtY(e.y) + Math.abs(e.vx || 0);
-    r.ph += dt * Math.min(rel / D.BG.foot.stride, D.BG.foot.maxHz);   // legs have a top rate: at full speed they would blur into a joke
+    const ground = groundAtY(e.y), rel = ground > 0 ? ground + Math.abs(e.vx || 0) : 0;
+    const gait = FOOT_GAIT[e.type], scale = e.scale > 1 ? e.scale : 1;
+    const charge = gait && e.pat && e.pat.state === 'charge' ? 1.2 : 1;
+    const hz = gait ? Math.min(rel / (gait.stride * scale), gait.maxHz * charge / 1.06) * r.rate : 0;
+    r.ph += dt * hz;
     if (pitch) r.d += Math.min(dt * rel / (e.scale > 1 ? e.scale : 1), pitch * 0.38);
     const n = Math.floor(r.ph * 2);   // two foot contacts per cycle
-    if (n !== r.n) { r.n = n; if (dust && BG.groundSpeed() > D.BG.foot.dustMinV && e.x > 0 && e.x < W) BG.footDust(e.x - 6 + (n & 1) * 12, e.y, rowIdx(e), groundShare(e.y)); }
+    if (n !== r.n) {
+      r.n = n;
+      if (dust && gait && !e.under && !e.riseT && ground > D.BG.foot.dustMinV && e.x > 0 && e.x < W && (b.enemies.length < 40 || rowIdx(e) === 0)) {
+        const off = spreadOf(e), y = e.y + off.dy;
+        BG.footDust(e.x + off.dx + gait.foot[n & 1] * scale, y, rowIdx(e), groundShare(y));
+      }
+    }
   }
   return r;
 }
@@ -7424,8 +7526,14 @@ function drawEnemyArt(b, e, sh, flash) {
   const synced = anim && bgOn() && e.kind === 'ground' && e.st === 'walk' && e.mode === 'walk';
   const meta = (step ? act : sh).meta, roll = meta && meta.roll;
   const mp = MV && e.pat ? MV.markSheet(e, function (n) { return enemyAct({ type: n }); }, t) : null;   // 큰 공격 전용 그림이 있으면 그걸로
+  if (mp && synced && FOOT_GAIT[e.type] && e.pat.state === 'charge') {
+    const m = mp.it.meta, run = m.acts.charge, glow = m.glow;
+    const ph = footStep(b, e, true).ph;
+    const list = glow ? ((Math.floor(e.pat.blink) & 1) === 0 ? glow.bright : glow.dim) : null;
+    mp.fr = list ? list[Math.floor(ph * list.length) % list.length] : run[0] + Math.floor(ph * run[1]) % run[1];
+  }
   const fr = mp ? mp.fr : roll ? rollCell(b, e, roll, step ? step[0] : 0, synced)
-    : step ? step[0] : synced ? footFrame(b, e, sh) : anim ? Math.floor((t + e.id * 0.137) * sh.fps) % sh.frames : 0;
+    : step ? step[0] : synced && FOOT_GAIT[e.type] ? footFrame(b, e, sh) : anim ? Math.floor((t + e.id * 0.137) * sh.fps) % sh.frames : 0;
   let ang = 0;
   if (e.type === 'swift' && !step) {
     const sp = Math.hypot(e.vx || 0, e.vy || 0);
@@ -8166,7 +8274,7 @@ function drawFx() {
 function drawOverlays(b) {
   const wt = b.weather ? b.weather.type : 'none';
   if (wt === 'wind') drawWindStreaks(b);
-  if (wt === 'dark') drawDarkness(b);
+  if (wt === 'dark' && b.weather.hinder) drawDarkness(b);
   drawLampBeams(b);
   drawSlowMarks(b);
   bossFx.drawElite(ctx, W, function (id) { const en = enemyById(id); if (!en) return null; const c = B.centerOf(en); return { x: c.x, top: c.y - en.h / 2 }; },
@@ -8193,25 +8301,34 @@ function drawCrosshair(b) {
   const h = b.hero;
   const g = B.gunStats(b);
   const m = B.muzzleOfHero(b);
-  const dist = Math.hypot(mouse.x + BG.lag() + bossPan() - m.x, mouse.y - m.y);
+  const push = C.windPush(b), ay = mouse.y + push;   // the ring sits where the shots will go
+  const dist = Math.hypot(mouse.x + BG.lag() + bossPan() - m.x, ay - m.y);
   const spreadDeg = g.spread + h.bloom + (g.pellets > 1 ? g.pelletSpread / 2 : 0);
   const r = clamp(dist * Math.tan(spreadDeg * DEG), 6, 160);
   const empty = h.reloadT > 0 || h.ammo[h.gun] <= 0 || h.stunT > 0;
   const col = empty ? 'rgba(255,130,110,0.95)' : 'rgba(255,255,255,0.95)';
   ctx.strokeStyle = 'rgba(0,0,0,0.6)'; ctx.lineWidth = 4;
-  ctx.beginPath(); ctx.arc(mouse.x, mouse.y, r, 0, Math.PI * 2); ctx.stroke();
+  ctx.beginPath(); ctx.arc(mouse.x, ay, r, 0, Math.PI * 2); ctx.stroke();
   ctx.strokeStyle = col; ctx.lineWidth = 2;
-  ctx.beginPath(); ctx.arc(mouse.x, mouse.y, r, 0, Math.PI * 2); ctx.stroke();
+  ctx.beginPath(); ctx.arc(mouse.x, ay, r, 0, Math.PI * 2); ctx.stroke();
   const tick = padShown ? Math.max(r, D.PHONE.sight) : r, reach = padShown ? 20 : 10;
   for (let i = 0; i < 4; i++) {
     const a = i * Math.PI / 2;
-    ctx.beginPath(); ctx.moveTo(mouse.x + Math.cos(a) * (tick + 3), mouse.y + Math.sin(a) * (tick + 3));
-    ctx.lineTo(mouse.x + Math.cos(a) * (tick + reach), mouse.y + Math.sin(a) * (tick + reach)); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(mouse.x + Math.cos(a) * (tick + 3), ay + Math.sin(a) * (tick + 3));
+    ctx.lineTo(mouse.x + Math.cos(a) * (tick + reach), ay + Math.sin(a) * (tick + reach)); ctx.stroke();
   }
-  rect(mouse.x - 1.5, mouse.y - 1.5, 3, 3, col);
+  rect(mouse.x - 1.5, ay - 1.5, 3, 3, col);
+  if (b.weather.type === 'wind' && b.weather.hinder && C.gustAt(b.time).show) {   // which way the wind shoves the ring
+    const d = b.weather.windDir, x = mouse.x - Math.max(r, 14) - 24, k = 0.45 + 0.55 * C.gustAt(b.time).k;
+    const tri = function (w, h0, h1, c) { ctx.fillStyle = c; ctx.beginPath(); ctx.moveTo(x - w, ay + d * h0); ctx.lineTo(x + w, ay + d * h0); ctx.lineTo(x, ay + d * h1); ctx.closePath(); ctx.fill(); };
+    ctx.globalAlpha = k;
+    rect(x - 5, ay - 13, 10, 26, 'rgba(0,0,0,0.6)'); tri(13, -1, 19, 'rgba(0,0,0,0.6)');
+    rect(x - 3, ay - (d > 0 ? 11 : -1), 6, 10, '#cfe8ff'); tri(10, 1, 15, '#cfe8ff');
+    ctx.globalAlpha = 1;
+  }
   if (h.reloadT > 0 && h.reloadTotal > 0) {
     ctx.strokeStyle = '#ffd36b'; ctx.lineWidth = 4;
-    ctx.beginPath(); ctx.arc(mouse.x, mouse.y, r + 16, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (1 - h.reloadT / h.reloadTotal)); ctx.stroke();
+    ctx.beginPath(); ctx.arc(mouse.x, ay, r + 16, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (1 - h.reloadT / h.reloadTotal)); ctx.stroke();
   }
 }
 
@@ -8380,8 +8497,9 @@ function drawRaidBar(o, top) {
     stText(Tk('raid', 'furnace'), W / 2, top + 26, 16, '#ffffff', 'center', 800);
     stBar(x + 14, top + 36, 432, 14, p.hp / p.max, p.flash > 0 ? '#ffd9b0' : o.door ? '#ff8a3c' : '#8a5a48');
   }
-  if (o.clock < 6) {
-    const hint = Tk('raid', 'hint'), w = stWidth(hint, 14) + 32;
+  const say = live.length ? (o.clock < 6 ? 'hint' : '') : (o.door && o.opens === 1 && o.t < 6 ? 'hintOpen' : '');
+  if (say) {
+    const hint = Tk('raid', say), w = stWidth(hint, 14) + 32;
     stBox(W / 2 - w / 2, top + 66, w, 28, 14, V5C.panel);
     stText(hint, W / 2, top + 85, 14, V5C.warm, 'center', 800);
   }
@@ -8721,12 +8839,19 @@ function drawZoneJoin(hd3) {
   ctx.restore();
 }
 let topInk = true, topShown = true;   // the upper canvas: drawn on in this frame / in the page. An empty one still costs the browser a full screen of mixing
+let sideTrackBattle = null, sideTrackRun = null;
 function syncSideTrack() {
-  const o = scene === 'battle' && battle ? battle.boss : null;
-  if (!o || bossKind(o) !== 'raid') { BG.setSideTrack(false); return; }
-  const ease = (u) => { const k = clamp(u, 0, 1); return k * k * (3 - 2 * k); };
-  const k = ease(o.clock / 1.6) * (1 - (o.dead ? ease((battle.time - o.diedAt - 5) / 1.5) : 0));
-  BG.setSideTrack(k > 0, k);
+  const b = scene === 'battle' ? battle : null, o = b && b.boss;
+  if (!b || !(o && bossKind(o) === 'raid' || b.bossPending === 'raid')) { BG.setSideTrack(false); return; }
+  const share = groundShare(454), distance = trainX * share;
+  if (sideTrackBattle !== b) { sideTrackBattle = b; sideTrackRun = null; }
+  const lead = 2 + (W + 180) / Math.max(1, RUN_LOOK.speed * VIEW.bgSpeed * share);
+  if (!sideTrackRun && (o || b.trip.t >= b.trip.sec * D.TRIP.bossAppearFrac - lead))
+    sideTrackRun = { start: o ? distance - W - 180 : distance, end: null };
+  if (!sideTrackRun) { BG.setSideTrack(false); return; }
+  const gone = o && o.dead && o.fall && (o.fall.engine || 0) + (o.fallDx || 0) + 540 > W + 20;
+  const range = BG.trackRange(sideTrackRun, distance, gone);
+  BG.setSideTrack(range.from < W + 100, range, hd3dOn());
 }
 function draw() {
   drawPicture(); present.show();
@@ -8772,8 +8897,8 @@ function drawPicture() {
   ctx.translate(snapPx(-lagX + camSweepOff() + lurchOff()), 0);   // v0.7.3: the camera lag moves the picture of the train and the fight (draw only; aim and hitboxes are untouched)
   if (bgx) BG.drawPuffs();
   drawTrain(battle);
-  if (scene === 'plant') drawPlantHero();
-  if (battle) { drawWorld(battle); drawFx(); drawOverlays(battle); }
+  if (plantSceneOn()) { drawPlantHero(); if (plantTime() < D.PLANT.panEnd) { drawComps(battle); drawHero(battle); } }
+  else if (battle) { drawWorld(battle); drawFx(); drawOverlays(battle); }
   ctx.restore();   // end of the camera-lag shift
   if (bgx) BG.drawFG(trainX - BG.lag());   // the foreground props sit on the bottom screen edge, below every enemy's foot line
   }   // end of the flat view
@@ -8863,7 +8988,11 @@ function hdLayers(b, m, g) {   // the same draw order as drawWorld
   const out = [], bobY = carBob(0), crewY = crewBob(), zP = g.zPeople, rowY = D.FIELD.rowY;
   const add = (z, shadow, fn, fxl, own) => out.push({ z, shadow, fn, fx: !!fxl, own: !!own });
   const moved = (dy, fn) => { ctx.save(); ctx.translate(0, dy); fn(); ctx.restore(); };
-  const calm = scene === 'final' && hdValley();   // arrived at 푸른골: the fight's leftovers are not part of the picture
+  if (BG.sideTrack().active) add(g.rowZ(455), false, () => {
+    BG.setTrackArt(A.img[treeNow() ? 'train/track_strip_green' : 'train/track_strip_dry']);
+    BG.drawSideTrack(BG.sideTrack().distance);
+  });
+  const calm = (scene === 'final' || scene === 'plant') && hdValley();   // arrived at 푸른골: the fight's leftovers are not part of the picture
   const swept = calm || hdValley() || dockRest() || (!!b.trip && b.trip.arrived && !!run && run.day >= D.DAYS_TOTAL);
   const walker = (e) => e.kind === 'ground' && e.st === 'walk', en = calm ? [] : b.enemies;
   if (!swept) add(zP, false, () => { if (bgOn()) BG.drawPuffs('roll'); drawPuddles(b); drawTowMines(b); drawDeckMarks(b, bobY); gearFx.drawScorch(); if (SV) SV.drawGround(ctx, b, groundVx()); });
@@ -9112,9 +9241,20 @@ function hdDustSky(d, hz, t) {
   gr.addColorStop(0, d[0]); gr.addColorStop(1, d[1]);
   ctx.globalAlpha = 0.88; ctx.fillStyle = gr; ctx.fillRect(0, 0, W, hz + 2); ctx.globalAlpha = 1;
   const cx = Math.round(W * HD_SKY.orbX), cy = Math.round(hz * 0.44);
-  for (const [r, col] of skyNoSun ? [] : [[84, 'rgba(232,212,160,0.10)'], [58, 'rgba(236,218,166,0.16)'], [42, 'rgba(240,224,176,0.28)'], [30, 'rgba(248,236,196,0.92)']]) {
-    ctx.fillStyle = col;
-    for (let y = -r; y < r; y += 3) { const half = Math.round(Math.sqrt(Math.max(0, r * r - (y + 1.5) * (y + 1.5))) / 3) * 3; ctx.fillRect(cx - half, cy + y, half * 2, 3); }
+  if (!skyNoSun) {
+    if (!hdDustSky.sun) {   // one fixed dot mask: the same 30 px disc and 84 px reach, without rings
+      const c = document.createElement('canvas'); c.width = c.height = 168;
+      const x = c.getContext('2d');
+      for (let py = 0; py < 168; py += 2) for (let px = 0; px < 168; px += 2) {
+        const r = Math.hypot(px + 1 - 84, py + 1 - 84); if (r >= 84) continue;
+        const u = Math.max(0, Math.min(1, (r - 22) / 16)), core = 0.94 * (1 - u * u * (3 - 2 * u));
+        const halo = 0.3 * Math.pow(1 - r * r / (84 * 84), 2), grain = ((px >> 1) * 13 + (py >> 1) * 7) % 17 / 17;
+        const a = Math.floor((core + halo * (1 - core)) * 64 + grain) / 64;
+        if (a > 0) { x.fillStyle = 'rgba(248,236,196,' + a + ')'; x.fillRect(px, py, 2, 2); }
+      }
+      hdDustSky.sun = c;
+    }
+    ctx.drawImage(hdDustSky.sun, cx - 84, cy - 84);
   }
   ctx.fillStyle = 'rgba(214,190,138,0.16)';
   for (let i = 0; i < 16; i++) {
@@ -9173,6 +9313,7 @@ function hdFogColor(zid, sky, tall = 0) {   // distance fog = the sky just above
 const hdTrainOf = (tb) => ({ tail: tb, fronts: D.ART.v76.fronts.map((k) => A.it[k]), x: D.ART.tailcarX, deckRight: D.ART.tailcarX + D.ART.tailcarRearX,
   wheelImg: A.img['train/wheel_g'], wheelR: tb.meta.wheel_radius, hubR: D.ART.wheelHubR, bogieImg: A.img['train/bogie_g'], bogieTopOff: D.ART.v76.bogieTopOff, couplerImg: A.img['train/coupler_g'] });
 function drawHD(b) {
+  if (scene === 'plant') b = plantBattle;
   const bgx = bgOn(), ox = snapPx(-(bgx ? BG.lag() : 0) + camSweepOff() + lurchOff());   // whole canvas pixels, as the flat view does
   const cur = ctx.getTransform();   // shake and zoom are already on it
   const view = [cur.a / pixelK, cur.e / pixelK, cur.f / pixelK];
@@ -9207,10 +9348,10 @@ function drawHD(b) {
     hz: hd.hz, w: cv.width, h: cv.height, view, ox, speed: groundVx(), bob: carBob(0), zid, bridge: !!(D.BG && D.BG.zones[zid] && D.BG.zones[zid].bridge),
     train3d: t3 || null,
     sceneKey: [hd.hz, zid, newCarOn() ? 1 : 0, bgx && BG.groundArt(zid) ? 1 : 0, treeNow(), springNow()].concat(t3 ? [t3.y, t3.depth] : []).join('|'), tree: treeNow(), spring: springNow(), lookZid: hdDawn() ? 'dawn' : null,
-    camX: trainX - (bgx ? BG.lag() : 0), trainX, dips, wheelDust, sway: swayOf(carBob(0)), dmg: train ? hdDamage(tb) : null,
-    haze, haze2: hdFar[hdKey(zid)], shadowK: hd.shadowK, fogK: 0.7, sky, ground: BG.groundArt(zid), props: () => BG.propLanes(zid),
-    train, tail, fronts, couplers, layers: (b ? hdLayers(b, m, g) : scene === 'plant' ? hdPlantLayers(m, g) : []).concat(hdEndLayers(m, g, dk)),
-    dock: dk, join: (function () { const j = zoneJoin(); return j && (j.kind === 'tunnel' || j.kind === 'portal') ? { edge: j.edge, portal: j.kind === 'portal', mouth: j.out } : null; })(),
+    camX: trainX - (bgx ? BG.lag() : 0) - (plantSceneOn() ? plantView.pan / groundShare(PLANT_FOOT) : 0), trainX, dips, wheelDust, sway: swayOf(carBob(0)), dmg: train ? hdDamage(tb) : null,
+    haze, haze2: hdFar[hdKey(zid)], shadowK: hd.shadowK, fogK: 0.7, sky, ground: BG.groundArt(zid), props: () => plantSceneOn() ? plantPropLanes(zid) : BG.propLanes(zid),
+    train, tail, fronts, couplers, layers: (b ? hdLayers(b, m, g) : []).concat(plantSceneOn() ? hdPlantLayers(m, g) : [], hdEndLayers(m, g, dk)),
+    dock: dk, keep: plantSceneOn() ? hdPlantKeep() : null, join: (function () { const j = zoneJoin(); return j && (j.kind === 'tunnel' || j.kind === 'portal') ? { edge: j.edge, portal: j.kind === 'portal', mouth: j.out } : null; })(),
     fx: hd.fx, lights: train ? hdLights(g, t3) : [], red, orb: BG.skyArtOn(zid) && (HD.zoneLook ? (HD.zoneLook(zid).sky || {}).bands !== false : true) ? { x: W * HD_SKY.orbX, y: hd.hz * HD_SKY.orbY, r: 150 } : null,
   });
   if (!out) return;

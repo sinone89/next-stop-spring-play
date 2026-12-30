@@ -14,6 +14,10 @@
     if (why && Array.isArray(info.seen) && info.seen.indexOf('why_' + zone) < 0 && (zone === 'home' ? day === 2 : (day - 1) % D.SEG_DAYS === 0)) {
       return { who: why.who, cat: 'why', text: why.text, why: zone };
     }
+    const story = day === 15 ? 'boss15a' : day === 30 ? 'boss30a' : '';
+    if (story && D.TALK[story] && Array.isArray(info.seen) && info.seen.indexOf(story) < 0) {
+      return { who: D.TALK[story][0].who, cat: 'story', text: D.TALK[story][0].text, story: story };
+    }
     let cats;
     if (day >= D.DAYS_TOTAL) cats = ['last'];
     else if (D.BOSS_DAYS[day]) cats = ['boss'];

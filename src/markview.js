@@ -36,6 +36,21 @@
       c.beginPath(); c.arc(x, y, r * 0.48, a0, a1); c.stroke();
     }
   }
+  function drawAmber(c, x, y, r, t, stagger) {
+    const pulse = stagger ? 0.72 + 0.28 * Math.sin(t * TAU / 1.6) : 0.86;
+    c.save(); c.lineCap = 'butt';
+    circle(c, x, y, r, DARK, 7);
+    c.globalAlpha *= pulse;
+    circle(c, x, y, r, '#fff3cf', 3.5);
+    for (let i = 0; i < 4; i++) {
+      const dx = i === 0 ? 1 : i === 2 ? -1 : 0, dy = i === 1 ? 1 : i === 3 ? -1 : 0;
+      c.strokeStyle = DARK; c.lineWidth = 6;
+      c.beginPath(); c.moveTo(x + dx * (r - 5), y + dy * (r - 5)); c.lineTo(x + dx * (r + 8), y + dy * (r + 8)); c.stroke();
+      c.strokeStyle = '#fff3cf'; c.lineWidth = 3;
+      c.beginPath(); c.moveTo(x + dx * (r - 4), y + dy * (r - 4)); c.lineTo(x + dx * (r + 7), y + dy * (r + 7)); c.stroke();
+    }
+    c.restore();
+  }
   function drawScrap(c, x, y, spin, img) {
     c.save(); c.translate(x, y); c.rotate(spin);
     if (img) c.drawImage(img, 0, 36, 66, 62, -19, -18, 38, 36);
@@ -422,5 +437,5 @@
     o.text(o.key, x + w / 2, y + 83, 11, '#8b91a5');
   }
 
-  root.I4MARKVIEW = { drawField: drawField, markSheet: markSheet, eyes: eyes, pose: pose, hot: hot,slot: slot, drawSlot: drawSlot, ready: ready, ICON: ICON };
+  root.I4MARKVIEW = { drawField: drawField, drawAmber: drawAmber, markSheet: markSheet, eyes: eyes, pose: pose, hot: hot,slot: slot, drawSlot: drawSlot, ready: ready, ICON: ICON };
 })(typeof window !== 'undefined' ? window : globalThis);

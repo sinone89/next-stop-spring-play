@@ -702,7 +702,13 @@ export function sandGround(avg) {
   const r = seeded(93);
   for (let i = 0; i < 620; i++) {   // small stones half sunk in the sand
     const x = Math.round(r() * (GW - 8)), y = Math.round(r() * (GH - 20)), w = 3 + Math.round(r() * 3), h = 7 + Math.round(r() * 8);
-    G.rect(x + 1, y - 3, w, 4, rgb(avg, 0.62)); G.rect(x, y, w, h, rgb(avg, 0.9 + r() * 0.2)); G.rect(x, y + h - 3, w - 1, 3, rgb(avg, 1.3));
+    const k = 0.9 + r() * 0.2;
+    G.rect(x + 1, y - 2, Math.max(1, w - 1), 3, rgb(avg, 0.66));
+    for (let j = 0; j < h; j++) {
+      const cut = j < 2 || j > h - 3 ? 1 : 0, shift = j > h * 0.65 && i % 3 === 0 ? 1 : 0;
+      G.rect(x + cut + shift, y + j, Math.max(1, w - cut * 2 - shift), 1, rgb(avg, j > h * 0.65 ? k * 1.25 : j < 3 ? k * 0.76 : k));
+      if (!cut && w > 4) G.dot(x + w - 1, y + j, rgb(avg, k * 0.8));
+    }
   }
   for (let i = 0; i < 34; i++) {   // bits of rusted rail and pipe
     const x = Math.round(r() * (GW - 40)), y = Math.round(r() * (GH - 16)), w = 12 + Math.round(r() * 24);
@@ -1101,15 +1107,22 @@ export function dust(W, H) {
 
 export function walk(W, H, n) {
   const P = sheet(W, H), r = seeded(233), bw = W / n;
-  const tones = [[128, 117, 101], [113, 104, 92], [122, 110, 95], [108, 100, 89]];
+  const tones = [[119, 107, 91], [102, 99, 94], [128, 113, 92], [110, 99, 89], [119, 114, 103], [99, 94, 88]];
   for (let i = 0; i < n; i++) {
-    const x = Math.round(i * bw), w = Math.round((i + 1) * bw) - x, c = tones[(i + Math.floor(r() * 2)) % 4];
+    const x = Math.round(i * bw), w = Math.round((i + 1) * bw) - x, c = tones[Math.floor(r() * tones.length)];
     P.rect(x, 0, w, H, rgb(c));
     P.rect(x, 0, 1, H, rgb(c, 1.16));
+    for (let j = 0; j < 3; j++) {
+      const gx = x + 2 + Math.floor(r() * Math.max(1, w - 6)), gy = Math.floor(r() * H * 0.6), len = Math.min(H - gy, 8 + Math.floor(r() * H * 0.7));
+      P.rect(gx, gy, 2 + Math.floor(r() * 3), len, rgb(c, 0.92 + r() * 0.18));
+      P.rect(gx, gy + 2, 1, Math.max(2, len - 5), rgb(c, 0.78));
+      P.rect(gx + 1, gy + 4, 1, Math.max(1, len - 9), rgb(c, 1.16));
+    }
+    P.rect(x + 1, H - 3, w - 3, 2, rgb(c, 0.78));
     for (let k = 0; k < 4; k++) { const gx = x + 2 + Math.floor(r() * (w - 5)), gy = Math.floor(r() * H), len = 6 + Math.floor(r() * H * 0.6); P.rect(gx, gy, 1, len, rgb(c, k % 2 ? 0.84 : 1.09)); }
     for (let k = 0; k < w * H / 26; k++) P.dot(x + Math.floor(r() * w), Math.floor(r() * H), rgb(c, r() < 0.6 ? 0.86 : 1.1));
     for (const top of [true, false]) if (r() < 0.3) { let px = x + 3 + Math.floor(r() * (w - 6)); for (let j = 0, len = 4 + Math.floor(r() * H * 0.28); j < len; j++) { P.dot(px, top ? j : H - 1 - j, rgb(c, 0.55)); if (r() < 0.3) px += r() < 0.5 ? -1 : 1; } }
-    if (r() < 0.16) { const kx = x + 3 + Math.floor(r() * (w - 8)), ky = 4 + Math.floor(r() * (H - 10)); P.rect(kx, ky, 3, 5, rgb(c, 0.66)); P.dot(kx + 1, ky + 2, rgb(c, 0.5)); }
+    if (r() < 0.32) { const kx = x + 3 + Math.floor(r() * (w - 8)), ky = 4 + Math.floor(r() * (H - 10)); P.rect(kx - 1, ky - 2, 4, 8, rgb(c, 0.88)); P.rect(kx, ky, 3, 5, rgb(c, 0.66)); P.dot(kx + 1, ky + 2, rgb(c, 0.5)); P.rect(kx + 3, ky, 1, 5, rgb(c, 1.16)); }
     if (r() < 0.14) P.rect(x, 0, w, Math.floor(H * (0.2 + r() * 0.2)), 'rgba(90,46,28,0.26)');
     for (const ny of [3, H - 6]) for (const nx of [x + 3, x + w - 5]) { P.rect(nx, ny, 2, 2, '#33282a'); P.dot(nx, ny - 1, rgb(c, 1.36)); P.rect(nx, ny + 2, 1, 3, 'rgba(120,58,30,0.45)'); }
     P.rect(x + w - 2, 0, 2, H, '#3c3532');
@@ -1722,13 +1735,25 @@ export function tatters(W, H, frame) {
 }
 const SKY_SUN = { x: 392, y: 172 };
 let skyPlates = null;
+let canyonSun = null;
+function softSun() {   // fine fixed dots across the limb, cached with the sky
+  if (canyonSun) return canyonSun;
+  const P = sheet(80, 80);
+  for (let y = 0; y < 80; y += 2) for (let x = 0; x < 80; x += 2) {
+    const d = Math.hypot(x + 1 - 40, y + 1 - 40), u = Math.max(0, Math.min(1, (d - 14) / 23));
+    const a = Math.round((1 - u * u * (3 - 2 * u)) * 48) / 48;
+    if (a > 0) P.rect(x, y, 2, 2, 'rgba(255,240,209,' + a + ')');
+  }
+  return (canyonSun = P.c);
+}
 function noise(x, y, px) {   // smooth value noise that repeats every px cells across
   const xi = Math.floor(x), yi = Math.floor(y), fx = x - xi, fy = y - yi, u = fx * fx * (3 - 2 * fx), v = fy * fy * (3 - 2 * fy), m = (a) => ((a % px) + px) % px;
   const a = hash(m(xi), yi), b = hash(m(xi + 1), yi), c = hash(m(xi), yi + 1), d = hash(m(xi + 1), yi + 1);
   return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
 }
 function cloudPlate(cw, ch, seed, blobs, lit, body, belly) {   // wind-torn cloud: lumps smeared sideways, lit from the upper left
-  const P = sheet(cw, ch), img = P.x.createImageData(cw, ch), d = img.data, r = seeded(seed), L = [];
+  const scale = 1.5, W = Math.round(cw * scale), H = Math.round(ch * scale);
+  const P = sheet(W, H), img = P.x.createImageData(W, H), d = img.data, r = seeded(seed), L = [];
   for (let i = 0; i < blobs; i++) { const rx = 26 + r() * r() * 74, ry = ch * (0.1 + r() * 0.17); L.push({ x: (i + r() * 0.7) * cw / blobs, y: ry + 2 + r() * (ch - ry * 2 - 4), rx, ry }); }
   const dens = (x, y) => {
     let best = -1;
@@ -1736,13 +1761,13 @@ function cloudPlate(cw, ch, seed, blobs, lit, body, belly) {   // wind-torn clou
     return best + (noise((x - y * 1.6) / 16, y / 4, cw / 16) - 0.5) * 1.35 + (noise(x / 5, y / 3, cw / 5) - 0.5) * 0.55 - 0.12;
   };
   const under = belly.map((v, i) => Math.round(v * [0.86, 0.85, 0.92][i])), soft = body.map((v, i) => Math.round((v + belly[i]) / 2));
-  for (let y = 0; y < ch; y++) for (let x = 0; x < cw; x++) {
-    const q = dens(x, y);
-    if (q <= 0 || (q < 0.14 && ((x + y) & 1))) continue;
-    const c = dens(x - 2, y - 3) <= 0.02 ? lit : dens(x + 1, y + 3) <= 0.02 ? under : dens(x + 1, y + 6) <= 0.02 ? belly : dens(x + 1, y + 10) <= 0.02 && ((x + y) & 1) ? soft : body, i = (y * cw + x) * 4;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const px = x / scale, py = y / scale, q = dens(px, py) + (hash(x, y + seed) - 0.5) * 0.08;
+    if (q <= 0 || (q < 0.07 && hash(x + seed, y) < 0.35)) continue;
+    const c = dens(px - 0.7, py - 1.2) <= 0.02 ? lit : dens(px + 0.5, py + 1.2) <= 0.02 ? under : dens(px + 0.5, py + 4) <= 0.02 ? belly : dens(px + 0.5, py + 7) <= 0.02 && hash(x, y + seed) > 0.5 ? soft : body, i = (y * W + x) * 4;
     d[i] = c[0]; d[i + 1] = c[1]; d[i + 2] = c[2]; d[i + 3] = 255;
   }
-  dropCrumbs(d, cw, ch, 40);   // the loose specks round a cloud read as noise, not as cloud
+  dropCrumbs(d, W, H, 80);   // the loose specks round a cloud read as noise, not as cloud
   P.x.putImageData(img, 0, 0);
   return P.c;
 }
@@ -1804,11 +1829,11 @@ export function canyonSky(x, W, hz, off, t, noSun) {
     const halo = x.createRadialGradient(sx, sy, 10, sx, sy, 300);
     halo.addColorStop(0, 'rgba(255,236,200,0.95)'); halo.addColorStop(0.2, 'rgba(255,208,158,0.5)'); halo.addColorStop(1, 'rgba(255,200,150,0)');
     x.fillStyle = halo; x.fillRect(sx - 310, sy - 310, 620, 620);
-    for (const [r, col] of [[27, '#ffe6bc'], [22, '#fff5dc']]) { x.fillStyle = col; for (let y = -r; y < r; y += 3) { const half = Math.round(Math.sqrt(Math.max(0, r * r - (y + 1.5) ** 2)) / 3) * 3; x.fillRect(sx - half, sy + y, half * 2, 3); } }
+    x.drawImage(softSun(), sx - 40, sy - 40);
   }
-  tile(skyPlates.high, off * 0.05 + t * 3, 4, 3);
+  tile(skyPlates.high, off * 0.05 + t * 3, 4, 2);
   tile(skyPlates.far, off * 0.09, hz - 74, 1);
-  tile(skyPlates.low, off * 0.1 + t * 8 + 260, Math.round(hz * 0.2), 3);
+  tile(skyPlates.low, off * 0.1 + t * 8 + 260, Math.round(hz * 0.2), 2);
   if (!noSun) {   // shafts of light breaking through the torn cloud
     x.save(); x.globalCompositeOperation = 'screen';
     for (const [slope, wide, a] of [[0.42, 34, 0.13], [0.92, 58, 0.1], [1.7, 40, 0.085]]) {

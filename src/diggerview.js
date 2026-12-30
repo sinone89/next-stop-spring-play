@@ -113,7 +113,9 @@
         im.onload = () => { const p = imgs[name] = keep(im); artBytes += p.width * p.height * 4; done(); };
         im.onerror = () => done();
         im.src = DIR + name + '.png';
-      })));
+      }))).then(() => {
+        for (let s = 1; s <= 4; s++) for (let v = 0; v < VARS; v++) for (let thin = 0; thin < 4; thin++) sprite('DP', s, v, thin);
+      });
     }).catch(() => { loading = null; });
     return loading;
   }
@@ -145,7 +147,7 @@
     ctx.lineCap = 'butt';
     ctx.strokeStyle = 'rgba(24,12,16,0.85)'; ctx.lineWidth = 9;
     ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.stroke();
-    ctx.strokeStyle = '#6d5c52'; ctx.lineWidth = 3;
+    ctx.strokeStyle = '#ff4a3a'; ctx.lineWidth = 4;
     ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.stroke();
     if (o.prog > 0) {
       ctx.strokeStyle = o.spotT > 0 ? '#fffae4' : '#ffbe4a'; ctx.lineWidth = 5;
@@ -252,55 +254,103 @@
     }
   }
 
-  const DEAD_SEC = 3.6;
+  const DEAD_SEC = 4;
   const BLASTS = [[0.15, 1], [0.55, 0], [0.95, 2], [1.45, 1]];   // [when, which wound]
-  function drawDead(ctx, b, o) {
+  let deadOwner = null, deadAt = 0, deadTravel = 0;
+  function drawDead(ctx, b, o, groundV) {
     const d = b.time - (o.diedAt || 0);
-    if (d >= DEAD_SEC) return;
+    if (deadOwner !== o) { deadOwner = o; deadAt = o.diedAt; deadTravel = 0; }
+    if (b.time > deadAt) {
+      deadTravel += Math.max(0, groundV || 0) * Math.max(0, b.time - Math.max(deadAt, o.diedAt + 1.8));
+      deadAt = b.time;
+    }
     const t = b.time, ph = t * 3.1;
-    const tip = sm((d - 0.4) / 0.7), sink = sm((d - 1.6) / 1.8), away = Math.max(0, d - 1.6) / (DEAD_SEC - 1.6);
-    const name = d < 0.2 ? 'k1' : d < 0.4 ? 'k2' : d < 0.65 ? 'k3' : 'run_0_1';
+    const tip = sm((d - 0.7) / 1.1), sink = 0;
+    const name = d < 0.7 ? 'run_0_0' : d < 1.05 ? 's1' : d < 1.4 ? 's2' : 'g0';
     const f = meta.frames[name] || meta.frames['run_0_1'], img = imgs[name] || imgs['run_0_1'];
-    const px = o.x + (Math.min(o.x, 1030) - o.x) * sm(d / 0.6) + away * away * 340, pivot = px + 250;
+    const px = o.x + deadTravel, pivot = px + 250;
+    if (px - f.ax > 1320) return;
+    const py = o.y + (268 - o.y) * sm(d / 0.7) + (d < 0.7 ? 12 * Math.sin(d * 22) * Math.sin(d / 0.7 * Math.PI) : 0);
     ctx.save();
     ctx.imageSmoothingEnabled = false;
     ctx.beginPath(); ctx.rect(-200, -200, 1800, 200 + RAIL_TOP); ctx.clip();
     const smoke = [];
     for (let j = 0; j < 12; j++) {
       const u = flow(12, ph * 1.3)[j];
-      smoke.push([pivot + R2 * (0.2 + 1.6 * u[0]), 400 + sink * 80 - R2 * (0.2 + 1.3 * u[0] + 0.05 * Math.sin(u[1] * 2.3)), R2 * (0.12 + 0.28 * u[0]) * (1 - sm((d - 2.4) / 0.8)), 0.15 + 0.6 * u[0], u[1]]);
+      smoke.push([pivot + R2 * (0.2 + 1.6 * u[0]), 400 - R2 * (0.2 + 1.3 * u[0] + 0.05 * Math.sin(u[1] * 2.3)), R2 * (0.12 + 0.28 * u[0]), 0.15 + 0.6 * u[0], u[1]]);
     }
     puffs(ctx, smoke.reverse(), 'DK');
     if (img) {
       ctx.save();
-      ctx.translate(pivot, GY + tip * 70 + sink * 390); ctx.rotate(-0.38 * tip); ctx.translate(-pivot, -GY);
-      ctx.globalAlpha = 1 - sm((d - 3.0) / 0.6);
-      ctx.drawImage(img, Math.round(px - f.ax), Math.round(o.y - f.ay), img.width * shrink, img.height * shrink);
-      for (let n = 0; n < WOUNDS.length; n++) if (d > BLASTS[n][0]) flame(ctx, px + WOUNDS[n][0], o.y + WOUNDS[n][1] + 6, 1.4, t, n * 2.1);
+      ctx.drawImage(img, Math.round(px - f.ax), Math.round(py - f.ay), img.width * shrink, img.height * shrink);
+      for (let n = 0; n < WOUNDS.length; n++) if (d > BLASTS[n][0]) flame(ctx, px + WOUNDS[n][0], py + WOUNDS[n][1] + 6, 1, t, n * 2.1);
       ctx.restore();
     }
     for (let n = 0; n < BLASTS.length; n++) {
       const e = d - BLASTS[n][0], w = WOUNDS[BLASTS[n][1]];
-      if (e >= 0 && e < 0.3) star(ctx, px + w[0] - 40, o.y + w[1] + 90 * tip, 46 + 200 * e, n + 2, '#fff6d6', '#ffb042', 11);
+      if (e >= 0 && e < 0.3) star(ctx, n === 0 ? px + 20 : px + w[0] - 40, n === 0 ? py - 14 : py + w[1] + 90 * tip, 46 + 200 * e, n + 2, '#fff6d6', '#ffb042', 11);
     }
-    const thin = Math.max(0, (d - 2.4) / 1.2);
+    const thin = 0;
     frontDust(ctx, [belt(px - R2 * 0.9 - 60 * tip, Math.min(1340, px + R2 * 3), 500, R2 * (0.20 + 0.12 * tip), R2 * (0.36 + 0.14 * tip), 0.66, 4, 0.55, ph * 1.25)
       .map((q) => [q[0], q[1], q[2], thin, q[4]]),
       belt(px - R2, 1330, 503, R2 * 0.10, R2 * 0.20, 0.7, 5, 0.40, ph * 1.25).map((q) => [q[0], q[1], q[2], thin, q[4]])], t);
     ctx.restore();
   }
 
-  let gsBody = 0, gsAt = -1;
-  function draw(ctx, b) {
+  let gsBody = 0, gsY = 268, gsAt = -1, gsOwner = null;
+  const soilTrail = Array.from({ length: 48 }, (_, i) => ({ x: 0, age: 2, seed: i, ball: [0, 0, 0, 0, i] }));
+  const soilBalls = [], frontBall = [[0, 0, 0, 0, 0]], soilCols = ['#43332e', '#6f4d35', '#a77d52', '#d2ae78'];
+  let soilOwner = null, soilAt = -1, soilNext = 0, soilGap = 0, soilLive = false;
+  function soil(ctx, b, o, vg) {
+    if (soilOwner !== o) { soilOwner = o; soilAt = b.time; soilNext = 0; soilGap = 0; soilLive = false; for (const p of soilTrail) p.age = 2; }
+    if (!soilLive && o.sink <= 0.08) { soilAt = b.time; return; }
+    const dt = Math.max(0, Math.min(0.1, b.time - soilAt));
+    if (dt > 0) {
+      for (const p of soilTrail) { p.age += dt; p.x += Math.max(0, vg || 0) * dt; }
+      if (o.sink > 0.08) {
+        soilGap += dt;
+        if (soilGap >= 0.045) {
+          soilGap %= 0.045;
+          const p = soilTrail[soilNext++ % soilTrail.length];
+          p.age = 0; p.x = o.x + 20; p.seed = soilNext + o.charge * 37; soilLive = true;
+        }
+      } else soilGap = 0;
+      soilAt = b.time;
+    }
+    soilBalls.length = 0; soilLive = false;
+    ctx.save();
+    for (const p of soilTrail) {
+      if (p.age > 1.6 || p.x > 1400) continue;
+      soilLive = true;
+      const fade = 1 - sm((p.age - 0.8) / 0.8), w = 38 + Math.floor(rnd(p.seed, 1, 2) * 10) * 2, x = p.x & ~1;
+      ctx.globalAlpha = fade;
+      for (let j = 0; j < 4; j++) {
+        ctx.fillStyle = soilCols[j]; ctx.fillRect(x - w / 2 + j * 2, 496 - j * 2, w - j * 6, 2);
+      }
+      const q = p.ball;
+      q[0] = p.x; q[1] = 490 - p.age * 18 - rnd(p.seed, 2, 1) * 12;
+      q[2] = 14 + 14 * rnd(p.seed, 3, 1) + p.age * 9; q[3] = sm((p.age - 0.25) / 1.1) * 0.8; q[4] = p.seed;
+      soilBalls.push(q);
+    }
+    ctx.globalAlpha = 1; puffs(ctx, soilBalls, 'DP');
+    if (o.sink > 0.08) {
+      const q = frontBall[0];
+      q[0] = o.x + 20; q[1] = 490; q[2] = (32 + 6 * Math.sin(o.t * 12)) * Math.min(1, o.sink * 3); q[3] = 0; q[4] = o.charge;
+      puffs(ctx, frontBall, 'DP');
+    }
+    ctx.restore();
+  }
+  function draw(ctx, b, groundV) {
     const o = b.boss;
     if (!o) return;
     if (!meta) { if (!o.dead) load(); return; }
-    if (o.dead) { drawDead(ctx, b, o); return; }
+    if (o.dead) { drawDead(ctx, b, o, groundV); return; }
     const t = b.time, ph = t * 3.1, DG = root.I4DIGGER;
     const p = poseOf(b, o);
     const f = meta.frames[p.name] || meta.frames['run_0_1'], img = imgs[p.name] || imgs['run_0_1'];
     const want = p.pose ? (SHIFT[p.pose[0]] || 0) : 0;
-    if (t !== gsAt) { gsBody += (want - gsBody) * (gsAt < 0 || t - gsAt > 0.5 || t < gsAt ? 1 : 0.38); gsAt = t; }
+    if (gsOwner !== o) { gsOwner = o; gsAt = -1; gsY = p.y; }
+    if (t !== gsAt) { const k = gsAt < 0 || t - gsAt > 0.5 || t < gsAt ? 1 : 1 - Math.exp(-(t - gsAt) / 0.1); gsBody += (want - gsBody) * k; gsY += (p.y - gsY) * k; gsAt = t; }
     const cx = p.x + gsBody, cy = p.y;
     const lx = p.x + f.spot[0], ly = p.y + f.spot[1];
     const back = o.state === 'back', e = back ? o.t : 0, hot = back || o.low || (o.state === 'rest' && o.restFor === root.I4DATA.DIGGER.restBack);
@@ -308,9 +358,12 @@
     ctx.save();
     ctx.imageSmoothingEnabled = false;
     ctx.save(); ctx.beginPath(); ctx.rect(-200, -200, 1800, 200 + RAIL_TOP); ctx.clip();
+    soil(ctx, b, o, groundV);
+    if (o.sink >= 0.98) { ctx.restore(); ctx.restore(); return; }
+    const contact = Math.min(500, gsY + f.h - f.ay + 12), depth = sm((gsY - 210) / 145);
     puffs(ctx, mixed(flow(34, ph * 1.6).map(function (v) {
       const u = v[0], m = v[1];
-      return [cx - R2 * 0.25 + u * R2 * 4.2, cy - R2 * (0.55 + 0.62 * rnd(11, m, 1) * (1 - 0.35 * u)), R2 * (0.26 + 0.20 * rnd(11, m, 2)) * (0.5 + 0.5 * sm(u * 9)), 0.10 + 0.35 * u * rnd(11, m, 3), m];
+      return [cx - R2 * 0.25 + u * R2 * 4.2, contact - R2 * (0.12 + 0.10 * rnd(11, m, 1)), R2 * (0.26 + 0.20 * rnd(11, m, 2)) * (0.5 + 0.5 * sm(u * 9)) * (0.85 + depth * 0.35), 0.10 + 0.35 * u * rnd(11, m, 3), m];
     })), 'DB');
     const smoke = [];
     for (let n = 0; n < f.pipes.length; n++) {
@@ -323,10 +376,6 @@
     puffs(ctx, smoke.sort((a, c) => c[0] - a[0]), hot ? 'DK' : 'DS');
     if (img) {
       ctx.save();
-      if (!p.pose) {
-        const cutX = Math.max(0, cx - R2 * 0.66), cutY = cy + R2 * 0.82;
-        ctx.beginPath(); ctx.rect(-200, -200, 1800, cutY + 200); ctx.rect(cutX, cutY, 1600 - cutX, 600); ctx.clip();
-      }
       const ix = Math.round(p.x - f.ax), iy = Math.round(p.y - f.ay), iw = img.width * shrink, ih = img.height * shrink;
       ctx.drawImage(img, ix, iy, iw, ih);
       if (o.flash > 0) { ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.22; ctx.drawImage(img, ix, iy, iw, ih); }
@@ -367,9 +416,10 @@
         return [lx - R2 * 0.1 + R2 * 1.5 * u, ly - R2 * (0.25 + 0.95 * Math.sqrt(u) + 0.06 * Math.sin(m * 2.3)), R2 * (0.09 + 0.20 * u) * k, 0.1 + 0.55 * u, m];
       }).reverse(), 'DK');
     }
-    const front = belt(cx - R2 * 0.62, 1330, 500, R2 * 0.20, R2 * 0.36, 0.62, 4, 0.55, ph * 1.25);
-    for (let j = 0; j < 4; j++) front.push([cx - R2 * (1.02 - 0.14 * j), 500 - R2 * (0.10 + 0.06 * j + 0.02 * Math.sin(t * 17 + j * 2)), R2 * (0.12 + 0.02 * j), 0, j]);
-    frontDust(ctx, [front.concat(belt(cx - R2 * 1.04, 1330, 503, R2 * 0.12, R2 * 0.22, 0.66, 5, 0.40, ph * 1.25)),
+    const fx = cx - R2 * 0.62, front = belt(fx, 1330, 500, R2 * 0.09, R2 * 0.165, 0.60, 4, 0.55, ph * 1.25);
+    for (const b of front) b[1] -= b[2] * 0.3 * sm((b[0] - fx) / (1330 - fx));
+    for (let j = 0; j < 4; j++) front.push([cx - R2 * (1.02 - 0.14 * j), 500 - R2 * (0.05 + 0.018 * j + 0.012 * Math.sin(t * 17 + j * 2)), R2 * (0.085 + 0.012 * j), 0, j]);
+    frontDust(ctx, [front.concat(belt(cx - R2 * 1.04, 1330, 503, R2 * 0.07, R2 * 0.13, 0.66, 5, 0.40, ph * 1.25)),
                     belt(cx - R2 * 1.08, 1320, 500, R2 * 0.045 + 3, R2 * 0.085 + 4, 0.98, 6, 0.5, ph * 2.6)], t);
     const since = sinceBite(o);
     if (since !== null && since >= -0.05 && since < 0.7) {
@@ -420,11 +470,13 @@
     if (!o || o.dead || !meta) return;
     const DG = root.I4DIGGER, G = root.I4DATA.DIGGER, t = b.time, p = poseOf(b, o);
     const f = meta.frames[p.name] || meta.frames['run_0_1'];
-    const lx = p.x + f.spot[0], ly = p.y + f.spot[1];
+    const s = DG.spotOf(o), underground = o.sink > 0 && s.y === o.moundY;
+    const lx = underground ? s.x : p.x + f.spot[0], ly = underground ? s.y : p.y + f.spot[1];
     ctx.save();
     const size = Math.min(R2, (Math.max(o.by - 80, b.markMinY || 0) - (b.viewTop || 0) - 10) / 1.02);
-    if (o.state === 'mark' || o.state === 'strike') redSign(ctx, lx, ly, size, o.state === 'mark' ? Math.min(1, o.t / G.markSec) : 1, t);
+    if (o.state === 'mark') redSign(ctx, lx, ly, size, Math.min(1, o.t / G.markSec), t);
     if (DG.lit(o)) ring(ctx, o, lx, ly, t);
+    else root.I4MARKVIEW.drawAmber(ctx, lx, ly, s.r + 20, t, o.state === 'back');
     if (o.stunT > 0) {   // 섬광탄: little stars going round the head
       for (let j = 0; j < 3; j++) {
         const a = t * 5 + j * 2.094, x = lx + Math.cos(a) * 66, y = ly - 62 + Math.sin(a) * 16;

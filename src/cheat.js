@@ -35,15 +35,14 @@
     }
     function aim(b, t) {
       const g = B.gunStats(b), m = B.muzzleOfHero(b), c = B.centerOf(t);
-      const wind = b.weather.type === 'wind' ? b.weather.windDir * D.WEATHER.windAccel : 0;
       let tx = c.x, ty = c.y;
       for (let i = 0; i < 3; i++) {
         const s = Math.hypot(tx - m.x, ty - m.y) / g.speed;
         tx = c.x + (t.vx || 0) * s;
-        ty = c.y + (t.vy || 0) * s - 0.5 * wind * s * s;
+        ty = c.y + (t.vy || 0) * s;
       }
       if (t.kind === 'ground') ty = Math.min(ty, F.groundY - 4);
-      return { x: tx, y: ty };
+      return { x: tx, y: ty - C.windPush(b) };   // the reticle shows the push, so aim against it
     }
     return function (b) {
       const h = b.hero, t = pick(b);
