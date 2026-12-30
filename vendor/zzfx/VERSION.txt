@@ -1,4 +1,4 @@
 ZzFX v1.3.0 (Frank Force) - MIT license, see LICENSE in this folder.
 Source: https://github.com/KilledByAPixel/ZzFX
-Copied unchanged from Desktop\game-tools\zzfx on 2026-12-17.
+Copied unchanged on 2026-12-17.
 Used by src/game.js (dynamic import on the first click or key press).

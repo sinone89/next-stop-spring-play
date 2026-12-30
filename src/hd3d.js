@@ -13,12 +13,12 @@ export function geo(hz) {
   return { hz, d, s, zRail, zNear, zPeople, zFar, zFarRail, deckY, rowZ, scr, world };
 }
 
-import * as ART from './hd3dart.js?v=0.8.6';
-import * as ST from './hd3dstation.js?v=0.8.6';
-import * as TNM from './hd3dtunnelmesh.js?v=0.8.6';
-import * as VA from './hd3dvault.js?v=gfx2';
-import * as HUBC from './hd3dhub.js?v=0.14';
-import * as WM from './hd3dwarm.js?v=0.8.6';
+import * as ART from './hd3dart.js?v=0.15';
+import * as ST from './hd3dstation.js?v=0.15';
+import * as TNM from './hd3dtunnelmesh.js?v=0.15';
+import * as VA from './hd3dvault.js?v=0.15';
+import * as HUBC from './hd3dhub.js?v=0.15';
+import * as WM from './hd3dwarm.js?v=0.15';
 import { SIDE } from './sidetrack.js';
 const hash = (a, b) => { let h = (a * 374761393 + b * 668265263) | 0; h = (h ^ (h >>> 13)) * 1274126177; return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
 const norm = (v) => { const l = Math.hypot(...v) || 1; return v.map((x) => x / l); };
@@ -755,7 +755,7 @@ function clutterMesh(zBack, avg, grassy) {
   }
   return mesh(b);
 }
-const SMALL_P = 3200;
+const SMALL_P = 4672;
 const BIG = ['drum', 'tyre', 'sign', 'cloth', 'bushL', 'stonesL', 'beams', 'rail', 'wire', 'bushL', 'sign2', 'drum2', 'cloth2', 'stonesL'];
 const FRONT = ['drum', 'tyre', 'stonesL', 'beams', 'rail', 'drum2', 'cloth', 'sign', 'bushL', 'cloth2', 'wire'];
 const LITTLE = ['bushS', 'stonesS', 'tyreS', 'bushM', 'stonesS', 'bushS'];
@@ -765,7 +765,8 @@ function smallMesh(g, zBack, bare) {   // bare: underground, where nothing grows
   const put = (name, x, z, c, mir) => {
     name = BARE[name] || name;
     if (/^(sign|tyre|bush|cloth|drum)/.test(name)) c *= z < 0 ? 0.98 : 0.88;   // roadside things stay a step under the train and the enemies
-    const q = A.cells[name], k = 1 / g.s(z), w = q.w * k, h = q.h * k, y = CAM.groundY;
+    const variant = Math.floor(hash(Math.round(x), Math.round(z)) * 3);
+    const q = A.cells[name + (variant ? '_' + variant : '')], k = 1 / g.s(z), w = q.w * k, h = q.h * k, y = CAM.groundY;
     let u0 = q.x / A.c.width, u1 = (q.x + q.w) / A.c.width; const v0 = q.y / A.c.height, v1 = (q.y + q.h) / A.c.height;
     if (mir) [u0, u1] = [u1, u0];
     for (let rep = -1; rep <= 1; rep++) {
@@ -775,14 +776,14 @@ function smallMesh(g, zBack, bare) {   // bare: underground, where nothing grows
   };
   const group = (i, x, z, big) => {
     const k = 1 / g.s(z), pool = z < 0 ? FRONT : BIG, main = pool[Math.floor(hash(i, 201) * pool.length)];
-    const dim = z < 0 ? 0.74 : 1;   // the nearest litter stays behind the enemies in tone
+    const dim = z < 0 ? 0.66 : 1;   // the nearest litter stays behind the enemies in tone
     if (big) put(main, x, z, (1.12 + hash(i, 202) * 0.2) * dim, hash(i, 203) < 0.5);
     for (let j = 0, m = 2 + Math.floor(hash(i, 204) * 3); j < m; j++) {
       const side = hash(i + j * 13, 205) < 0.5 ? -1 : 1;
       put(LITTLE[Math.floor(hash(i + j * 17, 206) * LITTLE.length)], x + side * (14 + hash(i + j, 207) * 34) * k, z - 4 - hash(i + j * 5, 208) * 26, (1.05 + hash(i + j, 209) * 0.25) * dim, side < 0);
     }
   };
-  const CL = [150, 540, 1170, 1490, 2070, 2420, 2900], at = (i, sh, spread) => CL[(i + sh) % CL.length] + (hash(i, 210) - 0.5) * spread;
+  const CL = [130, 640, 1290, 1860, 2580, 3370, 4310], at = (i, sh, spread) => CL[(i * 3 + sh) % CL.length] + (hash(i, 210) - 0.5) * spread * 1.8;
   for (let i = 0; i < 26; i++) group(i, at(i, 0, 190), zBack + 45 + Math.pow(hash(i, 211), 1.3) * 520, true);
   for (let i = 26; i < 40; i++) group(i, at(i, 3, 230) + 260, 700 + hash(i, 211) * 900, hash(i, 212) < 0.6);
   for (let i = 40; i < 66; i++) group(i, at(i, 5, 150) - 120, -240 + hash(i, 211) * 130, i % 4 !== 3);
@@ -937,7 +938,7 @@ function wireMesh(g, L, z, soft) {   // soft: the green valley, where dark wires
   const key = z + '|' + g.hz + (soft ? '|soft' : '');
   if (wires.key !== key) {
     free(wires.m);
-    const s = g.s(z), cell = L.cell * L.s / s, k = 1 / s, model = L.models[L.kinds[0][0]][0], b = new Builder(), t = (soft ? 1 : 0.85) / s, col = soft ? [0.47, 0.47, 0.33] : [0.27, 0.24, 0.27];
+    const s = g.s(z), cell = L.cell * L.s / s, k = 1 / s, model = L.models[L.kinds[0][0]][0], b = new Builder(), t = (soft ? 1 : 0.85) / s, col = soft ? [0.47, 0.47, 0.33] : [0.40, 0.35, 0.35];
     for (let i = Math.floor((-700 - 640) / s / cell) - 1; i <= Math.ceil((1980 - 640) / s / cell) + 1; i++) {
       for (const [v, h] of model.meta.wires) {
         const x0 = 640 + i * cell, y = CAM.groundY - h * k, zw = z - v * k;
@@ -966,7 +967,7 @@ const CLIFF_ROWS = [
 const cliffTex = [];
 const DUST_P = 5120, WALK_P = 1536;
 const SPANS = { z: 4200, P: 20480, x: 2300, yTop: 114, w: 620, h: 209 }, MIST = { z: 7000, P: 12288, y0: 760 }, HAZE = { z: 3500, P: 8192, y0: 1040 }, WRECK = { z: 5100, P: 10240, x: 1500, w: 168, h: 54 }, RAGS = { P: 1540, w: 360, h: 46 };
-let floorTex = null, dustTex = null, walkTex = null, roadTex = null, spanTex = null, mistTex = null, wreckTex = null, ragTex = null, hazeTex = null;
+let floorTex = null, rockTex = null, dustTex = null, walkTex = null, roadTex = null, spanTex = null, mistTex = null, wreckTex = null, ragTex = null, hazeTex = null;
 function bridgeMesh(g) {
   const X0 = -1400, X1 = 2700, zf = -56, zr = g.zRail - 24, top = CAM.groundY, out = {};
   let b = new Builder();
@@ -1061,6 +1062,7 @@ function bridgeMesh(g) {
     b.quad([[x0, GORGE, z1], [x1, GORGE, z1], [x1, GORGE, z0], [x0, GORGE, z0]], [0, -1, 0], [[u(x0), u(z1)], [u(x1), u(z1)], [u(x1), u(z0)], [u(x0), u(z0)]], null);
   }
   out.floor = mesh(b);
+  if (!rockTex) rockTex = canvasTex(ART.gorgeRock());
   b = new Builder();
   const A = -6000 - GP, Z = 7400, at = (x) => ((Math.floor(x / 128) % (GP / 128)) + GP / 128) % (GP / 128);
   const bend = (x) => 5300 + 650 * Math.sin((x / GP) * Math.PI * 4) + 240 * Math.sin((x / GP) * Math.PI * 10 + 1);
@@ -1074,8 +1076,10 @@ function bridgeMesh(g) {
       const i = at(x), bx = x + hash(i, 101 + j) * 100, bz = 500 + hash(i, 111 + j) * 3000, w = 12 + hash(i, 121 + j) * 26, h = 6 + hash(i, 131 + j) * 16;
       if (bz > bend(bx) - 250 && bz < bend(bx) + 1300) continue;
       const l = bx + w * 0.18, r = bx + w * (0.55 + hash(i, 141 + j) * 0.3), t = GORGE - h;
-      b.quad([[l, t, bz], [r, t + h * 0.18, bz], [bx + w, GORGE, bz], [bx, GORGE, bz]], [0, 0, -1], null, [0.28, 0.19, 0.20]);
-      b.quad([[l, t, bz + w * 0.5], [r, t + h * 0.18, bz + w * 0.5], [r, t + h * 0.18, bz], [l, t, bz]], [0, -1, 0], null, [0.46, 0.32, 0.27]);
+      const u = 0.08 + hash(i, 151 + j) * 0.35, v = 0.08 + hash(i, 161 + j) * 0.35;
+      const uv = [[u, v], [u + 0.45, v], [u + 0.45, v + 0.45], [u, v + 0.45]];
+      b.quad([[l, t, bz], [r, t + h * 0.18, bz], [bx + w, GORGE, bz], [bx, GORGE, bz]], [0, 0, -1], uv, [0.28, 0.19, 0.20]);
+      b.quad([[l, t, bz + w * 0.5], [r, t + h * 0.18, bz + w * 0.5], [r, t + h * 0.18, bz], [l, t, bz]], [0, -1, 0], uv, [0.46, 0.32, 0.27]);
     }
   }
   out.rocks = mesh(b);
@@ -1262,12 +1266,25 @@ const PASS = {
 };
 function passMesh(g, kind, front) {
   const b = new Builder(), G = CAM.groundY, z = front ? -262 : g.zFarRail + 60;
+  const tone = (c, k) => [c[0] * k, c[1] * k, c[2] * (k > 1 ? k * 0.94 : k * 1.08)];   // warm in the light, cool in the shade
+  const rust = [0.40, 0.25, 0.18], grime = [0.19, 0.17, 0.18];
   const post = (x0, x1, top, col, lean) => {   // a standing post; lean = how far its head is pushed along
-    const l = lean || 0;
-    b.quad([[x0 + l, top, z], [x1 + l, top, z], [x1, G, z], [x0, G, z]], [0, 0, -1], null, col);
+    const l = lean || 0, w = x1 - x0, t = Math.max(2, Math.round(w / 4));
+    const strip = (a, c, dz, shade) => b.quad([[a + l, top, z - dz], [c + l, top, z - dz], [c, G, z - dz], [a, G, z - dz]], [0, 0, -1], null, shade);
+    strip(x0, x1, 0, col); strip(x0, x0 + t, 0.3, tone(col, 1.28)); strip(x1 - t, x1, 0.3, tone(col, 0.72));
+    for (let i = 0, y = top + 10; y < G - 8; i++, y += 34) {   // rust runs and grime, a different one each time
+      const k = (G - y) / (G - top), px = x0 + l * k + Math.floor(hash(i, x0 + 700) * Math.max(1, w - 4));
+      b.quad([[px, y, z - 0.6], [px + 4, y, z - 0.6], [px + 4, y + 6 + hash(i, 71) * 14, z - 0.6], [px, y + 6 + hash(i, 71) * 14, z - 0.6]], [0, 0, -1], null, i % 2 ? rust : grime);
+    }
+  };
+  const worn = (x0, x1, y0, y1, dz, seed) => {
+    for (let i = 0; i < 14; i++) {
+      const px = x0 + hash(i, seed) * (x1 - x0 - 8), py = y0 + hash(i, seed + 1) * (y1 - y0 - 6), w = 3 + hash(i, seed + 2) * 6;
+      b.quad([[px, py, z - dz], [px + w, py, z - dz], [px + w, py + 3 + (i % 3) * 2, z - dz], [px, py + 3 + (i % 3) * 2, z - dz]], [0, 0, -1], null, i % 3 ? rust : grime);
+    }
   };
   const box = (x0, x1, y0, y1, col, top, dz) => b.box(x0, x1, y0, y1, z - (dz || 0), z + 8, col, top || col);
-  const wood = [0.30, 0.20, 0.13], wood2 = [0.46, 0.32, 0.20], iron = [0.13, 0.12, 0.13], iron2 = [0.30, 0.29, 0.31], stone = [0.17, 0.16, 0.19], paint = [0.72, 0.52, 0.16];
+  const wood = [0.30, 0.20, 0.13], wood2 = [0.46, 0.32, 0.20], iron = [0.23, 0.21, 0.22], iron2 = [0.36, 0.33, 0.32], stone = [0.17, 0.16, 0.19], paint = [0.52, 0.43, 0.27];
   if (kind === 'pole' || kind === 'wood') {
     post(-7, 7, 232, wood); post(-7, -3, 232, wood2);
     box(-44, 44, 248, 257, wood, wood2); box(-30, 30, 276, 283, wood, wood2);
@@ -1276,13 +1293,16 @@ function passMesh(g, kind, front) {
     post(-7, 7, 268, wood, 46); box(10, 94, 282, 291, wood, wood2);
   } else if (kind === 'signal') {
     post(-5, 5, 300, iron); box(-17, 17, 282, 350, iron, iron2, 4);
-    box(-8, 8, 290, 306, [2.2, 0.35, 0.22], null, 6); box(-8, 8, 324, 340, [0.22, 0.20, 0.20], null, 6);
+    box(-17, -12, 282, 350, iron2, null, 5); worn(-17, 17, 284, 348, 5, 210);
+    box(-6, 6, 292, 304, grime, null, 6); box(-3, 3, 295, 301, [1.74, 0.38, 0.3], null, 7); box(-6, 6, 326, 338, grime, null, 6);
+    box(-8, 8, 290, 293, iron2, null, 9); box(-8, 8, 324, 327, iron2, null, 9);
     box(-13, 13, 420, 428, iron2);
   } else if (kind === 'sign') {
     post(-32, -24, 420, iron); post(26, 34, 420, iron); box(-48, 50, 372, 436, iron2, null, 2); box(-42, 44, 378, 430, paint, null, 4);
-    for (let i = 0; i < 4; i++) b.quad([[-30 + i * 20, 384, z - 6], [-20 + i * 20, 384, z - 6], [-34 + i * 20, 424, z - 6], [-44 + i * 20, 424, z - 6]], [0, 0, -1], null, iron);
+    for (let i = 0; i < 4; i++) b.quad([[-30 + i * 20, 384, z - 6], [-20 + i * 20, 384, z - 6], [-34 + i * 20, 424, z - 6], [-44 + i * 20, 424, z - 6]], [0, 0, -1], null, [0.30, 0.25, 0.24]);
+    box(-42, 44, 378, 383, tone(paint, 1.2), null, 7); box(-42, 44, 425, 430, tone(paint, 0.7), null, 7); worn(-42, 44, 384, 424, 7.5, 230);
   } else if (kind === 'lamp') {
-    post(-6, 6, 262, iron); box(-6, 44, 262, 271, iron, iron2); box(30, 52, 270, 288, iron2, null, 4); box(34, 48, 286, 294, [2.0, 1.45, 0.6], null, 5);
+    post(-6, 6, 262, iron); box(-6, 44, 262, 271, iron, iron2); box(30, 52, 270, 288, iron2, null, 4); box(37, 45, 287, 292, [1.9, 1.38, 0.72], null, 5); worn(30, 52, 270, 286, 4.5, 250);
     box(-13, 13, 540, G, iron2);
   } else if (kind === 'pillar') {
     box(-20, 20, 120, G, stone, null, 4); box(-20, -12, 120, G, [0.26, 0.25, 0.29], null, 6);
@@ -1701,7 +1721,7 @@ function painterOf() {
   painter = false;
   if (typeof Worker !== 'function' || typeof OffscreenCanvas !== 'function') return painter;
   try {
-    painter = new Worker('src/floorpaint.js?v=0.14', { type: 'module' });
+    painter = new Worker('src/floorpaint.js?v=0.15', { type: 'module' });
     painter.onmessage = (e) => {
       const { key, out } = e.data;
       if (key.startsWith('valley|')) { valleyMade.set(key, out); return; }   // bitmaps: drawn as they are
@@ -1870,7 +1890,7 @@ export function render(F) {
       const at = (p) => ({ view: bgView, off: [wrap(F.camX, p) - p, 0, 0] });
       if (!sh) {
         draw(P, br.floor, { view: bgView, off: [wrap(F.camX, GP), 0, 0], tex: floorTex });
-        draw(P, br.rocks, { view: bgView, off: [wrap(F.camX, GP), 0, 0] });
+        draw(P, br.rocks, { view: bgView, off: [wrap(F.camX, GP), 0, 0], tex: rockTex });
         CLIFF_ROWS.forEach((row, r) => draw(P, br['cliff' + r], { view: bgView, off: [wrap(F.camX, row.P), 0, 0], tex: cliffTex[r] }));
         draw(P, br.span, { view: bgView, off: [wrap(F.camX, SPANS.P), 0, 0], tex: spanTex });
         draw(P, br.mist, { view: bgView, off: [wrap(F.camX * 1.25 + performance.now() * 0.02, MIST.P), 0, 0], tex: mistTex });

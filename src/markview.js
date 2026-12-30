@@ -7,6 +7,7 @@
   let readyAt = -9;
 
   function circle(c, x, y, r, color, width) {
+    if (root.I4PIXELFX) { root.I4PIXELFX.ring(c, x, y, r, r, color, Math.max(2, Math.round(width / 2) * 2)); return; }
     c.strokeStyle = color; c.lineWidth = width;
     c.beginPath(); c.arc(x, y, r, 0, TAU); c.stroke();
   }
@@ -191,6 +192,11 @@
     }
   }
   function fxFlash(c, f, k) {
+    if (root.I4PIXELFX) {
+      root.I4PIXELFX.flash(c, f.x, f.y, f.r, f.t / FLASH, k);
+      if (f.t < RING) root.I4PIXELFX.ring(c, f.x, f.y, f.r, f.r, 'rgba(255,240,170,' + (0.8 * (1 - f.t / RING)).toFixed(3) + ')', 2);
+      return;
+    }
     const p = f.t / FLASH;
     if (p < 1 && k > 0) {
       const a = clamp((1 - p * p) * k, 0, 1), grow = Math.min(1, p * 2.5), rr = f.r * (0.5 + 0.4 * grow);
@@ -217,6 +223,7 @@
   }
   function fxPierce(c, f) {
     const a = clamp(1 - f.t / f.dur, 0, 1);
+    if (root.I4PIXELFX) { root.I4PIXELFX.ray(c, f.x0, f.y0, f.x1, f.y1, a); return; }
     c.lineCap = 'round';
     const line = function (color, width) {
       c.strokeStyle = color; c.lineWidth = width;
@@ -351,6 +358,8 @@
     const x = f.x + 300 * p * (2 - p), drop = Math.min(1, p * 3.5);
     c.save();
     c.globalAlpha = p > 0.75 ? clamp((1 - p) * 4, 0, 1) : 1;
+    if (root.I4PIXELFX) root.I4PIXELFX.plate(c, x, f.y - 8 - (1 - drop) * f.h * 0.28, w, h, 1.38 * drop);
+    else {
     c.translate(x, f.y - 8 - (1 - drop) * f.h * 0.28); c.rotate(1.38 * drop);
     c.fillStyle = '#4a505e'; c.strokeStyle = DARK; c.lineWidth = 6;
     c.beginPath(); c.moveTo(-w / 2, -h); c.lineTo(w / 2, -h * 0.82); c.lineTo(w / 2, 0); c.lineTo(-w / 2, 0); c.closePath(); c.stroke(); c.fill();
@@ -358,12 +367,14 @@
     c.fillStyle = '#d9a72c'; c.fillRect(-w / 2 + 6, -h * 0.34, w - 12, 12);
     c.fillStyle = '#c9d2e4';
     for (let i = 0; i < 4; i++) { c.fillRect(-w / 2 + 8 + i * (w - 20) / 3, -h * 0.55, 5, 5); c.fillRect(-w / 2 + 8 + i * (w - 20) / 3, -12, 5, 5); }
+    }
     c.restore();
     if (p < 0.8) {   // 바닥을 긁는 불티는 오른쪽으로
       c.strokeStyle = '#ffd27a'; c.lineWidth = 3;
       for (let i = 0; i < 9; i++) {
         const q = (p * 4 + i * 0.37) % 1, sx = x + 10 + q * 90, sy = f.y - 3 - Math.sin(q * Math.PI) * (10 + (i % 3) * 9);
-        c.beginPath(); c.moveTo(sx, sy); c.lineTo(sx + 14, sy + (q - 0.5) * 8); c.stroke();
+        if (root.I4PIXELFX) root.I4PIXELFX.line(c, sx, sy, sx + 14, sy + (q - 0.5) * 8, '#ffd27a', 2);
+        else { c.beginPath(); c.moveTo(sx, sy); c.lineTo(sx + 14, sy + (q - 0.5) * 8); c.stroke(); }
       }
     }
   }

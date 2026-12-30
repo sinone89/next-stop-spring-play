@@ -1,19 +1,20 @@
 import { Pane } from '../vendor/tweakpane/tweakpane-4.0.5.min.js';
-import { A, loadArt, frameOf, frameCopy, drawSheet, drawSingle, drawTip, drawArm } from './art.js?v=0.7.7.9';
+import { A, loadArt, frameOf, frameCopy, drawSheet, drawSingle, drawTip, drawArm } from './art.js?v=0.15';
 import { markDots, dotsOf, widthOf, heightOf, put, putPart, cssPic } from './dots.js';   // pictures with more than one dot a screen point (D.ART.dense)
-import { attackPose, stepAt, seqLen } from './foeanim.js?v=e7';   // dev-brief-5: attack / death timing of the new enemy art
-import * as FXF from './fx-foe.js?v=0.14';   // quality pass A: how enemies look when hit, packed, against the car, dying
-import { createGearFx, GEAR_PARTS } from './gearfx.js?v=0.7.7.13';   // v0.10: how the gear looks and moves on the car (looks only)
-import * as BG from './bg25d.js?v=0.7.7.9';   // v0.7.3: the 2.5D ground (looks only; ?bg=flat = the v0.7.2 flat background)
-import * as HD from './hd3d.js?v=0.8.12';
-import { drawStationGuest, stationDress, drawStationPerson, seenFor } from './stationguest.js?v=0.8.6';
-import { loadSmall, person, hasGun, geo, upperDy, walkFrame, gazeStep, reloadFrame, kickOffset, poseFor, glide, muzzleAt, draw as drawSmall, inkRound } from './small.js?v=0.14';   // the new layered small sprites (assets/small)
-import { loadSeats, drawSeats } from './titleseats.js?v=3';   // the first screen's resting poses
-import * as UI from './ui.js?v=0.14';   // dev/ui: the pixel frames and the labels of the reworked screens (ui.css)
-import { createBossFx, BOSSFX } from './bossfx.js?v=0.14';   // boss entrance / death / elite tag (looks only)
+import { attackPose, stepAt, seqLen } from './foeanim.js?v=0.15';   // dev-brief-5: attack / death timing of the new enemy art
+import * as FXF from './fx-foe.js?v=0.15';   // quality pass A: how enemies look when hit, packed, against the car, dying
+import { drawDustCloud, dustSize } from './dustpic.js?v=0.15';
+import { createGearFx, GEAR_PARTS } from './gearfx.js?v=0.15';   // v0.10: how the gear looks and moves on the car (looks only)
+import * as BG from './bg25d.js?v=0.15';   // v0.7.3: the 2.5D ground (looks only; ?bg=flat = the v0.7.2 flat background)
+import * as HD from './hd3d.js?v=0.15';
+import { drawStationGuest, stationDress, drawStationPerson, seenFor } from './stationguest.js?v=0.15';
+import { loadSmall, person, hasGun, geo, upperDy, walkFrame, gazeStep, reloadFrame, kickOffset, poseFor, glide, muzzleAt, draw as drawSmall, inkRound } from './small.js?v=0.15';   // the new layered small sprites (assets/small)
+import { loadSeats, drawSeats } from './titleseats.js?v=0.15';   // the first screen's resting poses
+import * as UI from './ui.js?v=0.15';   // dev/ui: the pixel frames and the labels of the reworked screens (ui.css)
+import { createBossFx, BOSSFX } from './bossfx.js?v=0.15';   // boss entrance / death / elite tag (looks only)
 import * as HW from './hubwalk.js';   // the hub's people: walking, foot shadows, the light of the place
-import { sheetFront } from './hd3dhub.js?v=0.14';
-import { createPresent, createPace } from './present.js?v=0.14';   // the one shrink onto the screen, sharper than the browser's
+import { sheetFront } from './hd3dhub.js?v=0.15';
+import { createPresent, createPace } from './present.js?v=0.15';   // the one shrink onto the screen, sharper than the browser's
 
 const D = window.I4DATA;
 const C = window.I4CORE;
@@ -3739,6 +3740,10 @@ function sideSlide() { return bgOn() ? groundShare(454) / groundShare(F.groundY)
 function veilK(b) { const o = b && b.boss; return o && bossKind(o) === 'digger' ? 1 - 0.65 * Math.min(1, (o.clock || 0) / 1.5) : 1; }
 function sandK(x, weight) { return battle && battle.weather && battle.weather.type === 'sand' ? 1 - C.sandCover(x, D.WEATHER.sandX) * (weight == null ? 1 : weight) * veilK(battle) : 1; }
 function drawDebrisPiece(q) {
+  if (window.I4PIXELFX) {
+    const a = ctx.globalAlpha; ctx.globalAlpha = clamp(q.life / 0.3, 0, 1) * (q.row == null ? sandK(q.x) : 1);
+    window.I4PIXELFX.chip(ctx, q.x, q.y, q.color, q.s, q.r); ctx.globalAlpha = a; return;
+  }
   ctx.save(); ctx.globalAlpha = clamp(q.life / 0.3, 0, 1) * (q.row == null ? sandK(q.x) : 1); ctx.translate(Math.round(q.x), Math.round(q.y)); ctx.rotate(q.r);
   ctx.fillStyle = q.color; ctx.fillRect(-q.s / 2, -q.s / 2, q.s, q.s); ctx.restore();
 }
@@ -3806,6 +3811,14 @@ function addDebris(x, y, color, flyer, row) {
   }
   burst(x, y, 4, '#8b8576', 70, 0.5, -60, 5);   // dust
 }
+function dustBurst(x, y, n, wide, life, color) {
+  const col = color || FXF.DUSTC[battle && battle.zone] || FXF.DUSTC.other, ground = groundAtY(y);
+  for (let i = 0; i < n && fx.parts.length < 500; i++) {
+    const u = n > 1 ? i / (n - 1) - 0.5 : 0, l = life * (0.75 + Math.random() * 0.35);
+    fx.parts.push({ x: x + u * wide + (Math.random() - 0.5) * 8, y: y + 2 + Math.random() * 4, vx: ground + u * wide * 0.7, vy: -(8 + Math.random() * 18), life: l, max: l,
+      color: col, size: dustSize(wide / Math.sqrt(n) * (0.9 + Math.random() * 0.7)), g: 0, cloud: i + (Math.random() * 3 | 0) });
+  }
+}
 function burst(x, y, n, color, speed, life, grav, size) {
   for (let i = 0; i < n && fx.parts.length < 500; i++) {
     const a = Math.random() * Math.PI * 2, s = speed * (0.35 + Math.random() * 0.65);
@@ -3822,10 +3835,10 @@ function dmgNumber(x, y, v, color, big, id, crit) {
   C.pushDmgNum(fx.nums, { id: id, x: x + (Math.random() - 0.5) * 8, y: y - 8, v: Math.round(v), color: color, big: big, crit: crit }, D.DMGNUM);
 }
 function slamBurst(e) {
-  if (e.by === 'hooktruck') { burst(e.x, e.y, 16, '#ffd27a', 340, 0.35, 500, 3); burst(e.x, e.y, 6, '#ffffff', 220, 0.2, 300, 3); burst(e.x, e.y, 6, '#b9a27a', 200, 0.5, 600, 4); }
-  else if (e.by === 'scorpion') { burst(e.x, e.y, 16, '#d9bd7a', 270, 0.55, 650, 4); burst(e.x, e.y, 8, '#b89358', 180, 0.65, 500, 3); }
-  else if (e.by === 'gate') { burst(e.x, e.y, 10, '#9a958c', 280, 0.6, 760, 6); burst(e.x, e.y, 10, '#6f6b66', 200, 0.5, 700, 4); }
-  else burst(e.x, e.y, 14, '#b9a27a', 260, 0.55, 600, 4);
+  if (e.by === 'hooktruck') { burst(e.x, e.y, 16, '#ffd27a', 340, 0.35, 500, 3); burst(e.x, e.y, 6, '#ffffff', 220, 0.2, 300, 3); dustBurst(e.x, e.y, 3, 80, 0.6); }
+  else if (e.by === 'scorpion') { dustBurst(e.x, e.y, 4, 120, 0.7, '#d9bd7a'); burst(e.x, e.y, 10, '#b89358', 270, 0.55, 650, 3); }
+  else if (e.by === 'gate') { dustBurst(e.x, e.y, 4, 120, 0.7, '#aaa398'); burst(e.x, e.y, 10, '#9a958c', 280, 0.6, 760, 6); burst(e.x, e.y, 10, '#6f6b66', 200, 0.5, 700, 4); }
+  else { dustBurst(e.x, e.y, 4, 120, 0.7); burst(e.x, e.y, 6, '#8a7050', 260, 0.55, 600, 3); }
 }
 const OWNER_COLOR = { hero: '#fff2a8', sniper: '#bfe6ff', gunner: '#ffcf9a', turret: '#d6e2ee', mine: '#ffb070', burst: '#ffd27a', debug: '#ffffff' };
 const ENEMY_COLOR = { grunt: '#b85a4c', runner: '#d4913c', flyer: '#8f74cf', beetle: '#6f7f4a', swift: '#5a6f8f', rat: '#8a7a64' };
@@ -4212,7 +4225,7 @@ function onEvents(evs) {
         FXF.onHit(e.boss ? battle.boss : I4BATTLE.enemyById(battle, e.id), e, battle.time);
         if (e.owner !== 'gunner' && !e.noNum) dmgNumber(e.x, e.boss && diggerUp(battle) ? aboveLight(e) : e.y, e.dmg, e.crit ? CRIT_COLOR : ownerColor(e.owner), e.kill || e.crit, e.id, e.crit);
         if (e.crit) {   // crit: a yellow flash ring + star burst
-          fx.rings.push({ x: e.x, y: e.y, r: 4, max: 30, life: 0.16, total: 0.16, color: CRIT_COLOR });
+          fx.rings.push({ x: e.x, y: e.y, r: 4, max: 30, life: 0.16, total: 0.16, color: CRIT_COLOR, hit: true });
           burst(e.x, e.y, 6, CRIT_COLOR, 220, 0.25, 200, 3);
         }
         if (e.owner === 'hero' || e.owner === 'sniper') sfx('hit');
@@ -4284,13 +4297,13 @@ function onEvents(evs) {
         const so = gearOrigin('scope', e.x, e.y), sa = Math.atan2(e.ty - so.y, e.tx - so.x);
         gearKick('scope', sa); fx.gfx.scope = 0.25; ownMuzzle(addSpr('fx/muzzle', so.x, so.y, sa), 'sniper');
         fx.beams.push({ x: so.x, y: so.y, tx: e.tx, ty: e.ty, life: 0.22, total: 0.22, color: '#e8f6ff', w: 3, tracer: 1, fly: 3 });
-        fx.rings.push({ x: e.tx, y: e.ty, r: 4, max: 30, life: 0.25, total: 0.25, color: '#bfe6ff' });
+        fx.rings.push({ x: e.tx, y: e.ty, r: 4, max: 30, life: 0.25, total: 0.25, color: '#bfe6ff', pixel: true });
         sfx('sniperShot'); addShake(2);
         break;
       }
       case 'mark':
         fx.gfx.marker = 0.5;
-        fx.rings.push({ x: e.x, y: e.y, r: 40, max: 12, life: 0.3, total: 0.3, color: EQ_COLOR.marker });
+        fx.rings.push({ x: e.x, y: e.y, r: 40, max: 12, life: 0.3, total: 0.3, color: EQ_COLOR.marker, pixel: true });
         sfx('lantern');
         break;
       case 'markEnd': break;
@@ -4335,8 +4348,10 @@ function onEvents(evs) {
         sfx('hit');
         break;
       case 'sandBlock':   // a bullet lost in the whirl: a spray of sand thrown back
-        burst(e.x - 4, e.y, 12, '#f4dca4', 230, 0.32, 320, 5); burst(e.x - 4, e.y, 8, '#80532c', 150, 0.45, 260, 6);
-        fx.rings.push({ x: e.x - 4, y: e.y, r: 4, max: 22, life: 0.18, total: 0.18, color: '#f4dca4' });
+        for (let i = 0; i < 20 && fx.parts.length < 500; i++) {
+          const life = i < 12 ? 0.32 : 0.45;
+          fx.parts.push({ x: e.x - 4, y: e.y, vx: 60 + Math.random() * 170, vy: -120 + Math.random() * 240, life, max: life, color: i < 12 ? '#d9bd7a' : '#99754c', size: i % 2 ? 4 : 6, g: 300, grit: true });
+        }
         break;
       case 'dust':
         burst(e.x, e.y, 2, '#7d705c', 60, 0.35, 200, 2);
@@ -4370,14 +4385,14 @@ function onEvents(evs) {
       case 'raidPing': sparks(e.x, e.y, Math.PI, 5, '#ffe9a8'); break;
       case 'raidOpen': sfx('raiderHorn'); break;
       case 'raidThrow': sfx('launch'); break;
-      case 'boarRoll': burst(e.x, e.y - 10, 16, '#b9a27a', 240, 0.6, 500, 4); sfx('bump'); break;
+      case 'boarRoll': dustBurst(e.x, e.y, 4, 110, 0.7); burst(e.x, e.y - 10, 7, '#8a7050', 240, 0.6, 500, 3); sfx('bump'); break;
       case 'scrapBounce': burst(e.x, e.y, 14, '#c9b06a', 260, 0.55, 600, 4); sfx('bolt'); break;
-      case 'bearDown': burst(e.x, e.y - 8, 20, '#b9a27a', 260, 0.7, 500, 5); sfx('frontHit'); break;
+      case 'bearDown': dustBurst(e.x, e.y, 6, 170, 0.85); burst(e.x, e.y - 8, 9, '#8a7050', 260, 0.7, 500, 4); sfx('frontHit'); break;
       case 'boarCharge': sfx('bump'); break;
-      case 'boarPaw': burst(e.x, e.y - 4, 5, '#b9a27a', 130, 0.4, 420, 3); break;
+      case 'boarPaw': dustBurst(e.x + 10, e.y, 1, 44, 0.6); burst(e.x, e.y - 4, 2, '#8a7050', 130, 0.4, 420, 3); break;
       case 'scrapDrop': sfx('launch'); break;
       case 'scrapHit': burst(e.x, e.y, 10, '#8b91a5', 220, 0.5, 600, 4); sfx('bump'); break;
-      case 'boarCrash': burst(e.x, e.y, 14, '#b9a27a', 260, 0.55, 600, 4); sfx('wallHit'); break;
+      case 'boarCrash': dustBurst(e.x, e.y + 18, 5, 120, 0.7); burst(e.x, e.y, 7, '#8a7050', 260, 0.55, 600, 3); sfx('wallHit'); break;
       case 'bearSlam': slamBurst(e); sfx('wallHit'); break;
       case 'skillReady': if (MV && battle) MV.ready(battle.time); sfx('place'); break;
       case 'skillFlash': sfx('bomb'); break;
@@ -5264,10 +5279,10 @@ function drawHubBg(night, cam) {   // sky + two far station layers (0.2x / 0.5x 
     if (BG.skyArtOn(zid) && BG.drawSkyArtTo(zid, HUB_RAIL)) {
       const HN = D.HUB.art;   // v0.7.7.2b: night = darker and bluer than before, the moon on top of the tint (the rooms keep their own light)
       rect(0, 0, W, HUB_RAIL, 'rgba(' + HN.nightSkyTint + ',' + HN.nightSkyDim + ')');
-      BG.drawSkyBands(zid, cam * D.HUB.farK, D.ZTINT[zid] || '#ffffff', true, D.SKYBANDS);
+      BG.drawSkyBands(zid, -cam * D.HUB.farK, D.ZTINT[zid] || '#ffffff', true, D.SKYBANDS);
       rect(0, 0, W, HUB_RAIL, 'rgba(' + HN.nightSkyTint + ',' + HN.nightFarDim + ')');
       BG.drawSkyOrb(zid, true, D.SKYBANDS, HN.moonAlpha, HN.moonCy);
-      BG.drawFarArtAt(zid, cam * D.HUB.farK, HUB_RAIL - HN.nightFarDy);
+      BG.drawFarArtAt(zid, -cam * D.HUB.farK, HUB_RAIL - HN.nightFarDy);
       rect(0, 0, W, HUB_RAIL, 'rgba(6,8,12,' + HN.nightDim + ')');
       if (HUBA.near) {   // v0.7.7.1: the station's near layer (shed + lit lanterns) in front of the night sky, as at the vault station
         const CH = D.HUB.floorY, nearY = CH - D.HUB.art.nearBottom - HUBA.near.height;
@@ -5968,15 +5983,45 @@ function drawSandBehind(b) {
 function drawWindStreaks(b) {
   const d = b.weather.windDir > 0 ? 1 : -1, t = b.time;
   if (b.weather.hinder && !C.gustAt(t).show) return;   // only while the wind is up (and the moment before)
-  const fw = W - GEO.carR, span = F.groundY + 120;
-  ctx.strokeStyle = 'rgba(225,238,250,0.45)'; ctx.lineWidth = 2;
-  ctx.beginPath();
+  const fw = W - GEO.carR, span = F.groundY + 120, was = ctx.globalAlpha;
   for (let i = 0; i < 28; i++) {
     const x = GEO.carR + (((i * 211 + t * 190) % fw) + fw) % fw;
     const y = (((i * 137 + d * t * 300) % span) + span) % span - 60;
-    ctx.moveTo(x, y); ctx.lineTo(x - 24, y - d * 38);
+    const s = windStreak(i % 5, d);
+    ctx.globalAlpha = was * (0.42 + 0.06 * (i % 4));
+    ctx.drawImage(s.pic, Math.round((x - s.hx) / 2) * 2, Math.round((y - s.hy) / 2) * 2);
   }
-  ctx.stroke();
+  ctx.globalAlpha = was * 0.65;
+  for (let i = 0; i < 16; i++) {
+    const sp = 0.8 + (i % 5) * 0.1;
+    const x = GEO.carR + (((i * 307 + t * 190 * sp) % fw) + fw) % fw + Math.sin(t * 7 + i) * 6;
+    const y = (((i * 89 + d * t * 300 * sp) % span) + span) % span - 60 + Math.cos(t * 9 + i * 2) * 4;
+    rect(Math.round(x / 2) * 2, Math.round(y / 2) * 2, i % 3 ? 2 : 4, i % 4 ? 2 : 4, i % 2 ? '#c2a577' : '#6d5640');
+  }
+  ctx.globalAlpha = was;
+}
+const windPics = new Map();
+function windStreak(v, d) {
+  const key = v * 2 + (d > 0 ? 1 : 0);
+  let s = windPics.get(key);
+  if (s) return s;
+  const len = [34, 48, 62, 78, 96][v], bend = [3, -4, 5, -6, 7][v], ux = 0.535, uy = 0.845;
+  const cells = [];
+  for (let k = 0; k < len; k++) {
+    const u = k / len, c = Math.sin(u * Math.PI) * bend;
+    if (u > 0.55 && (k * 7 + v * 3) % 11 < (u - 0.55) * 22) continue;   // grains
+    const x = Math.round((-ux * k - uy * c) / 2), y = Math.round(d * (-uy * k + ux * c) / 2);
+    cells.push([x, y, u < 0.35 ? '#f4fbff' : u < 0.65 ? '#d3e2ee' : '#a9bdd0']);
+    if (u < 0.3 && v > 0) cells.push([x + 1, y, '#8ea4bc']);   // the shaded side of the thick head
+  }
+  const xs = cells.map((p) => p[0]), ys = cells.map((p) => p[1]), x0 = Math.min(...xs), y0 = Math.min(...ys);
+  const pic = document.createElement('canvas');
+  pic.width = (Math.max(...xs) - x0 + 1) * 2; pic.height = (Math.max(...ys) - y0 + 1) * 2;
+  const g = pic.getContext('2d');
+  for (const [x, y, col] of cells) { g.fillStyle = col; g.fillRect((x - x0) * 2, (y - y0) * 2, 2, 2); }
+  s = { pic, hx: -x0 * 2, hy: -y0 * 2 };
+  windPics.set(key, s);
+  return s;
 }
 let nightOff = 0;
 function drawNightHints(faint) {
@@ -6865,6 +6910,13 @@ const behindPeople = (o) => bossKind(o) === 'storm' || bossKind(o) === 'digger' 
 
 function drawWarnRing(x, y, r, p, t) {
   const pulse = 0.5 + 0.5 * Math.sin(t * 22);
+  if (window.I4PIXELFX) {
+    const P = window.I4PIXELFX;
+    P.disc(ctx, x, y, r, r * 0.28, 'rgba(255,70,50,' + (0.10 + p * 0.22).toFixed(3) + ')');
+    P.ring(ctx, x, y, r, r * 0.28, 'rgba(255,90,70,' + (0.55 + pulse * 0.4).toFixed(2) + ')', 2);
+    if (p > 0.02) P.disc(ctx, x, y, Math.max(1, r * p), Math.max(1, r * 0.28 * p), 'rgba(255,120,90,' + (0.25 + p * 0.4).toFixed(2) + ')');
+    return;
+  }
   ctx.fillStyle = 'rgba(255,70,50,' + (0.10 + p * 0.22).toFixed(3) + ')';
   ctx.beginPath(); ctx.ellipse(x, y, r, r * 0.28, 0, 0, Math.PI * 2); ctx.fill();
   ctx.strokeStyle = 'rgba(255,90,70,' + (0.55 + pulse * 0.4).toFixed(2) + ')'; ctx.lineWidth = 2.5;
@@ -7767,7 +7819,8 @@ function drawPlatePieces() {
   for (const q of fx.fencePcs) {
     const al = q.t > 1.9 ? clamp(1 - (q.t - 1.9) / 0.5, 0, 1) : 1;
     ctx.globalAlpha = al;
-    if (pic) drawSingle(ctx, pic, q.x + 16, q.y, q.ang);
+    if (pic && window.I4PIXELFX && window.I4PIXELFX.turned(ctx, pic, q.x + 16, q.y, q.ang)) { /* cached dot orientation */ }
+    else if (pic) drawSingle(ctx, pic, q.x + 16, q.y, q.ang);
     else { ctx.save(); ctx.translate(q.x + 16, q.y); ctx.rotate(q.ang); rect(-16, -72, 33, 73, '#8c93a0'); ctx.restore(); }
     ctx.globalAlpha = 1;
   }
@@ -8187,7 +8240,8 @@ function drawFx() {
     if (bm.tracer) {
       const k = 1 - a, ang = Math.atan2(bm.ty - bm.y, bm.tx - bm.x), p = Math.min(1, k * (bm.fly || 1));
       ctx.globalAlpha = a * 0.35; ctx.strokeStyle = bm.color; ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.moveTo(bm.x, bm.y); ctx.lineTo(bm.x + (bm.tx - bm.x) * p, bm.y + (bm.ty - bm.y) * p); ctx.stroke();
+        if (window.I4PIXELFX) window.I4PIXELFX.line(ctx, bm.x, bm.y, bm.x + (bm.tx - bm.x) * p, bm.y + (bm.ty - bm.y) * p, bm.color);
+        else { ctx.beginPath(); ctx.moveTo(bm.x, bm.y); ctx.lineTo(bm.x + (bm.tx - bm.x) * p, bm.y + (bm.ty - bm.y) * p); ctx.stroke(); }
       ctx.globalAlpha = 1;
       drawTracer(bm.x + (bm.tx - bm.x) * p, bm.y + (bm.ty - bm.y) * p, Math.cos(ang), Math.sin(ang), D.TRACER.tailLong, bm.color, true, false);
       continue;
@@ -8196,7 +8250,10 @@ function drawFx() {
     if (bpic) {
       const k = 1 - a, ang = Math.atan2(bm.ty - bm.y, bm.tx - bm.x), len = Math.hypot(bm.tx - bm.x, bm.ty - bm.y);
       ctx.globalAlpha = a * 0.35; ctx.strokeStyle = bm.color; ctx.lineWidth = 1;
-      if (!bm.tile) { ctx.beginPath(); ctx.moveTo(bm.x, bm.y); ctx.lineTo(bm.tx, bm.ty); ctx.stroke(); }
+        if (!bm.tile) {
+          if (window.I4PIXELFX) window.I4PIXELFX.line(ctx, bm.x, bm.y, bm.tx, bm.ty, bm.color);
+          else { ctx.beginPath(); ctx.moveTo(bm.x, bm.y); ctx.lineTo(bm.tx, bm.ty); ctx.stroke(); }
+        }
       ctx.globalAlpha = 1;
       if (bm.tile) {
         ctx.globalAlpha = a;
@@ -8209,7 +8266,8 @@ function drawFx() {
       continue;
     }
     ctx.globalAlpha = a; ctx.strokeStyle = bm.color; ctx.lineWidth = bm.w * (0.5 + a * 0.5);
-    ctx.beginPath(); ctx.moveTo(bm.x, bm.y); ctx.lineTo(bm.tx, bm.ty); ctx.stroke();
+      if (window.I4PIXELFX) window.I4PIXELFX.line(ctx, bm.x, bm.y, bm.tx, bm.ty, bm.color, Math.max(2, Math.round(ctx.lineWidth / 2) * 2));
+      else { ctx.beginPath(); ctx.moveTo(bm.x, bm.y); ctx.lineTo(bm.tx, bm.ty); ctx.stroke(); }
   }
   ctx.globalAlpha = 1;
   for (const lb of (battle && battle.lobs) || []) {
@@ -8245,12 +8303,20 @@ function drawFx() {
   drawCorpses(null);
   ctx.globalAlpha = 1;
   for (const p of fx.parts) {
+    if (p.cloud !== undefined) {
+      ctx.globalAlpha = Math.min(0.85, (p.life / p.max) * 1.6) * sandK(p.x);
+      drawDustCloud(ctx, p.color, p.size, p.cloud, 1 - p.life / p.max, p.x, p.y);
+      continue;
+    }
     ctx.globalAlpha = clamp(p.life / p.max, 0, 1) * sandK(p.x);
-    rect(p.x - p.size / 2, p.y - p.size / 2, p.size, p.size, p.color);
+      if (p.grit && window.I4PIXELFX) window.I4PIXELFX.chip(ctx, p.x, p.y, p.color, p.size, 0);
+      else rect(p.x - p.size / 2, p.y - p.size / 2, p.size, p.size, p.color);
   }
   ctx.globalAlpha = 1;
   for (const r of fx.rings) {
     const k = 1 - r.life / r.total;
+      if (r.hit && window.I4PIXELFX) { ctx.globalAlpha = 1 - k; window.I4PIXELFX.spark(ctx, r.x, r.y, k, true, true); continue; }
+      if (r.pixel && window.I4PIXELFX) { ctx.globalAlpha = 1 - k; const rr = lerp(r.r, r.max, k); window.I4PIXELFX.ring(ctx, r.x, r.y, rr, rr, r.color, 2); continue; }
     if (r.wave) {
       const wp = artOf('proj/wave' + r.wave);
       if (wp) {
@@ -9190,7 +9256,7 @@ function hdSky(zid, noSun, tall = 0) {   // the current sky and far mountains, p
       gr.addColorStop(0, 'rgba(' + c + ',0)'); gr.addColorStop(1, 'rgba(' + c + ',1)');
       ctx.fillStyle = gr; ctx.fillRect(0, hz - 46, W, 62);
     }   // carry the foot of the far art down to where the ground plane ends: no bright line at the horizon
-    if (zoneArt) window.I4ZONE.landmark(ctx, W, hz, zid, zoneDay(), zoneNth(zid), off, t, far || [0.55, 0.46, 0.4], run.seed + ':' + zoneDay(), !!hdFog[hdKey(zid)]);
+    if (zoneArt) window.I4ZONE.landmark(ctx, W, hz, zid, zoneDay(), zoneNth(zid), off, t, far || [0.55, 0.46, 0.4], run.seed + ':' + zoneDay(), !!hdFog[hdKey(zid)], hdFog[hdKey(zid)]);
   }));
   made.key = key;
   return made;
@@ -9212,12 +9278,12 @@ function hdWarmSky(hz, off, t) {
   if (!skyNoSun) { disc(Math.round(sx), Math.round(sy), 26, dawn ? '#ffe4c2' : '#fff2bc'); disc(Math.round(sx), Math.round(sy), 22, dawn ? '#fff2e2' : '#fff9da'); }
   const drift = (set, list, P, speed, alpha = 1) => {
     ctx.globalAlpha = alpha;
-    for (const [k, at, y] of list) { const im = set[k], x = Math.round((((at - off * 0.06 - t * speed) % P) + P) % P) - im.width; if (x < W) ctx.drawImage(im, x, Math.round(hz * y) - (im.height >> 1)); }
+    for (const [k, at, y] of list) { const im = set[k], x = Math.round((((at + off * 0.06 + t * speed) % P) + P) % P) - im.width; if (x < W) ctx.drawImage(im, x, Math.round(hz * y) - (im.height >> 1)); }
     ctx.globalAlpha = 1;
   };
   drift(art.small, [[0, 260, 0.52], [1, 610, 0.34], [2, 900, 0.56], [1, 1330, 0.6], [0, 1640, 0.3]], 1900, 2.2, 0.85);
   drift(art.big, [[2, 520, 0.27], [1, 1080, 0.43], [0, 1760, 0.18]], 2100, 4.6);
-  const strip = (im, par, y) => { const x = -Math.round((((off * par) % im.width) + im.width) % im.width); ctx.drawImage(im, x, y); ctx.drawImage(im, x + im.width, y); };
+  const strip = (im, par, y) => { const x = -Math.round((((-off * par) % im.width) + im.width) % im.width); ctx.drawImage(im, x, y); ctx.drawImage(im, x + im.width, y); };
   strip(art.far, 0.1, hz + 2 - art.far.height);
   strip(art.mid, 0.2, hz + 2 - art.mid.height);
   strip(art.floor, 0.34, hz + 2 - art.floor.height);
@@ -9232,7 +9298,7 @@ function hdWarmSky(hz, off, t) {
   }
   ctx.fillStyle = 'rgba(70,82,88,0.75)';
   for (let i = 0; i < 5; i++) {
-    const x = Math.round((((760 + i * 34 + (i % 2) * 19 - t * 9 - off * 0.2) % 1700) + 1700) % 1700) - 200, y = Math.round(hz * 0.3 + (i % 3) * 13), f = Math.sin(t * 5 + i) > 0 ? 2 : 0;
+    const x = Math.round((((760 + i * 34 + (i % 2) * 19 - t * 9 + off * 0.2) % 1700) + 1700) % 1700) - 200, y = Math.round(hz * 0.3 + (i % 3) * 13), f = Math.sin(t * 5 + i) > 0 ? 2 : 0;
     ctx.fillRect(x - 6, y - f, 4, 2); ctx.fillRect(x - 2, y, 4, 2); ctx.fillRect(x + 2, y - f, 4, 2);
   }
 }
@@ -9259,7 +9325,7 @@ function hdDustSky(d, hz, t) {
   ctx.fillStyle = 'rgba(214,190,138,0.16)';
   for (let i = 0; i < 16; i++) {
     const len = 90 + (i * 53) % 190, x = ((i * 397 + t * (14 + (i % 5) * 6)) % (W + 300)) - 300, y = 18 + (i * 71) % Math.max(1, hz - 60);
-    ctx.fillRect(Math.round(x), y, len, 3); ctx.fillRect(Math.round(x + len * 0.3), y + 3, Math.round(len * 0.5), 3);
+    ctx.fillRect(Math.round(x / 2) * 2, Math.round(y / 2) * 2, Math.round(len / 2) * 2, 2); ctx.fillRect(Math.round((x + len * 0.3) / 2) * 2, Math.round(y / 2) * 2 + 2, Math.round(len * 0.25) * 2, 2);
   }
 }
 const hdDmg = { stage: 0, c: null };

@@ -18,8 +18,8 @@ function disc(c, x, y, r, col) {   // a blocky disc
 }
 function noise(a, b) { const s = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return s - Math.floor(s); }
 import { planBoom, drawBoom, prewarm, ride, KINDS } from './fxboom.js';
-import { drawStream, warmStream } from './fxflame.js?v=0.14';
-import './fxfire.js?v=0.14';   // 이그네아의 바닥 불(window.I4FIRE, skillview.js 가 쓴다)
+import { drawStream, warmStream } from './fxflame.js?v=0.15';
+import './fxfire.js?v=0.15';   // 이그네아의 바닥 불(window.I4FIRE, skillview.js 가 쓴다)
 import { dotsOf, widthOf, heightOf, put, putPart } from './dots.js';
 export function markHalf(rw, rh) { return Math.max(14, Math.min(40, Math.round(Math.max(rw, rh)) + 4)); }
 
@@ -341,6 +341,15 @@ export function createGearFx(h) {
 
   function ropeLine(x0, y0, x1, y1, sag, taut, run) {
     const mx = (x0 + x1) / 2, my = (y0 + y1) / 2 + sag;
+    if (globalThis.I4PIXELFX) {
+      const n = Math.max(1, Math.ceil(Math.hypot(x1 - x0, y1 - y0) / 2));
+      for (let i = 0; i <= n; i++) {
+        const u = i / n, v = 1 - u, x = snap(v * v * x0 + 2 * v * u * mx + u * u * x1), y = snap(v * v * y0 + 2 * v * u * my + u * u * y1);
+        ctx.fillStyle = '#3b302a'; ctx.fillRect(x, y, 4, 4);
+        ctx.fillStyle = i % 5 ? (taut ? '#c6bc9b' : '#ac9b79') : '#7a6a53'; ctx.fillRect(x, y, 2, 2);
+      }
+      return;
+    }
     ctx.lineCap = 'round';
     [[6, '#231813'], [3, taut ? '#f3e2b4' : '#d9c08a']].forEach(function (k) { ctx.lineWidth = k[0]; ctx.strokeStyle = k[1]; ctx.beginPath(); ctx.moveTo(x0, y0); ctx.quadraticCurveTo(mx, my, x1, y1); ctx.stroke(); });
     const n = Math.floor(Math.hypot(x1 - x0, y1 - y0) / 9), phase = (run || 0) % 1;
@@ -442,7 +451,10 @@ export function createGearFx(h) {
       const u = (y - yc) / half;
       const x = snap(x0 - bulge * u * u), a = alpha * (1 - 0.55 * u * u * u * u);   // only the very ends fade
       ctx.globalAlpha = a * 0.7; ctx.fillStyle = '#4a2c22'; ctx.fillRect(x - PX, y, PX, PX); ctx.fillRect(x + wide, y, PX, PX);
-      ctx.globalAlpha = a; ctx.fillStyle = '#ffeec4'; ctx.fillRect(x, y, wide, PX);
+      ctx.globalAlpha = a * 0.65; ctx.fillStyle = '#aa956f'; ctx.fillRect(x, y, wide, PX);
+      if (Math.abs(u) < 0.86 || Math.floor(y / PX) % 3) {
+        ctx.globalAlpha = a; ctx.fillStyle = '#ffeec4'; ctx.fillRect(x + Math.max(0, wide - PX), y, PX, PX);
+      }
     }
     ctx.globalAlpha = 1;
   }

@@ -1,4 +1,5 @@
-import * as FALLFX from './fxfall.js?v=0.14';   // the shot-down glider
+import * as FALLFX from './fxfall.js?v=0.15';   // the shot-down glider
+import { drawDustCloud, dustSize } from './dustpic.js?v=0.15';
 export function fallBegin(q, groundY, id) { FALLFX.begin(q, groundY, id); }
 export function fallStep(q, dt, vx, u, gvx) { FALLFX.step(q, dt, vx, u, gvx); }
 
@@ -321,10 +322,35 @@ function drawArcs(ctx, q, x, foot, w, h, strength) {
   }
   ctx.globalAlpha = base;
 }
+const rigPictures = new WeakMap();
+function rigPicture(q, draw, frame, rider, dark) {
+  const it = q.it, sc = q.sc;
+  let set = rigPictures.get(it); if (!set) { set = new Map(); rigPictures.set(it, set); }
+  const key = frame + ':' + sc + ':' + q.type + ':' + dark;
+  let part = set.get(key);
+  if (!part) {
+    const cv = document.createElement('canvas'); cv.width = Math.ceil(it.cw * sc); cv.height = Math.ceil(it.ch * sc);
+    const c = cv.getContext('2d'); c.imageSmoothingEnabled = false;
+    if (rider) {
+      if (rider.hole) { c.fillStyle = '#2b161b'; c.beginPath(); poly(c, rider.hole, 0, 0, sc); c.fill(); }
+      c.beginPath(); c.rect(0, 0, cv.width, cv.height); poly(c, rider.cut, 0, 0, sc); c.clip('evenodd');
+    }
+    draw(c, dark ? tintSheet(it, 'dead') : it, frame, it.ax * sc, it.ay * sc, { scale: sc });
+    part = { img: cv, ax: it.ax * sc, ay: it.ay * sc - q.h * sc * 0.4 }; set.set(key, part);
+  }
+  return part;
+}
 function drawRig(ctx, q, P, draw, frame, x, foot, ox, oy, rider, flame) {
   const sc = q.sc, it = q.it, o = { scale: sc }, w = q.w * sc, h = q.h * sc, k = DEATH.wreck[q.type] || DEATH.wreck.cart, base = ctx.globalAlpha;
   const cy = foot - h * 0.4;
   const lift = Math.max(0, Math.sin(P.rot) * w * 0.4 + Math.cos(P.rot) * h * 0.4 - h * 0.4);
+  if (globalThis.I4PIXELFX) {
+    globalThis.I4PIXELFX.turned(ctx, rigPicture(q, draw, frame, rider, false), x, cy - lift + P.hop, P.rot);
+    if (P.dark > 0) {
+      ctx.globalAlpha = base * P.dark;
+      globalThis.I4PIXELFX.turned(ctx, rigPicture(q, draw, frame, rider, true), x, cy - lift + P.hop, P.rot); ctx.globalAlpha = base;
+    }
+  } else {
   ctx.save();
   ctx.translate(x, cy - lift + P.hop); ctx.rotate(P.rot); ctx.translate(-x, -cy);
   if (rider) {
@@ -334,6 +360,7 @@ function drawRig(ctx, q, P, draw, frame, x, foot, ox, oy, rider, flame) {
   draw(ctx, it, frame, x, foot, o);
   if (P.dark > 0) { ctx.globalAlpha = base * P.dark; draw(ctx, tintSheet(it, 'dead'), frame, x, foot, o); ctx.globalAlpha = base; }
   ctx.restore();
+  }
   if (P.u > 0) drawFire(ctx, q, x, foot, w, h, k.fire, { y: cy - lift + P.hop, rot: P.rot }, flame);
   if (rider) drawRider(ctx, q, P, draw, frame, x, foot, rider);
   drawPieces(ctx, q, P, x - P.back, foot, k);
@@ -349,12 +376,25 @@ function drawFire(ctx, q, x, foot, w, h, size, turn, flame) {
     ctx.globalAlpha = was;
   }
 }
+const riderPictures = new WeakMap();
 function drawRider(ctx, q, P, draw, frame, x, foot, rider) {
   const sc = q.sc, it = q.it, u = P.u;
   const midX = x - P.back - it.ax * sc + rider.mid[0] * sc, midY = foot - it.ay * sc + rider.mid[1] * sc;
   const rest = foot - 16 * sc, h0 = Math.max(0, rest - midY) + (q.air ? Math.max(0, q.floor - q.y) : 0);
   const up = bounceY(h0, 230, 800, u, 0.22);
   const px = midX + 135 * Math.min(u, 0.85), py = rest + (q.air ? q.floor - q.y : 0) - up, rot = Math.min(u * 4.5, 1.9);
+  if (globalThis.I4PIXELFX) {
+    let set = riderPictures.get(it); if (!set) { set = new Map(); riderPictures.set(it, set); }
+    const key = frame + ':' + sc + ':' + q.type;
+    let part = set.get(key);
+    if (!part) {
+      const cv = document.createElement('canvas'); cv.width = Math.ceil(it.cw * sc); cv.height = Math.ceil(it.ch * sc);
+      const c = cv.getContext('2d'); c.imageSmoothingEnabled = false;
+      c.beginPath(); poly(c, rider.cut, 0, 0, sc); c.clip(); draw(c, it, frame, it.ax * sc, it.ay * sc, { scale: sc });
+      part = { img: cv, ax: rider.mid[0] * sc, ay: rider.mid[1] * sc }; set.set(key, part);
+    }
+    if (globalThis.I4PIXELFX.turned(ctx, part, px, py, rot)) return;
+  }
   ctx.save();
   ctx.translate(px, py); ctx.rotate(rot); ctx.translate(-midX, -midY);
   ctx.beginPath(); poly(ctx, rider.cut, midX - rider.mid[0] * sc, midY - rider.mid[1] * sc, sc); ctx.clip();
@@ -368,6 +408,12 @@ function drawPieces(ctx, q, P, x, foot, k) {
     const r = k.wheel * q.sc, sx = x + (i ? 0.3 : -0.3) * w, vx = 90 + 90 * noise(i, q.seed);
     const up = bounceY(ground - foot + r, 190 + 120 * noise(i + 3, q.seed), 900, u, 0.45);
     const px = sx + vx * Math.min(u, 1.3), py = ground - r - Math.max(0, up - r);
+    if (globalThis.I4PIXELFX) {
+      const P = globalThis.I4PIXELFX;
+      P.ring(ctx, px, py, r, r, '#30272b', 4); P.ring(ctx, px, py, Math.max(2, r - 3), Math.max(2, r - 3), '#78615c', 2);
+      for (let j = 0; j < 3; j++) { const a = j * Math.PI / 3 + Math.min(u, 1.3) * vx / r; P.line(ctx, px - Math.cos(a) * (r - 3), py - Math.sin(a) * (r - 3), px + Math.cos(a) * (r - 3), py + Math.sin(a) * (r - 3), '#948078'); }
+      continue;
+    }
     ctx.save(); ctx.translate(px, py); ctx.rotate(Math.min(u, 1.3) * vx / r);
     ctx.strokeStyle = '#1c0f12'; ctx.lineWidth = Math.max(4, r * 0.42); ctx.beginPath(); ctx.arc(0, 0, r - 1, 0, 6.2832); ctx.stroke();
     ctx.strokeStyle = '#7a4038'; ctx.lineWidth = Math.max(2, r * 0.18); ctx.beginPath(); ctx.arc(0, 0, r - 2, 0, 6.2832); ctx.stroke();
@@ -380,6 +426,7 @@ function drawPieces(ctx, q, P, x, foot, k) {
     const size = (6 + 8 * noise(i, q.seed + 1)) * q.sc * (w > 200 ? 1.5 : 1), sx = x + (noise(i + 1, q.seed) - 0.5) * w * 0.7;
     const vx = -40 + 230 * noise(i + 2, q.seed), t = Math.min(u, 1.2);
     const up = bounceY(h * 0.55 + (ground - foot), 130 + 200 * noise(i + 5, q.seed), 900, u, 0.35);
+    if (globalThis.I4PIXELFX) { globalThis.I4PIXELFX.chip(ctx, sx + vx * t, ground - 3 - up, ['#8a3a33', '#5b3438', '#b07a2a'][i % 3], size, t * (6 + 8 * noise(i + 7, q.seed))); continue; }
     ctx.save(); ctx.translate(sx + vx * t, ground - 3 - up); ctx.rotate(t * (6 + 8 * noise(i + 7, q.seed)));
     ctx.fillStyle = '#1c0f12'; ctx.fillRect(-size / 2 - 1, -size / 3 - 1, size + 2, size * 0.66 + 2);
     ctx.fillStyle = ['#8a3a33', '#5b3438', '#b07a2a'][i % 3]; ctx.fillRect(-size / 2, -size / 3, size, size * 0.66);
@@ -395,6 +442,7 @@ export function drawMarks(ctx, target, now, mul) {
     const size = (m.big ? 19 : 14) * (m.crit ? 1.3 : 1), turn = (m.n * 2.39996) % (Math.PI / 2);
     const inner = size * u * 0.7, outer = size * (0.55 + u * 0.6);
     ctx.globalAlpha = (1 - u * u) * (mul == null ? 1 : mul);
+    if (globalThis.I4PIXELFX) { globalThis.I4PIXELFX.spark(ctx, x, y, u, m.armored, m.big || m.crit); continue; }
     for (const pass of [[5, '#2a120c'], [3, m.armored ? '#dfe6ee' : '#ffa448']]) {
       ctx.strokeStyle = pass[1]; ctx.lineWidth = pass[0]; ctx.beginPath();
       for (let i = 0; i < 4; i++) {
@@ -685,12 +733,6 @@ function drawPuffs(ctx, q, x, foot, color) {
   }
 }
 
-function blob(ctx, x, y, r) {
-  for (let dy = -r; dy < r; dy += 2) {
-    const half = Math.round(Math.sqrt(Math.max(0, r * r - (dy + 1) * (dy + 1))) / 2) * 2;
-    if (half) ctx.fillRect(x - half, y + dy, half * 2, 2);
-  }
-}
 export function dustPuffs(e, now, vx) {
   const rig = RIG[e.type];
   if (!rig) return [];
@@ -713,10 +755,10 @@ export function drawDust(ctx, e, now, vx, zone) {
   const list = dustPuffs(e, now, vx);
   if (!list.length) return;
   const a0 = ctx.globalAlpha, col = DUSTC[zone] || DUSTC.other;
-  for (const p of list) {
-    const x = Math.round(p.x), y = Math.round(p.y);
-    ctx.globalAlpha = a0 * p.a; ctx.fillStyle = col; blob(ctx, x, y, p.r);
-    ctx.globalAlpha = a0 * p.a * 0.6; blob(ctx, x + p.r, y + 2, Math.max(2, p.r - 4));
+  for (let i = 0; i < list.length; i++) {
+    const p = list[i];
+    ctx.globalAlpha = a0 * Math.min(0.85, p.a * 1.6);   // the frames thin themselves out, so the alpha stays higher
+    drawDustCloud(ctx, col, dustSize(p.r * 3), i, p.u, p.x + p.r * 0.5, p.y + p.r);
     if (p.rear && p.r0 > 0.45) {   // a pebble thrown in a low arc
       ctx.globalAlpha = a0 * (1 - p.u); ctx.fillStyle = '#4a382c';
       ctx.fillRect(Math.round(p.x + 14 * p.u), Math.round(e.y - 4 - Math.sin(p.u * Math.PI) * (14 + p.r0 * 18)), 3, 3);

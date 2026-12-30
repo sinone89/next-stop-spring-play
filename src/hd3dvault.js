@@ -1,4 +1,4 @@
-import * as K from './hd3dstkit.js?v=0.8.6';
+import * as K from './hd3dstkit.js?v=0.15';
 const rnd = (i, k) => { const h = Math.sin(i * 127.1 + k * 311.7) * 43758.5453; return h - Math.floor(h); };
 const mat = (m, c) => Object.assign(c.slice(), { mat: m });   // a face of this colour gets the grain picture of material m (K.dress)
 const shade = (c, k) => { const o = c.map((v) => v * k); if (c.mat) o.mat = c.mat; return o; };
@@ -426,6 +426,14 @@ export function vaultFan(b, r) {
     const at = (t, d) => [Math.cos(a + t) * d, Math.sin(a + t) * d, 0];
     b.quad([at(-0.16, r * 0.14), at(-0.34, r * 0.96), at(0.30, r * 0.96), at(0.42, r * 0.22)], FACE, null, blade);
     b.quad([at(0.14, r * 0.3), at(0.14, r * 0.9), at(0.30, r * 0.96), at(0.42, r * 0.22)].map((p) => [p[0], p[1], -1]), FACE, null, back);
+    const lip = (lo, hi, d0, d1, col, z = -1.4) => b.quad([at(lo, d0), at(lo, d1), at(hi, d1), at(hi, d0)].map(p => [p[0], p[1], z]), FACE, null, col);
+    lip(-0.30, -0.25, r * 0.42, r * 0.92, shade(STEEL, 1.55));
+    lip(0.23, 0.29, r * 0.38, r * 0.9, shade(STEEL, 0.63));
+    for (let j = 0; j < 6; j++) {
+      const d = r * (0.38 + j * 0.085), t = -0.14 + rnd(i * 7 + j, 221) * 0.26;
+      lip(t, t + 0.05, d, d + r * 0.045, shade(STEEL, j % 3 ? 0.95 : 1.4), -1.6);
+    }
   }
   b.box(-r * 0.17, r * 0.17, -r * 0.17, r * 0.17, -5, -2, BRASS);
+  b.box(-r * 0.13, r * 0.13, -r * 0.13, -r * 0.08, -5.2, -5, shade(BRASS, 1.3));
 }

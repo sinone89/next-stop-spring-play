@@ -1,5 +1,6 @@
-import { treeSprite } from './hd3dwarm.js?v=0.8.6';
-import { loadPic, loadData } from './load.js?v=1';
+import { treeSprite } from './hd3dwarm.js?v=0.15';
+import { drawDustCloud, dustSize } from './dustpic.js?v=0.15';
+import { loadPic, loadData } from './load.js?v=0.15';
 import { SIDE as SW, setSideTrack, trackRange } from './sidetrack.js';
 
 const W = 1280, H = 720;
@@ -166,8 +167,9 @@ const GEN = {
     v.box(1, 0, h - 6, 3, d, h - 4, 9);
     const y0 = Math.round(k * 0.4);
     v.box(1, y0, h - 18, 3, d - y0, h - 16, 9);
-    for (const yy of [0, d - 2]) v.box(1, yy, h - 4, 3, yy + 2, h - 2, 16);
-    for (const yy of [y0, d - y0 - 2]) v.box(1, yy, h - 16, 3, yy + 2, h - 14, 16);
+    for (const yy of [0, d - 2]) v.box(1, yy, h - 4, 3, yy + 2, h - 2, AGED);
+    for (const yy of [y0, d - y0 - 2]) v.box(1, yy, h - 16, 3, yy + 2, h - 14, AGED);
+    wear(v, 9, 8, 0.28, 3); wear(v, 9, 5, 0.12, 11);
     return { vox: v, meta: { wires: [[-k, h - 3], [k, h - 3], [y0 - k, h - 15], [k - y0, h - 15]] } };
   },
   car(r, sc) {
@@ -201,7 +203,8 @@ const GEN = {
     v.box(1, 1, mh, w - 1, d - 1, mh + hh, 6);
     v.box(0, 0, mh + hh, w, d, mh + hh + 1, 6);
     const lz = mh + hh - Math.round(hh * 0.3);
-    v.box(c - 1, d - 1, lz - 2, c + 1, d, lz, r() < 0.5 ? 14 : 15);
+    rusty(v, 17);
+    v.box(c - 1, d - 1, lz - 1, c, d, lz, r() < 0.5 ? LAMP_R : LAMP_A);
     v.box(c - 1, d - 1, lz - 2 - Math.round(hh * 0.4), c + 1, d, lz - Math.round(hh * 0.4), 3);
     return { vox: v };
   },
@@ -309,8 +312,9 @@ Object.assign(GEN, {
   stake(r, sc) {
     const t = Math.max(2, Math.round(3 * sc)), h = Math.max(10, Math.round((28 + r() * 16) * sc));
     const v = new Vox(t + 6, t + 2, h); v.box(3, 1, 0, 3 + t, 1 + t, h, 9);
-    const z = Math.round(h * 0.78); v.box(0, 1, z, t + 6, 1 + t, z + 2, 8);
+    const z = Math.round(h * 0.78); v.box(0, 1, z, t + 6, 1 + t, z + 2, 9);
     if (r() < 0.6) v.box(1, 1, h - 3, 3, 1 + t, h, 22);
+    wear(v, 9, 8, 0.2, 53); wear(v, 9, 5, 0.18, 59);
     return { vox: v };
   },
   truss(r, sc) {
@@ -343,8 +347,10 @@ Object.assign(GEN, {
   lamp(r, sc) {
     const h = Math.max(30, Math.round((70 + r() * 20) * sc)), w = Math.max(8, Math.round(14 * sc)), v = new Vox(w, 4, h + 4);
     v.box(0, 1, 0, 2, 3, h, 6); v.box(0, 1, h - 2, w, 3, h, 6);
-    v.box(w - 4, 0, h - 5, w, 4, h - 2, 15); v.box(w - 3, 1, h - 6, w - 1, 3, h - 5, 14);
+    v.box(w - 4, 0, h - 5, w, 4, h - 2, 6);
     v.box(0, 0, 0, 4, 4, 2, 2);
+    rusty(v, 29);
+    v.box(w - 3, 1, h - 6, w - 1, 3, h - 5, LAMP_A);
     return { vox: v };
   },
   hill(r, sc) {
@@ -372,10 +378,10 @@ Object.assign(GEN, {
   sign(r, sc) {
     const bw = Math.max(8, Math.round(26 * sc)), bh = Math.max(5, Math.round(14 * sc)), h = Math.max(14, Math.round((44 + r() * 10) * sc)), v = new Vox(bw, 3, h + bh);
     for (const x0 of [2, bw - 4]) v.box(x0, 1, 0, x0 + 2, 2, h, 9);
-    const board = r() < 0.5 ? 16 : 21;
+    const board = r() < 0.5 ? OCHRE : SLATE;
     v.box(0, 0, h - 2, bw, 3, h - 2 + bh, board);
     v.box(1, 0, h - 1, bw - 1, 1, h - 3 + bh, 22);
-    const pick = Math.floor(r() * 3), ink = board === 16 ? 22 : 16, z0 = h - 2, mid = z0 + Math.floor(bh / 2), cx = Math.floor(bw / 2);
+    const pick = Math.floor(r() * 3), ink = board === OCHRE ? 5 : AGED, z0 = h - 2, mid = z0 + Math.floor(bh / 2), cx = Math.floor(bw / 2);
     const dot = (x, z, c) => { if (x > 0 && x < bw - 1 && z > z0 && z < z0 + bh - 1) v.box(x, 2, z, x + 1, 3, z + 1, c); };
     const half = Math.max(2, Math.floor(bh / 2) - 2);
     if (pick === 0) {          // an arrow
@@ -384,10 +390,11 @@ Object.assign(GEN, {
     } else if (pick === 1) {   // slanted stripes
       for (let x = 2; x < bw - 2; x++) for (let z = z0 + 2; z < z0 + bh - 2; z++) if ((x + z) % 7 < 3) dot(x, z, ink);
     } else {                   // a seed with its seam
-      for (let x = -half - 2; x <= half + 2; x++) for (let z = -half; z <= half; z++) if ((x * x) / ((half + 2) ** 2) + (z * z) / (half * half) <= 1) dot(cx + x, mid + z, board === 16 ? 9 : 16);
-      for (let x = -half; x <= half; x++) dot(cx + x, mid + (x > 0 ? 0 : -1), board === 16 ? 15 : 9);
+      for (let x = -half - 2; x <= half + 2; x++) for (let z = -half; z <= half; z++) if ((x * x) / ((half + 2) ** 2) + (z * z) / (half * half) <= 1) dot(cx + x, mid + z, board === OCHRE ? 9 : AGED);
+      for (let x = -half; x <= half; x++) dot(cx + x, mid + (x > 0 ? 0 : -1), board === OCHRE ? 8 : 9);
     }
     for (let i = 0; i < 7; i++) dot(1 + Math.floor(r() * (bw - 2)), z0 + 1 + Math.floor(r() * (bh - 2)), i % 2 ? 9 : board);   // flaked paint
+    wear(v, board, 10, 0.14, 41); wear(v, board, 4, 0.1, 43); wear(v, 9, 5, 0.25, 47);
     return { vox: v };
   },
   flowers(r, sc) {   // the flower field beside the line (tree-road days)
@@ -437,6 +444,15 @@ PAL.push([150, 132, 98], [118, 102, 76], [52, 104, 62], [74, 134, 78], [104, 168
   [120, 116, 108], [200, 170, 60]);
 const BLOOM0 = PAL.length;   // the four flower heads of the flower field
 PAL.push([222, 84, 70], [242, 190, 72], [238, 228, 208], [190, 130, 206]);
+const WORN0 = PAL.length, OCHRE = WORN0, SLATE = WORN0 + 1, AGED = WORN0 + 2, LAMP_R = WORN0 + 3, LAMP_A = WORN0 + 4;
+PAL.push([134, 116, 88], [92, 100, 104], [152, 142, 126], [176, 88, 68], [206, 160, 94]);
+EMIT.add(LAMP_R); EMIT.add(LAMP_A);
+function wear(v, from, to, share, seed) {
+  for (let z = 0; z < v.h; z++) for (let y = 0; y < v.d; y++) for (let x = 0; x < v.w; x++) {
+    if (v.get(x, y, z) === from && hash((x >> 1) + (y >> 1) * 97 + seed, (z >> 2) + seed * 7) < share) v.set(x, y, z, to);
+  }
+}
+const rusty = (v, seed) => { wear(v, 6, 10, 0.16, seed); wear(v, 6, 5, 0.22, seed + 1); wear(v, 6, 4, 0.07, seed + 2); };
 
 const SLOT = { zones: {}, stacks: {}, bosses: {}, flat: {}, parts: {}, trainMeta: null, ui: {}, icons: {}, dk: {}, sky: {}, skyMeta: {}, fail: 0, count: 0 };
 let LOW = false;   // v0.7.4 ?q=low: drop the far prop lanes and the front lane
@@ -545,7 +561,7 @@ export function drawSkyDrift(zid, off, t) {
   const dr = D.BG.drift, S = driftSprites(zid); if (!S || !ctx || LOW) return false;
   ctx.imageSmoothingEnabled = true;
   const put = (img, y, sp, al) => {
-    const w = img.width; let x = -((((off * sp + t * dr.wind * sp) % w) + w) % w);
+    const w = img.width; let x = -((((-(off * sp + t * dr.wind * sp)) % w) + w) % w);
     ctx.globalAlpha = al; for (; x < W; x += w) ctx.drawImage(img, Math.round(x), y); st.DC++;
   };
   put(S.hi, dr.y1, dr.sp1, dr.a1); put(S.lo, dr.y2, dr.sp2, dr.a2);
@@ -632,7 +648,7 @@ export function drawSkyBands(zid, off, tint, night, K) {
     const meta = SLOT.skyMeta[name], sp = meta && typeof meta.speed_hint === 'number' ? meta.speed_hint : fb;
     if (name === 'band_high') {
       const img = soft(tintedBand(name, zid, tint)), imf = soft(tintedBand(name, zid, tint, true)), w = img.width, L = highLayout(w, K);
-      const sh = ((off * sp) % L.period + L.period) % L.period;
+      const sh = ((-off * sp) % L.period + L.period) % L.period;
       for (let rep = -1; rep <= 1; rep++) for (const it of L.items) {
         const x = Math.round(it.x - sh + rep * L.period); if (x > W || x + w < 0) continue;
         ctx.drawImage(it.flip ? imf : img, x, y); st.DC++;
@@ -640,14 +656,14 @@ export function drawSkyBands(zid, off, tint, night, K) {
       continue;
     }
     if (name === 'band_cumulus' && K.puffs) {
-      const L = puffDeal(zid, tint, K.feather || 30), sh = ((off * sp) % L.period + L.period) % L.period;
+      const L = puffDeal(zid, tint, K.feather || 30), sh = ((-off * sp) % L.period + L.period) % L.period;
       for (let rep = -1; rep <= 1; rep++) for (const it of L.items) {
         const x = Math.round(it.x - sh + rep * L.period); if (x > W || x + it.img.width < 0) continue;
         ctx.drawImage(it.img, x, y + it.dy); st.DC++;
       }
       continue;
     }
-    const img = soft(tintedBand(name, zid, tint)), w = img.width; let x = -((((off * sp) % w) + w) % w);
+    const img = soft(tintedBand(name, zid, tint)), w = img.width; let x = -((((-off * sp) % w) + w) % w);
     for (; x < W; x += w) { ctx.drawImage(img, Math.round(x), y); st.DC++; }
   }
   return true;
@@ -668,7 +684,7 @@ export function drawFarArtAt(zid, off, bottomY) {
   const a = SLOT.dk[zid]; if (!a || !a.far || !ctx) return false;
   const k = (D.BG.art.farScale | 0) || 2, w = a.far.width * k, h = a.far.height * k, y = Math.round(bottomY - h);
   ctx.imageSmoothingEnabled = false;
-  let x = -((((off % w) + w) % w)); for (; x < W; x += w) { ctx.drawImage(a.far, 0, 0, a.far.width, a.far.height, Math.round(x), y, w, h); st.DC++; }
+  let x = -((((-off % w) + w) % w)); for (; x < W; x += w) { ctx.drawImage(a.far, 0, 0, a.far.width, a.far.height, Math.round(x), y, w, h); st.DC++; }
   return true;
 }
 const softTop = new WeakMap();
@@ -686,7 +702,7 @@ export function drawFarArt(zid, off, soft) {
   const src = soft ? fadeTop(a.far, soft) : a.far;
   const k = (D.BG.art.farScale | 0) || 2, w = a.far.width * k, h = a.far.height * k, y = Math.round(V.hz + D.BG.art.farDy - h);
   ctx.imageSmoothingEnabled = false;
-  let x = -((((off % w) + w) % w)); for (; x < W; x += w) { ctx.drawImage(src, 0, 0, a.far.width, a.far.height, Math.round(x), y, w, h); st.DC++; }
+  let x = -((((-off % w) + w) % w)); for (; x < W; x += w) { ctx.drawImage(src, 0, 0, a.far.width, a.far.height, Math.round(x), y, w, h); st.DC++; }
   return true;
 }
 
@@ -1173,11 +1189,11 @@ export const plantY = () => yAt(B.plant.s);
 export function drawLinesAsh() {
   for (const [from, to, a] of B.speedLine.tail) {   // l.x = the front, on the right: a faint long tail and a bright head, so one still picture already tells the way it blows
     ctx.fillStyle = 'rgba(236,226,206,' + a + ')'; ctx.beginPath();
-    for (const l of lines) if (l.on) ctx.rect(Math.round(l.x - l.len * (1 - from)), Math.round(l.y), Math.round(l.len * (to - from)), 1);
+    for (const l of lines) if (l.on) ctx.rect(Math.round((l.x - l.len * (1 - from)) / 2) * 2, Math.round(l.y / 2) * 2, Math.max(2, Math.round(l.len * (to - from) / 2) * 2), 2);
     ctx.fill();
   }
   ctx.fillStyle = 'rgba(205,196,182,0.6)'; ctx.beginPath();
-  for (const a of ash) { const sz = a.s > 1.2 ? 2 : 1; ctx.rect(Math.round(a.x), Math.round(a.y), sz, sz); }
+  for (const a of ash) ctx.rect(Math.round(a.x / 2) * 2, Math.round(a.y / 2) * 2, 2, 2);
   ctx.fill(); st.DC += 2;
 }
 export function drawPuffs(only) {
@@ -1191,13 +1207,17 @@ export function drawPuffs(only) {
   const was = ctx.globalAlpha;
   for (const p of puffs) {
     if (only && !p[only]) continue;
-    const a = p.a * (p.life / p.max), s = Math.max(2, Math.round(p.r * 0.7)), x = Math.round(p.x), y = Math.round(p.y);
-    ctx.fillStyle = rgb(p.col, 1); ctx.globalAlpha = was * a;
-    ctx.fillRect(x - Math.round(p.r * 0.6), y - Math.round(p.r * 0.3), s, s); ctx.fillRect(x + Math.round(p.r * 0.4), y - Math.round(p.r * 0.5), s, s);
-    ctx.fillRect(x, y - Math.round(p.r), s, s); ctx.fillRect(x + Math.round(p.r * 0.8), y, s, s);
+    cloud(p, p.col, was * Math.min(0.9, p.a * Math.min(1, (p.life / p.max) * 1.6) * 1.25));
     st.DC++;
   }
   ctx.globalAlpha = was;
+}
+const hexes = new Map();
+function cloud(p, col, alpha) {
+  let hex = hexes.get(col);
+  if (!hex) { hex = '#' + col.map((v) => (v | 0).toString(16).padStart(2, '0')).join(''); hexes.set(col, hex); }
+  ctx.globalAlpha = alpha;
+  drawDustCloud(ctx, hex, dustSize(p.r * 3.4), p.n, 1 - p.life / p.max, p.x, p.y + p.r * 0.6);
 }
 const LEAN_PAD = 16;
 let leanC = null, leanX = null;
@@ -1228,30 +1248,21 @@ export function topRow(img, sx, sy, sw, sh) {
   m[key] = row; return row;
 }
 
+let puffN = 0;
 function puff(x, y, r, life, fs, opt) {
   const roll = !!(opt && opt.roll); let n = 0;
   for (const p of puffs) if (!p.roll === !roll) n++;
   if (n >= (roll ? B.wake.rollCap : B.wake.cap)) return;   // the long rolling dust has its own room: it never starves the wake and foot dust
-  puffs.push(Object.assign({ x, y, r, life, max: life, fs, vx: 0, vy: -6, grow: 10, col: [150, 140, 128], a: 0.55, swirl: 0 }, opt || {}));
+  puffs.push(Object.assign({ x, y, r, n: (puffN = (puffN + 1) % 3), life, max: life, fs, vx: 0, vy: -6, grow: 10, col: [150, 140, 128], a: 0.55, swirl: 0 }, opt || {}));
 }
 export function footDust(x, y, row, share) { puff(x, y, 2 + FXR() * 2, 0.32 + FXR() * 0.15, share || sAt(y), { foot: row || 0 }); }
-const dustPics = new Map();   // stage3 na2: each puff is three small squares; stamp a cached picture of them instead of filling a path every frame
+const FOOT_DUST = [178, 142, 112];
 export function drawFootDust(row, strong) {
-  const was = ctx.globalAlpha, col = rgb([178, 142, 112], 1);
+  const was = ctx.globalAlpha;
   for (const p of puffs) {
     if (p.foot !== row) continue;
-    const s = Math.max(2, Math.round(p.r * 0.7)), x = Math.round(p.x), y = Math.round(p.y);
-    const x1 = Math.round(p.r * 0.4), y1 = Math.round(p.r * 0.5), x2 = Math.round(p.r * 1.4), y2 = Math.round(p.r * 0.8), x3 = Math.round(p.r), top = Math.max(y1, y2);
-    const key = s + '|' + x1 + '|' + y1 + '|' + x2 + '|' + y2 + '|' + x3 + '|' + col;
-    let c = dustPics.get(key);
-    if (!c) {
-      c = document.createElement('canvas'); c.width = Math.max(x2, x3) + s; c.height = top + s;
-      const cx = c.getContext('2d'); cx.fillStyle = col;
-      cx.fillRect(x1, top - y1, s, s); cx.fillRect(x2, top - y2, s, s); cx.fillRect(x3, top, s, s);
-      dustPics.set(key, c);
-    }
-    ctx.globalAlpha = was * Math.min(strong ? 0.9 : 0.8, p.a * (strong ? 1.75 : 1.3) * (p.life / p.max));
-    ctx.drawImage(c, x, y - top); st.DC++;
+    cloud(p, FOOT_DUST, was * (strong ? 0.75 : 0.55) * Math.min(1, (p.life / p.max) * 1.6));
+    st.DC++;
   }
   ctx.globalAlpha = was;
 }

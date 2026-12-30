@@ -463,15 +463,18 @@ const SMALL = {
 let atlas = null;
 export function smallAtlas() {
   if (atlas) return atlas;
-  const A = sheet(512, 128), cells = {};
+  const A = sheet(512, 256), cells = {};
   let x = 0, y = 0, row = 0;
-  Object.entries(SMALL).forEach(([name, [w, h, paint]], i) => {
+  Object.entries(SMALL).forEach(([name, [w, h, paint]], i) => { for (let variant = 0; variant < 3; variant++) {
     if (x + w + 2 > 512) { x = 0; y += row + 2; row = 0; }
-    const P = sheet(w, h); paint(P, seeded(500 + i * 19));
+    const P = sheet(w, h), r = seeded(500 + i * 19 + variant * 197); paint(P, r);
+    P.x.globalCompositeOperation = 'source-atop';
+    for (let j = 0; j < w * h / 50; j++) P.rect(r() * w, r() * h, 1 + Math.floor(r() * 3), 1, j % 3 ? 'rgba(40,33,35,0.15)' : 'rgba(182,151,112,0.13)');
+    P.x.globalCompositeOperation = 'source-over';
     A.x.drawImage(P.c, x, y);
-    cells[name] = { x, y, w, h, c: P.c };
+    cells[name + (variant ? '_' + variant : '')] = { x, y, w, h, c: P.c };
     x += w + 2; row = Math.max(row, h);
-  });
+  } });
   return (atlas = { c: A.c, cells });
 }
 
@@ -795,11 +798,12 @@ export function dunes({ W, H, seed, n, c, ripple }) {
 export function park(W, H, sand) {
   const P = sheet(W, H), r = seeded(808), TAU = Math.PI * 2;
   const DK = '#46362f', MD = '#66493a', LT = '#9a7156';
-  const beam = (x0, y0, x1, y1, th = 3) => { P.line(x0, y0, x1, y1, MD, th); P.line(x0, y0, x1, y1, LT, 1); };
+  const beam = (x0, y0, x1, y1, th = 3) => { P.line(x0 + 1, y0 + 1, x1 + 1, y1 + 1, DK, th + 1); P.line(x0, y0, x1, y1, MD, th); P.line(x0, y0, x1, y1, LT, 1); };
   const track = (x) => H - 62 - 52 * Math.exp(-(((x - 420) / 50) ** 2)) - 74 * Math.exp(-(((x - 590) / 42) ** 2)) - 6 * Math.sin(x * 0.03);
   for (let x = 300; x < W - 6; x += 24) {
     const y = track(x), nx = x + 24, ny = track(nx);
     P.line(x, y, x, H, DK, 2);
+    P.line(x - 1, y + 4, x - 1, H, MD, 1); P.rect(x - 2, y + 3, 4, 3, LT);
     for (let q = y + 4; q < H - 20; q += 26) { P.line(x, q, nx, Math.max(ny + 4, q + 22), DK, 1); P.line(x, q + 22, nx, Math.max(ny + 4, q), DK, 1); }
   }
   for (let x = 292; x < W - 4; x += 4) {
@@ -823,6 +827,11 @@ export function park(W, H, sand) {
     }
   }
   for (let x = -46; x <= 46; x += 10) P.rect(cx2 + x, base2, 7, 5 + (Math.abs(x) % 20 ? 3 : 0), '#673c36');
+  for (let y = top2 + 9; y < base2 - 3; y += 7) {
+    const half = (y - top2) * 0.92;
+    P.line(cx2 - half + 3, y, cx2 + half - 3, y + 3, 'rgba(58,37,35,0.20)');
+    P.rect(cx2 - half + 4, y - 1, 4, 1, '#b3a088');
+  }
   beam(cx2, top2, cx2, top2 - 20, 2); P.rect(cx2 + 2, top2 - 20, 12, 6, '#8d4c40');
   const cx = 168, cy = H - 92, R = 136;
   const at = (a, rad) => [cx + Math.cos(a) * rad, cy + Math.sin(a) * rad];
@@ -847,10 +856,17 @@ export function park(W, H, sand) {
     const [x, y] = at(a, R), col = cars[i % 3], tilt = i === 3 ? 4 : 0;
     P.line(x, y, x + tilt, y + 8, DK, 1);
     P.rect(x - 9 + tilt, y + 8, 19, 4, DK); P.rect(x - 7 + tilt, y + 12, 15, 9, DK); P.rect(x - 8 + tilt, y + 19, 17, 5, col); P.rect(x - 8 + tilt, y + 19, 8, 2, LT);
+    P.rect(x + 5 + tilt, y + 19, 4, 5, MD); P.rect(x - 8 + tilt, y + 23, 17, 1, DK); P.rect(x - 5 + tilt, y + 12, 1, 6, MD);
   }
   beam(cx, cy, cx - 62, H, 5); beam(cx, cy, cx + 58, H, 5); beam(cx - 40, cy + 58, cx + 37, cy + 58, 3);
   for (let y = -9; y <= 9; y++) { const half = Math.round(Math.sqrt(81 - y * y)); P.rect(cx - half, cy + y, half * 2, 1, y < -2 ? LT : MD); }
   P.rect(cx - 3, cy - 3, 6, 6, DK);
+  for (let i = 0; i < 40; i++) {
+    const a = i / 40 * TAU - Math.PI; if (gone(a)) continue;
+    const [x, y] = at(a, i % 2 ? R : R - 14);
+    P.rect(x - 1, y - 1, 4, 3, '#765140'); P.dot(x, y, '#b08a68');
+    if (i % 3 === 0) P.line(x + 1, y + 2, x + 1, y + 5, '#5a3c32');
+  }
   const drift = [[0, 10], [50, 44], [115, 86], [180, 62], [240, 48], [330, 58], [400, 34], [470, 48], [560, 26], [W, 6]];
   const level = (x) => { let i = 1; while (i < drift.length - 1 && drift[i][0] < x) i++; const [x0, h0] = drift[i - 1], [x1, h1] = drift[i], t = (x - x0) / (x1 - x0); return h0 + (h1 - h0) * t * t * (3 - 2 * t); };
   const lee = sand.shade.map((v, i) => Math.round((v + sand.mid[i]) / 2)), lip = sand.rim.map((v, i) => Math.round((v + sand.lit[i]) / 2));
@@ -1084,6 +1100,21 @@ function brush(P, r, x, y) {   // a dry bush: a few brown-grey twigs (nothing gr
   for (let i = 0; i < 7; i++) { const a = -Math.PI * (0.12 + 0.76 * r()), l = 3 + r() * 4; P.line(x, y, x + Math.cos(a) * l, y + Math.sin(a) * l, i % 3 ? '#5a463c' : '#8d7860'); }
 }
 
+export function gorgeRock() {
+  const P = sheet(64, 64), r = seeded(219);
+  P.rect(0, 0, 64, 64, '#ededed');
+  for (let i = 0; i < 28; i++) {
+    const x = 4 + r() * 54, y = 4 + r() * 54, w = 3 + r() * 12;
+    P.rect(x, y, w, 2, i % 3 ? '#c8c8c8' : '#f8f8f8');
+    P.rect(x + 2, y + 2, Math.max(2, w - 3), 2, '#b8b8b8');
+  }
+  for (let i = 0; i < 90; i++) {
+    const x = 4 + r() * 56, y = 4 + r() * 56;
+    P.rect(x, y, 1 + Math.floor(r() * 2), 1, i % 3 ? '#d5d5d5' : '#a8a8a8');
+  }
+  P.rect(0, 0, 3, 3, '#ffffff');   // untextured faces in the same mesh sample (0, 0)
+  return P.c;
+}
 export function gorgeFloor() {
   const P = sheet(256, 256), r = seeded(211), base = [86, 58, 56];
   P.rect(0, 0, 256, 256, rgb(base));
@@ -1824,7 +1855,7 @@ export function canyonSky(x, W, hz, off, t, noSun) {
   x.fillStyle = g; x.fillRect(0, 0, W, hz + 2);
   x.fillStyle = '#bda3a8'; x.fillRect(0, hz + 2, W, 720 - hz);
   const { x: sx, y: sy } = SKY_SUN;
-  const tile = (c, o, y, k) => { const w = c.width * k; for (let px = -(((o % w) + w) % w); px < W; px += w) x.drawImage(c, Math.round(px), y, w, c.height * k); };
+  const tile = (c, o, y, k) => { const w = c.width * k; for (let px = -(((-o % w) + w) % w); px < W; px += w) x.drawImage(c, Math.round(px), y, w, c.height * k); };
   if (!noSun) {
     const halo = x.createRadialGradient(sx, sy, 10, sx, sy, 300);
     halo.addColorStop(0, 'rgba(255,236,200,0.95)'); halo.addColorStop(0.2, 'rgba(255,208,158,0.5)'); halo.addColorStop(1, 'rgba(255,200,150,0)');
@@ -1833,7 +1864,7 @@ export function canyonSky(x, W, hz, off, t, noSun) {
   }
   tile(skyPlates.high, off * 0.05 + t * 3, 4, 2);
   tile(skyPlates.far, off * 0.09, hz - 74, 1);
-  tile(skyPlates.low, off * 0.1 + t * 8 + 260, Math.round(hz * 0.2), 2);
+  tile(skyPlates.low, off * 0.1 + t * 8 - 260, Math.round(hz * 0.2), 2);
   if (!noSun) {   // shafts of light breaking through the torn cloud
     x.save(); x.globalCompositeOperation = 'screen';
     for (const [slope, wide, a] of [[0.42, 34, 0.13], [0.92, 58, 0.1], [1.7, 40, 0.085]]) {
@@ -1842,5 +1873,5 @@ export function canyonSky(x, W, hz, off, t, noSun) {
     }
     x.restore();
   }
-  tile(skyPlates.near, off * 0.17 + 700, hz - 40, 1);
+  tile(skyPlates.near, off * 0.17 - 700, hz - 40, 1);
 }

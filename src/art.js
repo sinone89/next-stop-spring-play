@@ -1,6 +1,6 @@
 
 import { markDots, put } from './dots.js';
-import { loadPic, loadData } from './load.js?v=1';
+import { loadPic, loadData } from './load.js?v=0.15';
 
 export const A = { on: false, it: {}, dmg: null, pieces: {}, fail: [], count: 0, img: {}, gear: {} };   // img: plain pictures (v0.7.6), gear: aimable gear heads
 

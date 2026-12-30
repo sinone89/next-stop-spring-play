@@ -1,5 +1,5 @@
-import * as ART from './hd3dart.js?v=0.8.6';
-import * as K from './hd3dstkit.js?v=0.8.6';
+import * as ART from './hd3dart.js?v=0.15';
+import * as K from './hd3dstkit.js?v=0.15';
 
 export const BAYS = 8;
 export const artReady = K.ready;   // the station pieces: without them the insides are painted bare

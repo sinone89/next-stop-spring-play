@@ -72,7 +72,8 @@
     let cv = puffs.get(key);
     if (cv) return cv;
     const n = r * 2 + 1, tones = SOFT[kind], seed = v * 17 + r;
-    cv = document.createElement('canvas'); cv.width = cv.height = n * 3;
+    const unit = kind === 'dust' ? 2 : 3;
+    cv = document.createElement('canvas'); cv.width = cv.height = n * unit;
     const g = cv.getContext('2d');
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
       const dx = (i - r) / (r + 0.3), dy = (j - r) / (r + 0.3);
@@ -80,19 +81,19 @@
       if (dens < 0.06 || (dens < 0.2 && (i + j) % 2)) continue;
       const lit = kind === 'fire' ? (dens - 0.5) * 1.8 + (vnoise(i / 1.7, j / 1.7, seed + 5) - 0.5) : -dx * 0.35 - dy * 0.75 + (vnoise(i / 1.8, j / 1.8, seed + 5) - 0.5) * 1.3;
       g.fillStyle = rgb(tones[lit > 0.3 ? 2 : lit > -0.15 ? 1 : 0], dens > 0.45 ? 0.96 : dens > 0.22 ? 0.72 : 0.45);
-      g.fillRect(i * 3, j * 3, 3, 3);
+      g.fillRect(i * unit, j * unit, unit, unit);
     }
     puffs.set(key, cv);
     return cv;
   }
   function soft(c, kind, x, y, rad, a, v) {
     if (a <= 0.02) return;
-    const want = rad / 3;
+    const unit = kind === 'dust' ? 2 : 3, want = rad / unit;
     let r = SIZES[0];
     for (const z of SIZES) if (Math.abs(z - want) < Math.abs(r - want)) r = z;
     const cv = puffSprite(kind, r, v & 3), half = cv.width / 2;
     c.globalAlpha = clamp(a, 0, 1);
-    c.drawImage(cv, Math.round((x - half) / 3) * 3, Math.round((y - half) / 3) * 3);
+    c.drawImage(cv, Math.round((x - half) / unit) * unit, Math.round((y - half) / unit) * unit);
     c.globalAlpha = 1;
   }
   function chip(c, x, y, w, h, color) {
@@ -314,6 +315,19 @@
 
   function chain(c, ax, ay, x, y, sag) {
     const mx = (ax + x) / 2, my = (ay + y) / 2 + sag, pts = [ax, ay, mx, my, x, y];
+    if (root.I4PIXELFX) {
+      const n = Math.max(1, Math.ceil(Math.hypot(x - ax, y - ay) / 10));
+      for (let i = 0; i <= n; i++) {
+        const k = i / n, u = 1 - k, px = u * u * ax + 2 * u * k * mx + k * k * x, py = u * u * ay + 2 * u * k * my + k * k * y;
+        const turn = Math.atan2(u * (my - ay) + k * (y - my), u * (mx - ax) + k * (x - mx)), co = Math.cos(turn), si = Math.sin(turn);
+        for (let pass = 0; pass < 2; pass++) for (let d = -1; d <= 1; d++) {
+          const xx = Math.round((px + co * d * 2) / 2) * 2, yy = Math.round((py + si * d * 2) / 2) * 2;
+          if (!pass) { c.fillStyle = '#382f30'; c.fillRect(xx - 2, yy - 2, 4, 4); }
+          else { c.fillStyle = d < 0 ? '#c9b79b' : i % 2 ? '#958678' : '#ad9980'; c.fillRect(xx, yy, 2, 2); }
+        }
+      }
+      return;
+    }
     c.lineCap = 'round';
     stroke(c, 'rgba(255,70,40,0.24)', 24, pts);
     stroke(c, DARK, 8, pts);
