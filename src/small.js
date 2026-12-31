@@ -1,5 +1,5 @@
 
-import { loadPic, loadData } from './load.js?v=0.15';
+import { loadPic, loadData } from './load.js?v=0.18';
 
 export const SMALL = { on: false, set: {} };
 const K = 0.5;                       // art px -> screen units

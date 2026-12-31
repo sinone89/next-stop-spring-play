@@ -25,7 +25,7 @@
     return loading;
   }
   /** 싸움이 끝나면 놓아준다 */
-  function release() { meta = null; loading = null; sheets = []; artBytes = 0; }
+  function release() { meta = null; loading = null; sheets = []; artBytes = 0; farArt = {}; }
 
   const R = () => root.I4RAID;
   const attack = (o, id) => R().attackOf(o, id);
@@ -87,6 +87,31 @@
       ctx.ellipse((x0 + x1) / 2, 453, (x1 - x0) / 2 + pad, 11 + pad * 0.3, 0, 0, Math.PI * 2);
       ctx.fill();
     }
+  }
+
+  const FAR = { dx: 30, dy: -9, top: 392, tint: 'rgba(10,4,8,0.34)' };
+  const UNDER = { end: [1262, 1508], howitzer: [1068, 1256], missile: [924, 1052], engine: [650, 888] };   // 바퀴가 놓인 폭
+  let farArt = {};   // darkened wheel frames, made once per name
+  function farWheel(name) {
+    if (name in farArt) return farArt[name];
+    const f = meta.frames[name], doc = root.document;
+    if (!f || !doc) return null;
+    const b = baseOf(name), cut = Math.max(0, FAR.top - (b[1] - f[6]));   // only the wheel rows, not the bits drawn over the car
+    const c = doc.createElement('canvas'); c.width = f[3]; c.height = f[4] - cut;
+    const g = c.getContext('2d');
+    g.drawImage(sheets[f[0]], f[1], f[2] + cut, f[3], f[4] - cut, 0, 0, f[3], f[4] - cut);
+    g.globalCompositeOperation = 'source-atop'; g.fillStyle = FAR.tint; g.fillRect(0, 0, c.width, c.height);
+    return (farArt[name] = { c, x: b[0] - f[5], y: b[1] - f[6] + cut });
+  }
+  function underside(ctx, car, name, dx, dy) {
+    const x = UNDER[car][0] + dx, w = UNDER[car][1] - UNDER[car][0];
+    if (x > 1290) return;
+    ctx.fillStyle = 'rgba(24,11,17,0.82)'; ctx.fillRect(x, 396 + dy, w, 32);
+    ctx.fillStyle = 'rgba(24,11,17,0.42)'; ctx.fillRect(x, 428 + dy, w, 8);
+    ctx.fillStyle = '#3b252c'; ctx.fillRect(x, 415 + dy, w, 6);
+    ctx.fillStyle = '#6b474b'; ctx.fillRect(x, 415 + dy, w, 1);
+    const f = farWheel(name);
+    if (f) ctx.drawImage(f.c, f.x + dx + FAR.dx, f.y + dy + FAR.dy);
   }
 
   function brokenPose(o, p, head) {
@@ -175,6 +200,7 @@
     const wh = Math.floor(t * 24) % 6, F = o.parts.furnace;
     ctx.save(); ctx.imageSmoothingEnabled = false;
     for (const c of CARS) shadow(ctx, BEDS[c][0] + dx, BEDS[c][1] + dx);
+    for (const c of CARS) underside(ctx, c, 'wh_' + c + '_' + wh, dx, 0);   // all first, so no far wheel lands on a neighbour
     for (let i = 0; i < 4; i++) {
       const c = CARS[i];
       put(ctx, 'car_' + c, dx, bob[i]);
@@ -237,6 +263,7 @@
       const off = x0 + Math.round(gone[c] || 0), bob = s > 0 ? 2 : [0, 1, 0, -1][(Math.floor(t * 8) + i) % 4];
       if (BEDS[c][0] + off > 1290) return;
       shadow(ctx, BEDS[c][0] + off, BEDS[c][1] + off);
+      underside(ctx, c, 'wh_' + c + '_' + (s > 0 ? 0 : wh), off, s > 0 ? 2 : 0);
       put(ctx, 'car_' + c, off, bob);
       put(ctx, 'wh_' + c + '_' + (s > 0 ? 0 : wh), off, s > 0 ? 2 : 0);
       const weapon = c === 'howitzer' ? 'gun_dead3' : c === 'missile' ? 'mis_dead3' : c === 'engine' ? 'tur_dead3' : null;

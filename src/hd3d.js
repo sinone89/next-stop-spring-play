@@ -13,12 +13,12 @@ export function geo(hz) {
   return { hz, d, s, zRail, zNear, zPeople, zFar, zFarRail, deckY, rowZ, scr, world };
 }
 
-import * as ART from './hd3dart.js?v=0.15';
-import * as ST from './hd3dstation.js?v=0.15';
-import * as TNM from './hd3dtunnelmesh.js?v=0.15';
-import * as VA from './hd3dvault.js?v=0.15';
-import * as HUBC from './hd3dhub.js?v=0.15';
-import * as WM from './hd3dwarm.js?v=0.15';
+import * as ART from './hd3dart.js?v=0.18';
+import * as ST from './hd3dstation.js?v=0.18';
+import * as TNM from './hd3dtunnelmesh.js?v=0.18';
+import * as VA from './hd3dvault.js?v=0.18';
+import * as HUBC from './hd3dhub.js?v=0.18';
+import * as WM from './hd3dwarm.js?v=0.18';
 import { SIDE } from './sidetrack.js';
 const hash = (a, b) => { let h = (a * 374761393 + b * 668265263) | 0; h = (h ^ (h >>> 13)) * 1274126177; return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
 const norm = (v) => { const l = Math.hypot(...v) || 1; return v.map((x) => x / l); };
@@ -697,6 +697,7 @@ function frontCar3d(g, img, sx, sy, spec, fit = null, size = null) {
 }
 
 const PITCH = 471;
+const FAR_DX = 22, FAR_DY = 4, FAR_TINT = [0.66, 0.66, 0.74];
 const CLUTTER = 4800;
 function clutterMesh(zBack, avg, grassy) {
   const b = new Builder(), gy = CAM.groundY, col = (k, r = 1, gr = 1, bl = 1) => [Math.min(1, avg[0] / 255 * k * r), Math.min(1, avg[1] / 255 * k * gr), Math.min(1, avg[2] / 255 * k * bl)];
@@ -1231,6 +1232,7 @@ function dropScene(b) {
   for (const k of ['parts']) if (b[k]) for (const p of b[k]) freePlate(p);
   for (const k of ['ground', 'shoulder', 'bankTop', 'bankFront', 'clutter', 'small', 'sleepers', 'smear', 'rails', 'joints', 'grass', 'deck', 'puff', 'rags']) free(b[k]);
   for (const m of b.under || []) free(m);
+  for (const m of b.gear || []) free(m);
   for (const it of b.pass || []) free(it.m);
   for (const m of Object.values(b.bridge || {})) free(m);
   for (const T of [b.tunnel, b.join]) if (T) tun().dispose(T);
@@ -1443,6 +1445,9 @@ function buildScene(g, F) {
     out.wheel = keep(plate(g, w, wx, wy, g.zRail, 5));
     out.wheelFast = keep(plate(g, spunWheel(w), wx, wy, g.zRail, 5));
     out.wheelAxle = g.world(640, out.wheelCy, g.zRail);
+    out.farZ = 14;
+    out.farY = g.world(640, out.wheelCy - FAR_DY, g.zRail + out.farZ)[1] - out.wheelAxle[1];
+    out.farK = 1 / g.s(g.zRail + out.farZ);
     const bg = T.bogieImg, zb = g.zNear + 3;
     out.bogie = keep(plate(g, bg, Math.round(640 - bg.width / 2), Math.round(out.wheelCy - T.bogieTopOff), zb, 8));
     out.kR = kR;
@@ -1453,6 +1458,12 @@ function buildScene(g, F) {
       if (!fb) return null;
       const x = T.x - PITCH * i;
       return underMesh(g, bot, x + fb.meta.bogie_centres_x[0], x + fb.meta.bogie_centres_x[1], !!F.train3d);
+    });
+    out.gear = [0, 1, 2, 3].map((i) => {
+      const fb = i ? T.fronts[(i - 1) % 2] : tb;
+      if (!fb) return null;
+      const x = T.x - PITCH * i, x0 = x + fb.meta.bogie_centres_x[0] - R - 22, x1 = x + fb.meta.bogie_centres_x[1] + R + 22;
+      return gearMesh(g, x0, x1, out.wheelCy, R);
     });
     out.puff = (() => { const q = new Builder(); q.quad([[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0]], [0, 0, -1], null); return mesh(q); })();
     if (F.train3d) {   // the tail car in real depth replaces the flat one's body, far rail and deck top
@@ -1477,6 +1488,17 @@ function buildScene(g, F) {
     });
   }
   built = Object.assign(out, { key: sceneKeyOf(F) });
+}
+
+function gearMesh(g, x0, x1, cy, R) {
+  const b = new Builder();
+  const box = (sy0, sy1, z, col, top) => {
+    const [X0, Y0] = g.world(x0, sy0, z), [X1, Y1] = g.world(x1, sy1, z);
+    b.box(X0, X1, Y0, Y1, z, z + 2, col, top);
+  };
+  box(cy - R + 6, cy + R * 0.66, g.zRail + 30, [0.07, 0.07, 0.10], [0.07, 0.07, 0.10]);   // shade
+  box(cy + 6, cy + 11, g.zRail + 11, [0.24, 0.26, 0.31], [0.40, 0.44, 0.50]);             // axle
+  return mesh(b);
 }
 
 function underMesh(g, bot, c0, c1, tidy) {
@@ -1721,7 +1743,7 @@ function painterOf() {
   painter = false;
   if (typeof Worker !== 'function' || typeof OffscreenCanvas !== 'function') return painter;
   try {
-    painter = new Worker('src/floorpaint.js?v=0.15', { type: 'module' });
+    painter = new Worker('src/floorpaint.js?v=0.18', { type: 'module' });
     painter.onmessage = (e) => {
       const { key, out } = e.data;
       if (key.startsWith('valley|')) { valleyMade.set(key, out); return; }   // bitmaps: drawn as they are
@@ -2024,17 +2046,16 @@ export function render(F) {
         }
       };
       const wheels = (car, dx, dips) => {
-        const kR = built.kR, FAR = [0.45, 0.45, 0.5];
+        const kR = built.kR, ax = built.wheelAxle, W = (F.speed || 0) > SPIN_V ? built.wheelFast : built.wheel;
+        const fz = built.farZ, fy = built.farY, fk = built.farK;
+        if (built.gear[car.i]) draw(P, built.gear[car.i], { view: trView(0), off: [dx / g.s(g.zRail + 30), 0, 0] });
         for (let j = 0; j < car.wheelX.length; j++) {
           const sx = T.x + car.wheelX[j] - PITCH * car.i + dx, dip = dips ? dips[j < 2 ? 0 : 1] : 0;
-          const X = (sx - 640) * kR, ax = built.wheelAxle;
           const rot = [-F.trainX / T.hubR, ax[0], ax[1]];
-          const clip = !sh && built.t3 && car === F.tail;
-          if (clip) { gl.enable(gl.SCISSOR_TEST); gl.scissor(0, 0, ww, Math.round((720 - built.t3.y - 1) * wh / 720)); }
-          const W = (F.speed || 0) > SPIN_V ? built.wheelFast : built.wheel;
-          plateDraw(W, { view: trView(dip), off: [X, 0, g.zFarRail - g.zRail], rot, tint: FAR });
-          if (clip) gl.disable(gl.SCISSOR_TEST);
-          plateDraw(W, { view: trView(dip), off: [X, 0, -1], rot, tint: ONE });
+          if (!sh) { gl.enable(gl.SCISSOR_TEST); gl.scissor(0, 0, ww, Math.round((720 - built.wheelCy + 4) * wh / 720)); }
+          plateDraw(W, { view: trView(dip), off: [(sx + FAR_DX - 640) * fk, fy, fz], rot, tint: FAR_TINT });
+          if (!sh) gl.disable(gl.SCISSOR_TEST);
+          plateDraw(W, { view: trView(dip), off: [(sx - 640) * kR, 0, -1], rot, tint: ONE });
         }
       };
       const bogies = (car, dx, dips, sway) => {

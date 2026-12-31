@@ -2,64 +2,56 @@
   'use strict';
   const LOOP = 6;              // seconds; every wave fits it, so the loop has no jump
   const PAD = 22;              // room around the picture for the sway (picture pixels)
-  const RISE = 4.8, LEAN = 2.4;
+  const RISE = 2, LEAN = 0;
   const AMP_MAX = 8;           // sway weights are stored as amp / AMP_MAX
-  const GREEN = [235, 255, 160], VIOLET = [224, 180, 255], CYAN = [190, 250, 255], AMBER = [255, 214, 150];
+  const VIOLET = [224, 180, 255], CYAN = [190, 250, 255], AMBER = [255, 214, 150];
 
   const WHO = {
     hordea: {
-      off: 0, breath: [190, 335],
-      pony: { root: [172, 38], reach: 150, swing: 9, lift: 5.5,
-        area: [[-16, 80], [20, 40], [86, 36], [118, -12], [172, -16], [178, 34], [168, 84], [160, 108], [154, 136], [138, 160], [104, 208], [46, 208], [14, 184], [-16, 160]],
-        keep: [[155, 105], [215, 104], [215, 220], [110, 220], [123, 172], [134, 150], [148, 139], [154, 126]] },
-      strap: { from: 296, to: 392, swing: 2.4, lift: 9,
-        area: [[282, 270], [316, 262], [338, 236], [380, 236], [434, 280], [434, 346], [378, 346], [360, 304], [342, 286], [302, 300], [282, 296]] },
+      off: 0, breath: [410, 570],
+      pony: { root: [229, 39], reach: 260, swing: 2, lift: 1,
+        area: [[0, 126], [92, 96], [136, 40], [150, 0], [234, 0], [248, 40], [200, 96], [183, 174], [147, 220], [112, 254], [68, 296], [20, 296], [0, 252]],
+        keep: [[208, 36], [390, 36], [390, 260], [177, 260], [176, 209], [194, 160], [208, 103]] },
+      strap: { from: 403, to: 470, swing: 1.5, lift: 1.5,
+        area: [[365, 454], [403, 458], [440, 444], [476, 470], [486, 504], [464, 552], [438, 552], [430, 534], [444, 496], [416, 490], [391, 503], [368, 484]] },
       sway: [
-        { g: 1, area: [[192, 116], [216, 108], [232, 150], [232, 169], [210, 166], [193, 142]], from: 112, to: 160, amp: 2.4 },
-        { g: 1, area: [[254, 94], [278, 96], [268, 134], [251, 131]], from: 94, to: 128, amp: 1.5 }
-      ],
-      lamp: { rect: [84, 416, 33, 17], color: GREEN, halo: [200, 255, 120], glow: 46 }
+        { g: 1, area: [[242, 158], [263, 164], [276, 220], [288, 273], [271, 283], [252, 230]], from: 170, to: 272, amp: 2 }
+      ]
     },
     puncta: {
-      off: 1.1, breath: [215, 380],
+      off: 1.1, breath: [330, 470],
       sway: [
-        { g: 1, area: [[84, 150], [104, 150], [94, 200], [74, 250], [54, 302], [42, 334], [26, 320], [36, 282], [58, 240], [74, 196]], from: 165, to: 310, amp: 3 },
-        { g: 2, area: [[192, 292], [214, 298], [220, 340], [202, 356], [194, 330]], from: 295, to: 345, amp: 3 },
-        { g: 2, area: [[-4, 262], [34, 270], [46, 320], [42, 366], [8, 366], [-4, 320]], from: 268, to: 330, amp: 1.4 }
+        { g: 1, area: [[122, 170], [153, 190], [140, 246], [119, 280], [96, 306], [82, 290], [104, 250]], from: 190, to: 294, amp: 2 }
       ],
-      lamp: { rect: [42, 73, 8, 11], color: VIOLET, glow: 22 }
+      lamp: { rect: [76, 45, 14, 18], color: VIOLET, glow: 18 }
     },
     ignea: {
-      off: 2.3, breath: [170, 320],
+      off: 2.3, breath: [510, 640],
       sway: [
-        { g: 1, area: [[124, 34], [152, 32], [160, 62], [163, 96], [150, 114], [132, 106], [122, 70]], axis: 'x', from: 166, to: 130, amp: 2.6 },
-        { g: 2, area: [[170, 8], [220, 8], [220, 36], [194, 42], [170, 30]], from: 40, to: 14, amp: 3 },
-        { g: 2, area: [[143, 326], [157, 326], [157, 346], [143, 346]], from: 328, to: 342, amp: 1.8 }
+        { g: 1, area: [[111, 68], [151, 61], [165, 83], [146, 112], [116, 120], [102, 110]], axis: 'x', from: 165, to: 110, amp: 2 },
+        { g: 2, area: [[148, 3], [198, 0], [211, 15], [188, 32], [157, 34]], from: 34, to: 8, amp: 1.4 }
       ],
-      lamp: { rect: [182, 192, 10, 12], color: AMBER, glow: 24 }
+      lamp: { rect: [202, 320, 18, 18], color: AMBER, glow: 18 }
     },
     natans: {
-      off: 3.4, breath: [190, 340],
+      off: 3.4, breath: [460, 650],
+      fixed: [[0, 714], [60, 714], [90, 438], [112, 288], [148, 138], [178, 72], [158, 0], [100, 62], [80, 112], [108, 108], [82, 154], [74, 234], [42, 380]],
       sway: [
-        { g: 1, area: [[140, 140], [160, 140], [172, 176], [186, 200], [186, 224], [168, 224], [154, 192], [142, 162]], from: 140, to: 216, amp: 3 },
-        { g: 2, area: [[192, 134], [208, 130], [224, 166], [234, 190], [234, 214], [218, 214], [204, 182], [194, 160]], from: 140, to: 208, amp: 2.6 },
-        { g: 1, area: [[168, 292], [196, 292], [208, 312], [216, 382], [214, 412], [182, 414], [168, 382], [166, 322]], from: 292, to: 400, amp: 3.4 },
-        { g: 2, area: [[262, 196], [306, 214], [314, 262], [302, 332], [270, 332], [258, 290], [256, 244]], from: 210, to: 325, amp: 2 }
+        { g: 1, area: [[185, 250], [209, 248], [225, 290], [243, 336], [232, 382], [210, 392], [213, 345], [198, 302]], from: 260, to: 380, amp: 2 },
+        { g: 2, area: [[281, 215], [300, 218], [313, 274], [321, 316], [306, 350], [289, 349], [297, 311]], from: 230, to: 342, amp: 2 },
+        { g: 2, area: [[225, 514], [250, 510], [251, 568], [272, 624], [290, 657], [280, 680], [257, 657], [233, 589]], from: 518, to: 638, amp: 2 }
       ],
-      lamp: { rect: [251, 341, 13, 13], color: CYAN, glow: 24 }
+      lamp: { rect: [368, 598, 22, 22], color: CYAN, glow: 24 }
     },
     aparine: {
-      off: 4.6, breath: [170, 330],
+      off: 4.6, breath: [280, 440],
       sway: [
-        { g: 1, area: [[105, 106], [130, 106], [146, 142], [152, 176], [136, 182], [118, 162], [108, 136]], from: 112, to: 176, amp: 2.4 },
-        { g: 2, area: [[156, 116], [180, 112], [200, 150], [210, 186], [196, 192], [178, 170], [164, 142]], from: 120, to: 186, amp: 2.4 },
-        { g: 2, area: [[228, 176], [300, 150], [338, 440], [262, 446], [240, 340]], from: 165, to: 420, amp: 2.2 },
-        { g: 1, area: [[224, 198], [242, 198], [242, 229], [224, 229]], from: 200, to: 225, amp: 3 },
-        { g: 1, area: [[227, 284], [245, 284], [245, 311], [227, 311]], from: 286, to: 308, amp: 3 },
-        { g: 1, area: [[279, 286], [297, 286], [297, 312], [279, 312]], from: 288, to: 309, amp: 3 },
-        { g: 1, area: [[249, 346], [265, 346], [265, 379], [249, 379]], from: 348, to: 376, amp: 2.6 },
-        { g: 1, area: [[280, 346], [297, 346], [297, 379], [280, 379]], from: 348, to: 376, amp: 2.6 }
-      ]
+        { g: 1, area: [[184, 206], [209, 204], [231, 246], [241, 283], [225, 302], [200, 274]], from: 212, to: 292, amp: 2 },
+        { g: 2, area: [[273, 224], [293, 222], [313, 254], [329, 295], [321, 318], [300, 300]], from: 228, to: 308, amp: 2 },
+        { g: 1, area: [[327, 334], [349, 334], [349, 401], [327, 401]], from: 340, to: 394, amp: 1.6 },
+        { g: 2, area: [[386, 328], [407, 328], [407, 393], [381, 393]], from: 334, to: 386, amp: 1.6 }
+      ],
+      lamp: { rect: [340, 467, 14, 18], color: AMBER, glow: 18 }
     }
   };
 
@@ -105,6 +97,7 @@
   function weights(def, W, H) {
     const N = W * H, w1 = new Uint8Array(N * 4), w2 = new Uint8Array(N * 4);
     const full = def.breath[0], still = def.breath[1];
+    const fixed = def.fixed ? areaMap(W, H, def.fixed, 2) : null;
     let pony = null, keep = null, strap = null;
     if (def.pony) { pony = areaMap(W, H, def.pony.area, 5); keep = areaMap(W, H, def.pony.keep, 3); }   // collar and shoulder: the hair must not drag them
     if (def.strap) strap = areaMap(W, H, def.strap.area, 4);
@@ -112,7 +105,7 @@
     for (let y = 0; y < H; y++) {
       for (let x = 0; x < W; x++) {
         const i = y * W + x, j = i * 4, px = x - PAD, py = y - PAD;
-        w1[j] = Math.round(255 * smooth((still - py) / (still - full)));
+        w1[j] = Math.round(255 * smooth((still - py) / (still - full)) * (fixed ? 1 - fixed[i] : 1));
         if (pony && pony[i] > 0) {
           const d = Math.hypot(px - def.pony.root[0], py - def.pony.root[1]) / def.pony.reach;
           w1[j + 1] = Math.round(255 * pony[i] * (1 - keep[i]) * Math.pow(clamp01(d), 1.5));
@@ -143,7 +136,8 @@
     '  vec2 q = vec2(gl_FragCoord.x - 0.5, top - gl_FragCoord.y - 0.5);',
     '  float a3 = TAU * t / 3.0, a2 = TAU * t / 2.0;',
     '  float br = at(w1, q).r;',
-    '  vec2 b = vec2(q.x - lean * sin(TAU * t / 6.0) * br, q.y + rise * (0.5 - 0.5 * cos(a3)) * br);',
+    '  vec2 body = vec2(-lean * sin(TAU * t / 6.0) * br, rise * (0.5 - 0.5 * cos(a3)) * br);',
+    '  vec2 b = q + 2.0 * floor(body / 2.0 + 0.5);',
     '  vec4 m = at(w1, b), n = at(w2, b);',
     '  vec2 d = vec2(0.0);',
     '  float h = m.g, s = m.b;',
@@ -152,7 +146,7 @@
     '  d.x += pony.z * s * sin(a3 - 2.5 * s + 1.0);',
     '  d.y += pony.w * s * sin(a3 - 2.5 * s - 0.5);',
     '  d.x += ampMax * (n.r * sin(a3 - 1.5) + n.g * sin(a3 - 3.4));',
-    '  vec2 from = b - d;',
+    '  vec2 from = b - 2.0 * floor(d / 2.0 + 0.5);',
     '  vec4 c = at(pic, from);',
     '  if (lamp.z > 0.0) {',
     '    float beat = 0.5 - 0.5 * cos(a2);',
@@ -202,8 +196,9 @@
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, premultiply);
     if (source instanceof Uint8Array) gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, W, H, 0, gl.RGBA, gl.UNSIGNED_BYTE, source);
     else gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    const filter = premultiply ? gl.NEAREST : gl.LINEAR;   // colour dots stay crisp; weight maps stay soft
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     return tex;
@@ -259,19 +254,21 @@
   let shown = [], raf = 0;
 
   function paint(item, now) {
-    const img = item.img, w = img.offsetWidth, box = img.offsetParent;
-    if (!w || !box) return;
-    const m = made[item.id], s = w / img.naturalWidth, cw = m.W * s, ch = m.H * s;
-    const dense = (box.offsetWidth ? box.getBoundingClientRect().width / box.offsetWidth : 1) * (window.devicePixelRatio || 1);
+    const img = item.img, box = img.offsetParent, rect = img.getBoundingClientRect();
+    if (!rect.width || !box) return;
+    const bounds = box.getBoundingClientRect(), fit = bounds.width / box.offsetWidth;
+    const m = made[item.id], s = rect.width / (fit * img.naturalWidth), cw = m.W * s, ch = m.H * s;
+    const dense = fit * (window.devicePixelRatio || 1);
     const pw = Math.max(1, Math.round(cw * dense)), ph = Math.max(1, Math.round(ch * dense));
     const c = item.cv, st = c.style;
-    if (Math.abs(c.width - pw) > 2 || Math.abs(c.height - ph) > 2) { c.width = pw; c.height = ph; }
-    st.left = (img.offsetLeft - PAD * s) + 'px'; st.top = (img.offsetTop - PAD * s) + 'px';
+    if (c.width !== pw || c.height !== ph) { c.width = pw; c.height = ph; }
+    st.left = ((rect.left - bounds.left) / fit - PAD * s) + 'px'; st.top = ((rect.top - bounds.top) / fit - PAD * s) + 'px';
     st.width = cw + 'px'; st.height = ch + 'px';
     const t = (now / 1000 + WHO[item.id].off) % LOOP, x = c.getContext('2d'), k = c.width / m.W;
     warp(item.id, t);
     x.clearRect(0, 0, c.width, c.height);
     if (item.dust) dust(x, m, k, t, false);
+    x.imageSmoothingEnabled = Math.abs(k - Math.round(k)) > 0.001;
     x.imageSmoothingQuality = 'high';   // the same soft shrink the still picture gets
     x.drawImage(glc, 0, 0, m.W, m.H, 0, 0, c.width, c.height);
     if (item.dust) dust(x, m, k, t, true);

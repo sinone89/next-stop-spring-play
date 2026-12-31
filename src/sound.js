@@ -135,6 +135,15 @@
       return Math.min(T.cap, T.level * (row.vol === undefined ? 1 : row.vol) * volume / s.D.SETTINGS.volumeNow);
     }
 
+    function streakRate(row, now) {
+      const st = row.streak;
+      if (!st || !s.ev || s.ev.t !== 'kill') return 1;
+      const on = s.streakBattle === s.battle && now >= s.streakAt && now - s.streakAt <= st.gap;
+      s.streakN = on ? Math.min(st.max, s.streakN + 1) : 0;
+      s.streakAt = now; s.streakBattle = s.battle;
+      return 1 + st.step * s.streakN;
+    }
+
     function play(name, volume) {
       if (!s.D) return false;
       const T = s.D.SOUND, as = nameFor(name), row = T.names[as];
@@ -156,7 +165,8 @@
       const others = last && takes.length > 1 ? takes.filter(function (b) { return b !== last.buf; }) : takes;
       const buf = others[Math.floor(rnd() * others.length)];
       const src = s.ctx.createBufferSource(), g = s.ctx.createGain();
-      const rate = 1 + T.jitter * (rnd() * 2 - 1);
+      const jitter = row.jitter === undefined ? T.jitter : row.jitter;
+      const rate = (1 + jitter * (rnd() * 2 - 1)) * streakRate(row, now);
       src.buffer = buf;
       src.playbackRate.value = rate;
       g.gain.value = Math.min(T.cap, gainOf(row, volume) * (1 + T.jitter * (rnd() * 2 - 1)));

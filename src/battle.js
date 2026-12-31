@@ -33,7 +33,7 @@
                    rateT: 0, magCd: 0, magNext: 0, safeT: 0, wallSaved: false };
     const charms = (state.charms || []).slice();
     const sb = state.segBuff || {};
-    const segBuff = { reloadMul: sb.reloadMul || 0, yard: Array.isArray(sb.yard) ? sb.yard.slice() : [] };
+    const segBuff = { reloadMul: sb.reloadMul || 0, yard: Array.isArray(sb.yard) ? sb.yard.slice() : [], ammo: D.AMMO[sb.ammo] ? sb.ammo : null };
     const equipSrc = (state.equip || []).map(function (e) { return { id: e.id, lv: e.lv, paid: e.paid }; });
     const eqState = { equip: equipSrc };
     const stats = equipSrc.length ? C.equipStats(state) : [];
@@ -47,6 +47,7 @@
       pulled: new Uint8Array(spawns.length), pulledAhead: 0, pullScan: 0, bonus: 0, nextPull: 0,
       bonusRng: C.makeRng(C.hashSeed(state.seed, 'bonus', state.day)),
       bonusEnd: Math.max(D.WAVES.firstSpawn + 2, layout.span - D.WAVES.endMargin),
+      bossDay: !!cfg.boss, rests: layout.rests, endAt: layout.endAt, clearT: 0,
       hpMulTough: cfg.hpMulTough * C.dayHpMul(state) * hpAllFor(day) * D.DIFF.toughHp, hpMulSwarm: cfg.hpMulSwarm * C.dayHpMul(state) * hpAllFor(day) * D.DIFF.swarmHp,
       countMul: C.dayCountMul(state, day), treeRoad: C.inTreeRoad(state, day), keyMul: C.keyDmgMul(state, day),
       trip: { sec: layout.sec, t: 0, frac: 0, blocked: false, arrived: false, arriveT: 0 },
@@ -310,11 +311,13 @@
     T.t = Math.min(T.t + dt * (hooked(b) ? D.ENEMIES.hooktruck.hook.slow : 1), cap);
     T.blocked = bossOn && T.t >= cap - 1e-9;
     T.frac = Math.min(1, T.t / T.sec);
-    for (const w of b.waves) {
+    if (!(b.bossDay && b.bossKilled)) for (const w of b.waves) {
       if (!b.waveWarned[w.i] && T.t >= w.start - D.WAVES.warnSec) { b.waveWarned[w.i] = true; b.events.push({ t: 'waveWarn', wave: w.i }); }
       if (!b.waveStarted[w.i] && T.t >= w.start) { b.waveStarted[w.i] = true; b.events.push({ t: 'waveStart', wave: w.i }); }
     }
-    if (!bossOn && T.t >= T.sec - 1e-9) {
+    b.clearT = !bossOn && allCleared(b) ? b.clearT + dt : 0;
+    if (!bossOn && (T.t >= T.sec - 1e-9 || b.clearT >= TP.clearSec)) {
+      T.fromFrac = T.frac;   // the route bar glides from here to the station (drawing only)
       T.arrived = true; T.frac = 1; T.arriveT = 0; T.blocked = false;
       b.events.push({ t: 'arrive' });
       for (const e of b.enemies) {
@@ -353,6 +356,27 @@
   }
 
   function spawnTime(b, s) { return s.t * b.tune.spawnGapMul; }
+  function schedT(b) { return b.trip.t / (b.tune.spawnGapMul || 1); }
+  function resting(b) {   // the breathing gap before the next wave: nothing new comes
+    const r = b.rests;
+    if (!r) return false;
+    const u = schedT(b);
+    for (let i = 0; i < r.length; i++) if (u >= r[i][0] && u < r[i][1]) return true;
+    return false;
+  }
+  function lastSent(b) {   // the day's last push is out: no more refills or new callers
+    return b.bossDay ? b.bossKilled : typeof b.endAt === 'number' && schedT(b) >= b.endAt;
+  }
+  function quiet(b) { return resting(b) || lastSent(b); }
+  function allCleared(b) {
+    if (b.practice || b.spawnIdx < b.total || !lastSent(b)) return false;
+    if (b.bossKilled && b.boss) {
+      const fall = b.boss.type === 'raid' ? D.RAIDTRAIN.fallSec : b.boss.type === 'digger' ? D.TRIP.diggerFallSec : 0;
+      if (b.time - b.boss.diedAt < fall - D.TRIP.arriveSlowSec - D.TRIP.clearSec) return false;
+    }
+    for (const e of b.enemies) if (!e.dead && e.mode !== 'leave') return false;
+    return !b.shells.length && !b.bombs.length && !b.lobs.length;
+  }
   function aliveNow(b) {
     let n = 0;
     for (const e of b.enemies) if (!e.dead) n++;
@@ -403,6 +427,7 @@
       while (b.spawnIdx < b.total && spawnTime(b, b.spawns[b.spawnIdx]) <= b.trip.t) { b.spawnIdx++; skipPulled(b); }
       return;
     }
+    if (resting(b)) return;   // whoever is due waits for the next wave
     while (b.spawnIdx < b.total && spawnTime(b, b.spawns[b.spawnIdx]) <= b.trip.t) {
       if (alive < 0) alive = aliveNow(b);
       if (alive >= cap) break;
@@ -410,6 +435,7 @@
       b.spawnIdx++; alive++;
       skipPulled(b);
     }
+    if (lastSent(b)) return;   // after the last wave the field is only cleared, never refilled
     const FL = D.SWARM.floor, fl = floorFor(b.day, (b.tune.floorMul === undefined ? D.TUNE_DEFAULT.floorMul : b.tune.floorMul) * (b.countMul || 1));
     if (fl > 0 && b.trip.t >= FL.from) {
       if (alive < 0) alive = aliveNow(b);
@@ -535,6 +561,8 @@
     const burn = burning ? { dps: inc.burn * b.tune.bulletDmgMul, t: inc.burnTime } : null;
     const tr = b.trait;
     const boom = tr.lastMul && h.ammo[h.gun] === 1 ? { dmg: g.dmg * g.pellets * tr.lastMul, r: tr.radius, push: g.push, done: false } : null;
+    const ammo = b.segBuff.ammo, fg = ammo === 'frag' ? D.AMMO.frag : null;
+    const frag = fg ? { dmg: g.dmg * g.pellets * fg.frac, r: fg.r, push: 0, done: false } : null;
     for (let i = 0; i < g.pellets; i++) {
       let off;
       if (g.pellets > 1) off = (-g.pelletSpread / 2 + g.pelletSpread * i / (g.pellets - 1)) + (b.rng() * 2 - 1) * spread * 0.5;
@@ -543,7 +571,7 @@
       const crit = g.crit > 0 && b.rng() < g.crit;
       b.bullets.push({ x: m.x, y: m.y, px: m.x, py: m.y, vx: Math.cos(a) * g.speed, vy: Math.sin(a) * g.speed,
                        dmg: dmg * (crit ? g.critMul : 1), pierce: g.pierce, push: g.push, hits: [], owner: 'hero', gun: g.id, last: last,
-                       crit: crit, burn: burn, chain: true, chainAdd: g.chainAdd || 0, boom: boom, dead: false });
+                       crit: crit, burn: burn, chain: true, chainAdd: g.chainAdd || 0, boom: boom, ammo: ammo, frag: frag, dead: false });
       MARK.fire(b, b.bullets[b.bullets.length - 1], h.aimX, h.aimY);
       DG.fire(b, b.bullets[b.bullets.length - 1], h.aimX, h.aimY);
       RAID.fire(b, b.bullets[b.bullets.length - 1], h.aimX, h.aimY);
@@ -989,8 +1017,8 @@
     const dps = t.burn * b.tune.bulletDmgMul;
     return burn && burn.dps >= dps ? burn : { dps: dps, t: t.burnTime };
   }
-  function burstAt(b, x, y, r, dmg, push, owner) {
-    b.events.push({ t: 'explosion', x: x, y: y, r: r, dmg: dmg, src: 'trait' });
+  function burstAt(b, x, y, r, dmg, push, owner, src) {
+    b.events.push({ t: 'explosion', x: x, y: y, r: r, dmg: dmg, src: src || 'trait' });
     for (const e of b.enemies) {
       if (e.dead || rectDist(rectOf(e), x, y) > r) continue;
       const c = centerOf(e);
@@ -999,6 +1027,8 @@
     if (bossHittable(b) && rectDist(rectOf(b.boss), x, y) <= r) damageBoss(b, dmg, owner, x, y, null);
   }
   function goOff(b, bu, x, y) {
+    const f = bu.frag;
+    if (f && !f.done) { f.done = true; burstAt(b, x, y, f.r, f.dmg, f.push, bu.owner, 'frag'); }
     const m = bu.boom;
     if (!m || m.done) return;
     m.done = true;
@@ -1245,7 +1275,7 @@
     const o = b.boss;
     o.dead = true; o.hp = 0; o.state = 'dead'; o.diedAt = b.time;
     b.bossKilled = true;
-    if (o.type === 'digger') b.bombs.forEach(function (x) { if (x.rock) x.dead = true; });
+    if (o.type === 'digger') { b.bombs.forEach(function (x) { if (x.rock) x.dead = true; }); b.spawnIdx = b.total; }   // only what is already here remains
     b.events.push({ t: 'bossDead', boss: o.type, x: o.x, y: o.y, owner: owner });
     if (o.type === 'storm' || o.type === 'raid') {
       b.spawnIdx = b.total;
@@ -1281,6 +1311,12 @@
       }
       if (bn.t <= 0) t.burn = null;
     }
+  }
+
+  function isBig(e) { const d = D.ENEMIES[e.type]; return !!(e.elite || e.type === 'truck' || e.type === 'shield' || (d && d.big)); }
+  function ammoHit(bu, target, big) {
+    if (bu.ammo === 'chill') target.chillT = D.AMMO.chill.t;
+    return bu.ammo === 'stop' && big ? D.AMMO.stop.bigMul : 1;
   }
 
   function whirlStop(b, bu) {
@@ -1348,7 +1384,7 @@
           damageChain(b, hit.e, bu.dmg * cm * far, hx, hy);
           bu.hits.push('c' + hit.e.id);
         } else if (hit.boss) {
-          damageBoss(b, bu.dmg * cm * far, bu.owner, hx, hy, { crit: bu.crit, burn: burn, part: hit.part });
+          damageBoss(b, bu.dmg * cm * far * ammoHit(bu, hit.e, true), bu.owner, hx, hy, { crit: bu.crit, burn: burn, part: hit.part });
           bu.hits.push('boss');
           if (bu.hold && b.boss && bu.target === b.boss) {   // a boss never stops, it only drags
             b.boss.pinT = bu.hold; b.stats.help.hold += bu.hold * FX.holdBossSlow;
@@ -1357,7 +1393,7 @@
         } else {
           const plated = plateHit(hit.e, hy);
           const am = plated ? (D.ENEMIES[hit.e.type].plate || D.ENEMIES[hit.e.type].door).mul : armorOf(hit.e, bu);
-          damageEnemy(b, hit.e, bu.dmg * am * cm * far, bu.push, bu.owner, hx, hy, { armored: am < 1, crit: bu.crit, burn: burn });
+          damageEnemy(b, hit.e, bu.dmg * am * cm * far * ammoHit(bu, hit.e, isBig(hit.e)), bu.push, bu.owner, hx, hy, { armored: am < 1, crit: bu.crit, burn: burn });
           bu.hits.push(hit.e.id);
           if (bu.hold && hit.e === bu.target && !hit.e.dead && (hit.e.type === 'beetle' || hit.e.elite) && !(b.time < hit.e.holdFree)) {
             hit.e.hold = bu.hold; hit.e.holdFree = b.time + bu.hold + FX.holdCool; b.stats.help.hold += bu.hold;
@@ -1536,11 +1572,13 @@
     updateBooms(b, dt);
     const lit = lampMul(b);
     b.lampLit = lit > 1;
-    const edt = dt * slowMul(b);   // enemy time: the horn slows movement and enemy timers
+    const horn = dt * slowMul(b);   // enemy time: the horn slows movement and enemy timers
     for (const e of b.enemies) {
       if (e.dead) continue;
       const def = D.ENEMIES[e.type];
       e.flash = Math.max(0, e.flash - dt); e.flashGap = Math.max(0, (e.flashGap || 0) - dt);
+      let edt = horn;
+      if (e.chillT > 0) { e.chillT = Math.max(0, e.chillT - dt); edt = Math.min(horn, dt * (isBig(e) ? D.AMMO.chill.slowBig : D.AMMO.chill.slow)); }
       if (MARK.enemy(b, e, def, dt, edt)) continue;   // 섬광에 멈춤 · 돌진 · 내려치기 (mark.js)
       if (e.hold > 0) {   // pinned by the harpoon
         e.hold = Math.max(0, e.hold - dt);
@@ -1587,7 +1625,7 @@
       e.vx = dt > 0 ? (e.x - x0) / dt : 0;
       e.vy = dt > 0 ? (e.y - y0) / dt : 0;
     }
-    spreadAir(b, edt);
+    spreadAir(b, horn);
   }
   function spreadAir(b, dt) {
     const air = b.enemies.filter(function (e) { return !e.dead && e.kind === 'air'; });
@@ -1641,6 +1679,7 @@
     if (!o || o.dead) return;
     o.flash = Math.max(0, o.flash - dt); o.flashGap = Math.max(0, (o.flashGap || 0) - dt);
     let edt = dt * slowMul(b);
+    if (o.chillT > 0) { o.chillT = Math.max(0, o.chillT - dt); edt = Math.min(edt, dt * D.AMMO.chill.slowBig); }
     if (o.pinT > 0) { o.pinT = Math.max(0, o.pinT - dt); edt *= 1 - FX.holdBossSlow; }
     const d = D.BOSSES[o.type];
     const x0 = o.x, y0 = o.y;
@@ -1851,7 +1890,7 @@
   }
 
   DG.use({ gunStats: gunStats, spotShot: goOff,
-    heroHit: function (b, bu, x, y) { damageBoss(b, bu.dmg * heroFarMul(b, x), bu.owner, x, y, { crit: bu.crit, burn: heroBurn(b, x, bu.burn) }); goOff(b, bu, x, y); },
+    heroHit: function (b, bu, x, y) { damageBoss(b, bu.dmg * heroFarMul(b, x) * ammoHit(bu, b.boss, true), bu.owner, x, y, { crit: bu.crit, burn: heroBurn(b, x, bu.burn) }); goOff(b, bu, x, y); },
     chunk: function (b, amount) {
       const o = b.boss, before = o.hp;
       o.hp -= amount;
@@ -1882,7 +1921,7 @@
       const e = spawnEnemy(b, { seq: 2000 + b.bonus, type: type, alt: 0, hoverX: 0, row: Math.floor(b.bonusRng() * F.rowY.length) });
       e.bonus = true; b.bonus += 1;
     } });
-  MARK.use({ spawnEnemy: spawnEnemy, damageEnemy: damageEnemy, centerOf: centerOf, rectOf: rectOf, hitWall: hitWall, hitFence: hitFence, fenceGapOf: fenceGapOf, reachOf: reachOf });
+  MARK.use({ spawnEnemy: spawnEnemy, damageEnemy: damageEnemy, centerOf: centerOf, rectOf: rectOf, hitWall: hitWall, hitFence: hitFence, fenceGapOf: fenceGapOf, reachOf: reachOf, quiet: quiet });
   SKILL.use({ damageEnemy: damageEnemy, damageBoss: damageBoss, bossHittable: bossHittable, segRect: segRect, rectOf: rectOf, centerOf: centerOf, heroArm: heroArm, gunStats: gunStats, raid: RAID });
   const api = { createBattle: createBattle, step: step, gunStats: gunStats, compStats: compStats, turretStats: turretStats,
                 enemyById: enemyById, rectOf: rectOf, centerOf: centerOf, muzzleOfHero: muzzleOfHero, heroFace: heroFace, clampAim: clampAim, muzzleOfComp: muzzleOfComp, heroArm: heroArm, compShoulder: compShoulder, compArmAngle: function (c) { return picAim(c.aimA || 0); },

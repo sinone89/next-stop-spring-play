@@ -23,7 +23,7 @@
 
   const mix = (a, b, k) => a.map((v, i) => Math.round(v + (b[i] - v) * k));
   const css = (c) => 'rgb(' + c.join(',') + ')';
-  const DISTANCE = 0.8;   // shared air for the five horizon structures and their moving parts
+  const DISTANCE = 0.8;   // shared air for the water tower and the viaduct
   function brush(w, h, haze) {
     const cv = document.createElement('canvas');
     cv.width = w; cv.height = h;
@@ -116,79 +116,10 @@
       weathered(b, 2);
       return b.cv;
     },
-    windmill(haze) {   // a pumping windmill: the wheel is turned on screen, the tower stands here
-      const b = brush(56, 100, haze), C = b.C;
-      b.line(18, 97, 27, 24, 2, C.dim); b.line(38, 97, 29, 24, 2, C.dim);
-      for (const [a, c] of [[12, 26], [44, 30]]) {
-        b.line(a, 97, c, 22, 3, C.body);
-        b.line(a - 1, 97, c - 1, 22, 1, C.lit);
-        b.line(a + 1, 97, c + 1, 22, 1, C.dark);
-        b.box(a - 4, 95, 8, 5, C.dim); b.box(a - 4, 95, 8, 1, C.lit);
-      }
-      for (const y of [38, 56, 74, 90]) {
-        const k = (y - 22) / 77, a = 26 - 14 * k, c = 30 + 14 * k;
-        b.box(a, y, c - a, 2, C.body); b.box(a, y, c - a, 1, C.lit);
-        b.line(a, y, c + 3, y + 12, 1, C.dim); b.line(c, y, a - 3, y + 12, 1, C.body);
-        for (const p of [a, c - 2]) { b.box(p - 1, y - 1, 4, 4, C.body); b.box(p, y, 1, 1, C.lit); b.box(p + 1, y + 2, 1, 1, C.rust); }
-      }
-      b.line(28, 22, 52, 26, 2, C.body); b.line(29, 21, 49, 24, 1, C.lit);
-      for (let i = 0; i < 10; i++) { b.box(46 + i, 23 - Math.floor(i / 3), 1, 5 + Math.floor(i / 2), C.dim); b.box(46 + i, 23 - Math.floor(i / 3), 1, 1, C.lit); }
-      b.box(49, 24, 1, 6, C.rust); b.box(27, 18, 4, 8, C.body); b.box(26, 18, 2, 8, C.lit);
-      b.cv.rotors = Array.from({ length: 64 }, (_, frame) => {
-        const p = brush(56, 44, haze);
-        for (let s = 0; s < 12; s++) {
-          if (s === 3 || s === 4) continue;
-          const a = frame * Math.PI * 2 / 64 + s * Math.PI / 6, ca = Math.cos(a), sa = Math.sin(a);
-          for (let r = 5; r <= 19; r++) {
-            const w = r > 12 ? 1 : 0;
-            for (let q = -w; q <= w; q++) p.box(27 + ca * r - sa * q, 21 + sa * r + ca * q, 1, 1, r > 14 && (r + s) % 7 === 0 ? C.rust : q < 0 ? C.lit : q > 0 ? C.dim : C.body);
-          }
-        }
-        p.box(25, 19, 5, 5, C.body); p.box(25, 19, 3, 1, C.lit); p.box(27, 21, 1, 1, C.rust);
-        return p.cv;
-      });
-      weathered(b, 3);
-      return b.cv;
-    },
     plane(haze) { return wreck('plane', haze); },
-    crane(haze) {   // a tower crane still holding its load
-      const b = brush(120, 112, haze), C = b.C;
-      for (const px of [30, 40]) { b.box(px, 16, 3, 96, C.body); b.box(px, 16, 1, 96, C.lit); b.box(px + 2, 16, 1, 96, C.dark); }
-      for (let y = 20; y < 108; y += 10) {
-        b.box(30, y, 13, 2, C.body); b.box(30, y, 13, 1, C.lit); b.line(32, y, 40, y + 10, 1, C.dim);
-        b.box(30, y, 2, 2, C.rust); b.box(40, y, 1, 1, C.lit);
-      }
-      b.box(4, 16, 114, 3, C.body); b.box(4, 16, 114, 1, C.lit); b.box(4, 22, 114, 2, C.body);
-      for (let px = 6; px < 112; px += 8) b.line(px, 22, px + 6, 17, 1, C.dim);
-      b.line(36, 2, 110, 16, 1, C.dim); b.line(36, 2, 8, 16, 1, C.dim); b.box(35, 2, 2, 14, C.body);
-      b.box(4, 24, 18, 11, C.body); b.box(42, 24, 10, 9, C.rust); b.box(44, 26, 4, 3, C.warm);
-      b.box(4, 24, 18, 1, C.lit); b.box(18, 25, 4, 10, C.dark); b.box(42, 24, 10, 1, C.lit);
-      weathered(b, 5);
-      return b.cv;
-    },
     ship(haze) { return wreck('ship', haze); },
     airship(haze) { return wreck('airship', haze); },
     dish(haze) { return wreck('dish', haze); },
-    masts(haze) {   // three radio masts, one of them broken over, their guy wires still tight
-      const b = brush(140, 128, haze), C = b.C;
-      const mast = (px, top, lean, w) => {
-        for (const side of [-1, 1]) {
-          b.line(px + side * w, 127, px + lean + side * 2, top, side < 0 ? 3 : 2, C.body);
-          b.line(px + side * w - 1, 127, px + lean + side * 2 - 1, top, 1, C.dim);
-        }
-        for (let y = 118; y > top + 6; y -= 11) {
-          const k = (127 - y) / (127 - top), cx = px + lean * k, half = w + (2 - w) * k;
-          b.box(cx - half, y, half * 2, 1, C.body); b.line(cx - half, y, cx + half, y - 10, 1, C.dim);
-          b.box(cx - half, y - 1, 2, 2, C.lit); b.box(cx + half - 1, y + 1, 2, 2, C.rust);
-        }
-      };
-      mast(38, 6, 3, 9); mast(96, 30, -4, 8); mast(122, 76, 2, 7);
-      b.line(124, 76, 138, 92, 3, C.body); b.line(138, 92, 134, 104, 1, C.rust);
-      for (const [a, y, c] of [[41, 8, 2], [41, 30, 16], [41, 8, 80], [92, 32, 62], [92, 32, 136]]) b.line(a, y, c, 127, 1, C.dim);
-      b.box(30, 24, 7, 11, C.dim); b.box(46, 40, 6, 9, C.rust); b.box(84, 46, 7, 8, C.dim);
-      weathered(b, 9);
-      return b.cv;
-    },
   };
 
   function melt(cv, haze) {
@@ -249,16 +180,7 @@
   function extras(c, id, x, y, t, im) {
     const C = im.tones;
     const px = (a, b, w, h, col) => { c.fillStyle = col; c.fillRect(x + Math.round(a) * 2, y + Math.round(b) * 2, w * 2, h * 2); };
-    if (id === 'windmill') {
-      const frames = im.rotors, k = Math.floor(((t * 0.9 / (Math.PI * 2)) % 1 + 1) % 1 * frames.length), smooth = c.imageSmoothingEnabled;
-      c.imageSmoothingEnabled = false; c.drawImage(frames[k], x, y, 112, 88); c.imageSmoothingEnabled = smooth;
-    } else if (id === 'crane') {
-      const sw = Math.sin(t * 0.8) * 4;
-      for (let i = 0; i <= 26; i++) px(92 + sw * i / 26, 23 + i, 1, 1, C.dark);
-      px(82 + sw, 50, 22, 11, C.body); px(82 + sw, 50, 22, 1, C.lit); px(100 + sw, 51, 4, 10, C.dark);
-      for (let i = 86; i < 100; i += 5) { px(i + sw, 53, 1, 7, C.dark); px(i + sw + 1, 53, 1, 1, C.rust); }
-      if (Math.sin(t * 3) > 0.3) px(35, 0, 1, 1, C.red);
-    } else if (id === 'airship') {
+    if (id === 'airship') {
       const turn = Math.abs(Math.sin(t * 9));
       px(70, 43 - Math.round(4 * turn), 1, Math.max(1, Math.round(8 * turn)), 'rgb(122,102,120)');
       if (Math.sin(t * 2.4) > 0.5) px(89, 2, 1, 1, '#c18c7c');
@@ -266,13 +188,109 @@
       if (Math.sin(t * 2.4) > 0.5) px(31, 9, 1, 1, C.warm);
     } else if (id === 'dish') {
       if (Math.sin(t * 2.4) > 0.2) px(103, 19, 1, 1, '#bba071');
-    } else if (id === 'masts') {
-      if (Math.sin(t * 2.4) > 0) { px(40, 3, 1, 1, C.red); px(40, 50, 1, 1, C.red); }
-      if (Math.sin(t * 2.4 + 2.6) > 0) px(91, 27, 1, 1, C.red);
     }
   }
 
+  const FAR = {
+    windmill: { files: ['windmill', 'wheel'], drop: 12, sink: 12, hub: [18, 5], wheel: 33 },
+    crane: { files: ['crane', 'load'], drop: 12, sink: 12, cable: [75, 20], len: 12, hook: [8, 0], lamps: [[28, 0]] },
+    masts: { files: ['masts'], drop: 18, sink: 18, lamps: [[16, 1], [48, 18], [74, 45]] },
+  };
+  const STRENGTH = 0.22, FLOOR = 13, LAMP = [176, 82, 68];   // darker than the sky by this share, at least FLOOR
+  const farPics = {};
+  if (typeof Image !== 'undefined') for (const id of ['windmill', 'wheel', 'crane', 'load', 'masts']) {
+    const im = new Image();
+    im.src = 'assets/zones/far/' + id + '.png';
+    farPics[id] = im;
+  }
+  const lum = (c) => c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11;
+  let probe = null;
+  function skyRows(c, y0, rows) {
+    const m = c.getTransform(), W = 96;
+    if (!probe) probe = document.createElement('canvas');
+    probe.width = W; probe.height = rows;
+    const x = probe.getContext('2d', { willReadFrequently: true });
+    x.drawImage(c.canvas, 0, y0 * m.d + m.f, c.canvas.width, rows * 2 * m.d, 0, 0, W, rows);
+    const data = x.getImageData(0, 0, W, rows).data, raw = [];
+    for (let j = 0; j < rows; j++) raw.push([0, 1, 2].map((i) => {
+      const v = [];
+      for (let k = 0; k < W; k++) v.push(data[(j * W + k) * 4 + i]);
+      return v.sort((a, b) => a - b)[W >> 1];
+    }));
+    return raw.map((_, j) => {
+      const near = raw.slice(Math.max(0, j - 3), j + 4);
+      return [0, 1, 2].map((i) => near.reduce((s, v) => s + v[i], 0) / near.length);
+    });
+  }
+  function farTone(sky, j, h, tone) {
+    const bg = sky[Math.min(h - 1, Math.max(0, j))], L = Math.max(1, lum(bg));
+    const low = Math.min(1, Math.max(0, (j - h * 0.55) / (h * 0.45)));
+    const d = Math.max(L * STRENGTH, FLOOR) * [1.2, 1, 0.72][tone] * (1 - 0.55 * low), f = Math.max(0, L - d) / L;
+    return bg.map((v) => Math.round(v * f));
+  }
+  function tinted(im, sky, h, sink, top, period) {
+    const cv = document.createElement('canvas');
+    cv.width = im.naturalWidth; cv.height = im.naturalHeight;
+    const x = cv.getContext('2d');
+    x.drawImage(im, 0, 0);
+    const pic = x.getImageData(0, 0, cv.width, cv.height), a = pic.data;
+    for (let y = 0; y < cv.height; y++) {
+      const j = top + (period ? y % period : y), thin = Math.min(1, Math.max(0, (h - j) / sink));
+      const row = [0, 1, 2].map((n) => farTone(sky, j, h, n));
+      for (let i = 0; i < cv.width; i++) {
+        const o = (y * cv.width + i) * 4;
+        if (a[o + 3] < 128) { a[o + 3] = 0; continue; }
+        const col = row[Math.min(2, Math.round(a[o] / 100))];
+        a[o] = col[0]; a[o + 1] = col[1]; a[o + 2] = col[2]; a[o + 3] = Math.round(255 * thin);
+      }
+    }
+    x.putImageData(pic, 0, 0);
+    return cv;
+  }
+  function farArt(c, id, y, h, up) {
+    const P = FAR[id], sky = skyRows(c, y, h);
+    const made1 = { body: tinted(farPics[id], sky, h, P.sink, up), lamps: (P.lamps || []).map(([lx, ly]) => [lx, ly, css(mix(sky[ly], LAMP, 0.72))]) };
+    if (P.wheel) made1.wheel = tinted(farPics.wheel, sky, h, P.sink, up + P.hub[1] - Math.floor(P.wheel / 2), P.wheel);
+    if (P.cable) {
+      made1.cable = Array.from({ length: P.len + 1 }, (_, i) => css(farTone(sky, P.cable[1] + i, h, 1)));
+      made1.load = tinted(farPics.load, sky, h, P.sink, P.cable[1] + P.len);
+    }
+    return made1;
+  }
+  function farLandmark(c, W, hz, id, off, t, haze, air) {
+    const P = FAR[id];
+    if (!P.files.every((f) => farPics[f] && farPics[f].complete && farPics[f].naturalWidth)) return null;
+    const up = P.wheel ? Math.floor(P.wheel / 2) - P.hub[1] : 0;
+    const rows = farPics[id].naturalHeight + up, w = farPics[id].naturalWidth * 2, h = rows * 2;
+    const x = along(W, off, w), y = Math.round(hz + 4 + P.drop - h);
+    const key = id + ':' + y + ':' + haze.concat(air).map((v) => v.toFixed(2)).join();
+    let pic = made.get(key);
+    if (!pic) {
+      pic = farArt(c, id, y, rows, up);
+      if (made.size > 24) made.clear();
+      made.set(key, pic);
+    }
+    const smooth = c.imageSmoothingEnabled;
+    c.imageSmoothingEnabled = false;
+    const paste = (im, a, b) => c.drawImage(im, x + a * 2, y + b * 2, im.width * 2, im.height * 2);
+    const dot = (a, b, col) => { c.fillStyle = col; c.fillRect(x + a * 2, y + b * 2, 2, 2); };
+    paste(pic.body, 0, up);
+    if (P.wheel) {
+      const D = P.wheel, k = Math.floor(((t * 0.9 / (Math.PI * 2)) % 1 + 1) % 1 * 64);
+      c.drawImage(pic.wheel, k % 8 * D, Math.floor(k / 8) * D, D, D, x + (P.hub[0] - Math.floor(D / 2)) * 2, y + (up + P.hub[1] - Math.floor(D / 2)) * 2, D * 2, D * 2);
+    }
+    if (P.cable) {
+      const [cx, cy] = P.cable, sw = Math.round(Math.sin(t * 0.8) * 3);
+      for (let i = 0; i <= P.len; i++) dot(cx + Math.round(sw * i / P.len), cy + i, pic.cable[i]);
+      paste(pic.load, cx + sw - P.hook[0], cy + P.len - P.hook[1]);
+    }
+    pic.lamps.forEach(([lx, ly, col], n) => { if (Math.sin(t * (P.cable ? 3 : 2.4) + (n === 1 ? 2.6 : 0)) > (P.cable ? 0.3 : 0)) dot(lx, ly, col); });
+    c.imageSmoothingEnabled = smooth;
+    return { id, x, y, w, h };
+  }
+
   let mark = { key: null, at: 0 };
+  const along = (W, off, w) => Math.round(((520 + (off - mark.at) * 2 + w) % (W + 900) + (W + 900)) % (W + 900) - w);
   function aurora(c, W, hz, t) {
     for (let k = 0; k < 2; k++) for (let x = 0; x < W; x += 6) {
       const y = Math.round((hz * (0.30 + 0.2 * k) + Math.sin(x * 0.006 + t * 0.21 + k * 2) * 24 + Math.sin(x * 0.017 - t * 0.33) * 9) / 3) * 3;
@@ -303,10 +321,11 @@
     const id = landmarkOf(zid, day, nth);
     if (!id || !ready) return null;   // not before the fog colour has been read off a sky without it
     if (mark.key !== key) mark = { key, at: off };
+    if (FAR[id]) return farLandmark(c, W, hz, id, off, t, haze, air);
     const im = art(id, haze, air);
     if (!im) return null;
     const w = im.width * 2, h = im.height * 2;
-    const x = Math.round(((520 + (off - mark.at) * 2 + w) % (W + 900) + (W + 900)) % (W + 900) - w), y = Math.round(hz + 4 + (FOOT[id] || 0) - h + (im.below || 0) * 2 - (LIFT[id] > 0 ? LIFT[id] + Math.sin(t * 0.7) * 5 : LIFT[id] || 0));
+    const x = along(W, off, w), y = Math.round(hz + 4 + (FOOT[id] || 0) - h + (im.below || 0) * 2 - (LIFT[id] > 0 ? LIFT[id] + Math.sin(t * 0.7) * 5 : LIFT[id] || 0));
     const smooth = c.imageSmoothingEnabled;
     c.imageSmoothingEnabled = false;
     c.drawImage(im, x, y, w, h);

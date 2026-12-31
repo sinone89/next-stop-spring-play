@@ -5,12 +5,16 @@
 (function (root) {
   'use strict';
   const node = typeof module !== 'undefined' && module.exports;
+  if (node) require('./map-pieces.js');                // in the page the tag before this one loads the terrain pieces
   const D = node ? require('./data.js') : root.I4DATA;
   const C = node ? require('./core.js') : root.I4CORE;
 
   const W = 640, H = 360, PH = 292;                    // PH: the sheet ends here, the bottom strip stands on the table below
   const ROW_Y = { 1: [157], 2: [116, 199], 3: [76, 157, 240] };
   const ICON = { tank: 0, market: 1, mine: 2, signal: 3, green: 4, vault: 5, valley: 6 };   // cells of assets/icons/icons_4.png
+  const BODY_BIG = [[33, 13, 138, 121], [19, 39, 155, 121], [14, 32, 165, 121], [25, 14, 146, 121], [19, 12, 152, 121], [20, 16, 151, 121], [18, 19, 160, 121]];
+  const BODY_SMALL = [[25, 12, 120, 107], [14, 35, 134, 107], [10, 28, 143, 107], [19, 13, 126, 107], [14, 11, 132, 107], [14, 15, 131, 107], [14, 17, 138, 107]];
+  const FLAG_X = [43, 57, 62, 51, 57, 56, 57], FLAG_W = [29, 29, 26, 29, 29, 29, 29];
 
   function bezier(a, b, k, k2) {                       // points every half pixel along the way from a to b
     const p = [[a.x, a.y], [a.x + (b.x - a.x) * k, a.y], [b.x - (b.x - a.x) * k2, b.y], [b.x, b.y]];
@@ -119,14 +123,16 @@
       const x = n.x * 2, y = n.y * 2;
       const icon = id === m.start ? ICON.vault : goal ? ICON.valley : ICON[n.station];
       const name = id === m.start ? T('eve.mapStart') : goal ? T('eve.mapEnd') : T('station.' + n.station);
-      const pic = big ? { x: x - 56, y: y - 70, w: 112, h: 80 } : { x: x - 28, y: y - 32, w: 56, h: 40 };
+      const pic = big ? { x: x - 88, y: y - 98, w: 176, h: 132 } : { x: x - 76, y: y - 84, w: 152, h: 116 };
+      const b = (big ? BODY_BIG : BODY_SMALL)[icon], body = { x: pic.x + b[0], y: pic.y + b[1], w: b[2] - b[0], h: b[3] - b[1] };
+      const core = big ? { x: x - 58, y: y - 86, w: 116, h: 104 } : { x: x - 46, y: y - 76, w: 92, h: 92 };
       let label = null;
-      if (!(cls === 'off' && n.row <= m.curRow)) {
+      {
         const large = cls === 'can' || cls === 'sel' || cls === 'goal', size = large ? 24 : 20;
         const w = textW(name, size) + (large ? 18 : cls === 'off' ? 0 : 14);
-        label = { x: x - Math.round(w / 2), y: y + 14, w: w, h: large ? 29 : 25, text: name };
+        label = { x: x - Math.round(w / 2), y: y + 22, w: w, h: large ? 29 : 25, text: name };
       }
-      return { id: id, cls: cls, state: st, x: x, y: y, big: big, icon: icon, name: name, pic: pic, label: label, zone: n.zone, station: n.station, row: n.row };
+      return { id: id, cls: cls, state: st, x: x, y: y, big: big, icon: icon, name: name, pic: pic, body: body, core: core, label: label, zone: n.zone, station: n.station, row: n.row };
     });
 
     const bossDays = D.BOSS_DAYS, days = [];
@@ -143,16 +149,20 @@
     const legendText = [T('route.legend.past'), T('route.legend.sel'), T('route.legend.can')];
     const legend = { kind: 'legend', x: 8, y: 548, h: 28, text: legendText, w: 24 + 32 + legendText.reduce(function (a, s) { return a + 42 + textW(s, 20); }, 0) };
 
-    const taken = [BACK, STRIP, GO, legend].concat(days);
-    nodes.forEach(function (n) { taken.push(n.pic); if (n.label) taken.push(n.label); });
+    const flags = nodes.filter(function (n) { return m.can.indexOf(n.id) >= 0; }).map(function (n) {
+      return { kind: 'flag', id: n.id, x: n.x + FLAG_X[n.icon], y: n.y - 80, w: FLAG_W[n.icon], h: 96 };
+    });
+
+    const taken = [BACK, STRIP, GO, legend].concat(days, flags);
+    nodes.forEach(function (n) { taken.push(n.body); if (n.label) taken.push(n.label); });
 
     const here = nodes.filter(function (n) { return n.id === m.cur; })[0];
-    const others = taken.filter(function (t) { return t !== here.pic; });
+    const others = taken.filter(function (t) { return t !== here.body; });
     const pins = [
-      { side: 'top', x: here.x - 24, y: here.y - 142, w: 48, h: 68 },
-      { side: 'left', x: here.x - 120, y: here.y - 62, w: 64, h: 48 },
-      { side: 'right', x: here.x + 58, y: here.y - 62, w: 64, h: 48 },
-      { side: 'bottom', x: here.x - 24, y: here.y + 44, w: 48, h: 68 },
+      { side: 'top', x: here.x - 24, y: here.y - 154, w: 48, h: 68 },
+      { side: 'left', x: here.x - 138, y: here.y - 62, w: 64, h: 48 },
+      { side: 'right', x: here.x + 78, y: here.y - 62, w: 64, h: 48 },
+      { side: 'bottom', x: here.x - 24, y: here.y + 54, w: 48, h: 68 },
     ];
     const pin = pins.filter(function (p) { return free(p, others); })[0] || pins[0];
     pin.kind = 'pin';
@@ -184,7 +194,7 @@
       const x = m.X[i - 1] + m.X[i] + 6 + (n.y !== 314 ? 0 : i === 4 ? 34 : i === 5 ? 24 : 14);
       const y = n.y < 200 ? n.y - 74 : n.y > 440 ? n.y + 74 : n.y + 62;
       let got = null;
-      [[0, 0], [-24, 0], [24, 0], [0, -16], [0, 16], [-40, 0], [40, 0]].some(function (o) {
+      [[0, 0], [-24, 0], [24, 0], [0, -16], [0, 16], [-40, 0], [40, 0]].concat(n.y < 200 ? [[0, 135], [-24, 135], [24, 135], [-48, 135], [48, 135], [-72, 135], [72, 135], [88, 135], [-88, 135]] : []).some(function (o) {
         const r = { kind: 'small', id: n.id, zone: n.zone, text: text, x: Math.round(x + o[0] - w / 2), y: Math.round(y + o[1] - h / 2), w: w, h: h };
         if (r.y >= 66 && r.y + r.h <= 544 && free(r, taken) && !rail.some(function (q) { return hits(r, q); })) got = r;
         return !!got;
@@ -192,13 +202,14 @@
       if (got) { small.push(got); taken.push(got); }
     });
 
-    return { nodes: nodes, days: days, ribbons: ribbons, small: small, pin: pin, legend: legend, back: BACK, strip: STRIP, go: GO };
+    return { nodes: nodes, flags: flags, days: days, ribbons: ribbons, small: small, pin: pin, legend: legend, back: BACK, strip: STRIP, go: GO };
   }
 
   function overlaps(L) {
     const all = [], out = [];
-    L.nodes.forEach(function (n) { all.push(['pic ' + n.id, n.pic, n.id]); if (n.label) all.push(['name ' + n.id, n.label, n.id]); });
+    L.nodes.forEach(function (n) { all.push(['building ' + n.id, n.body, n.id, n.core]); if (n.label) all.push(['name ' + n.id, n.label, n.id]); });
     L.days.forEach(function (d) { all.push(['day ' + d.row, d]); });
+    L.flags.forEach(function (f) { all.push(['flag ' + f.id, f, f.id]); });
     L.ribbons.forEach(function (r) { all.push(['ribbon ' + r.id, r]); });
     L.small.forEach(function (r) { all.push(['land ' + r.id, r]); });
     all.push(['pin', L.pin], ['legend', L.legend], ['back', L.back], ['strip', L.strip], ['go', L.go]);
@@ -206,7 +217,8 @@
       if (!inScreen(all[i][1])) out.push('out ' + all[i][0]);
       for (let j = i + 1; j < all.length; j++) {
         if (all[i][2] && all[i][2] === all[j][2]) continue;
-        if (hits(all[i][1], all[j][1])) out.push(all[i][0] + ' x ' + all[j][0]);
+        const both = all[i][3] && all[j][3];            // building against building: their middles
+        if (hits(all[i][both ? 3 : 1], all[j][both ? 3 : 1])) out.push(all[i][0] + ' x ' + all[j][0]);
       }
     }
     return out;
@@ -370,6 +382,18 @@
     return (-gx * LX - gy * LY + LZ) / LN / Math.sqrt(gx * gx + gy * gy + 1);
   }
 
+  const ART = {};
+  function art(name) {
+    if (!ART[name]) {
+      const p = root.I4PIECES[name], s = atob(p.px), d = new Uint8Array(s.length);
+      for (let i = 0; i < s.length; i++) d[i] = s.charCodeAt(i);
+      ART[name] = { w: p.w, h: p.h, d: d };
+    }
+    return ART[name];
+  }
+  const HEIGHT = { home: 0, warm: 0, sand: 1, storm: 2, star: 3 };   // how high each country lies
+  const HAZE = [236, 224, 198];
+
   function painter(m) {
     const paper = makePaper(m.seed), own = makeOwn(m), soft = fbm(m.seed, 'soft', 40);
     const table = noise(dice(m.seed, 'table'), W, H - PH, 3);
@@ -407,6 +431,87 @@
         }
       }
       for (const p of list) px(p % W, (p / W) | 0, c, 1);
+    }
+
+    let queue = [];
+    function piece(name, cx, by, lv) { queue.push({ name: name, cx: Math.round(cx), by: Math.round(by), lv: lv }); }
+    function tone(x, y, k, far, near) {                  // multiply one painted pixel (cool shadows), then air
+      const p = (y * W + x) * 4, cool = k < 1 ? 1 + (1 - k) * 0.25 : 1;
+      let r = img[p] * k, g = img[p + 1] * k, b = img[p + 2] * k * cool;
+      r += (HAZE[0] - r) * far; g += (HAZE[1] - g) * far; b += (HAZE[2] - b) * far;
+      img[p] = r * (1 - near); img[p + 1] = g * (1 - near); img[p + 2] = b * (1 - near * 0.7);
+    }
+    function depth(look) {
+      const hill = fbm(m.seed, 'hill', 34, 3);
+      const zone = m.order.map(function (k) { return m.nodes[k].zone; });
+      const high = zone.map(function (z) { return HEIGHT[z]; });
+      const at = function (x, y) { return high[own[y * W + x]]; };
+      for (let y = 0; y < PH; y++) {
+        for (let x = 0; x < W; x++) {
+          const i = y * W + x, L = look[own[i]], z = high[own[i]], s = 0.4 + 0.6 * L.lv;
+          let k = 1;
+          const g = hill[i] - hill[Math.max(0, i - 3 * W - 3)];
+          const v = Math.round(clip(g * 13 + (bay(x, y) - 0.5) * 0.9, -1, 1));
+          k *= v > 0 ? 1 + 0.070 * s : v < 0 ? 1 - 0.085 * s : 1;
+          let face = 0, from = -1;
+          for (let d = 1; d <= 9 && y - d >= 0; d++) if (at(x, y - d) > z) { face = d; from = own[i - d * W]; break; }
+          const tall = face ? 2 + (high[from] - z > 1 ? 3 : 2) : 0;     // 4 or 5 dots of rock
+          if (face && face <= tall) {
+            const t = look[from].tint[0], crack = (x * 7 + (x >> 3)) % 11 === 0 ? 0.80 : (x * 5) % 9 < 3 ? 1.10 : 1;
+            const f = (face === 1 ? 0.78 : face === tall ? 0.46 : 0.62) * crack;
+            ink(x, y, [t[0] * f, t[1] * f, t[2] * f * 1.06], look[from].lv, 0.70, 0.25);
+            continue;
+          }
+          if (face && face <= tall + 4) k *= 1 - (face <= tall + 2 ? 0.26 : 0.13) * s;
+          for (let d = 1; d <= 6 && x - d >= 0; d++) if (at(x - d, y) > z) { k *= 1 - (d <= 3 ? 0.24 : 0.12) * s; break; }
+          if (y > 0 && at(x, y - 1) < z) k *= 1 + 0.20 * s;
+          else if (x > 0 && at(x - 1, y) < z) k *= 1 + 0.16 * s;
+          if (x < W - 1 && at(x + 1, y) < z) k *= 1 - 0.20 * s;
+          if (y < PH - 1 && at(x, y + 1) < z) k *= 1 + 0.16 * s;
+          const t = y / (PH - 1), far = Math.max(0, 1 - t * 2) * 0.17, near = Math.max(0, t * 2 - 1) * 0.11;
+          tone(x, y, k, far, near);
+        }
+      }
+      const rng = dice(m.seed, 'pebble');                  // small stones: one lit dot, its shadow beside it
+      for (let n = 0; n < 420; n++) {
+        const x = 2 + Math.floor(rng() * (W - 6)), y = 2 + Math.floor(rng() * (PH - 8)), L = look[own[y * W + x]];
+        if (L.lv <= 0.01) continue;
+        const wide = rng() < 0.3 ? 2 : 1;
+        for (let i = 0; i < wide; i++) { tone(x + i, y, 1.16, 0, 0); tone(x + i + 1, y + 1, 0.74, 0, 0); }
+      }
+    }
+    function flush() {
+      queue.sort(function (a, b) { return a.by - b.by; });
+      const seen = new Uint8Array(W * PH);
+      queue.forEach(function (q) {
+        const A = art(q.name), x0 = q.cx - (A.w >> 1), y0 = q.by - A.h, lv = q.lv;
+        const solid = function (i, j) { return i >= 0 && i < A.w && j >= 0 && j < A.h && A.d[(j * A.w + i) * 4 + 3] > 127; };
+        const long = Math.round(3 + A.h * 0.09);
+        seen.fill(0);
+        for (let j = Math.floor(A.h * 0.35); j < A.h; j++) {            // the shadow lies to the lower right
+          for (let i = 0; i < A.w; i++) {
+            if (!solid(i, j)) continue;
+            for (let s = 1; s <= long; s++) {
+              const dy = Math.min(3, 1 + (s >> 1)), x = x0 + i + s, y = y0 + j + dy;
+              if (solid(i + s, j + dy) || x < 0 || x >= W || y < 0 || y >= PH - 2 || seen[y * W + x]) continue;
+              seen[y * W + x] = 1;
+              tone(x, y, 1 - (s > long - 2 && bay(x, y) > 0.5 ? 0.16 : 0.32) * (0.3 + 0.7 * lv), 0, 0);
+            }
+          }
+        }
+        const far = Math.max(0, 1 - q.by / (PH * 0.55)) * 0.13;
+        for (let j = 0; j < A.h; j++) {
+          for (let i = 0; i < A.w; i++) {
+            const x = x0 + i, y = y0 + j, o = (j * A.w + i) * 4;
+            if (A.d[o + 3] < 128 || x < 0 || x >= W || y < 0 || y >= PH - 2) continue;
+            const at = (y * W + x) * 4, under = [img[at], img[at + 1], img[at + 2]];
+            ink(x, y, [A.d[o] + (HAZE[0] - A.d[o]) * far, A.d[o + 1] + (HAZE[1] - A.d[o + 1]) * far, A.d[o + 2] + (HAZE[2] - A.d[o + 2]) * far], lv, 0.80, 0.22);
+            const sink = !solid(i, j + 1) ? 0.45 : !solid(i, j + 2) ? 0.20 : 0;   // the foot takes the ground's colour
+            for (let c = 0; c < 3; c++) img[at + c] = img[at + c] * (1 - sink) + under[c] * sink;
+          }
+        }
+      });
+      queue = [];
     }
 
     function lands() {
@@ -461,24 +566,78 @@
             (P[2] * (1 - a) + t[2] * (0.55 + 0.45 * P[2] / paper.mean[2]) * a) * e);
         }
       }
+      depth(look);
     }
 
+    const TRACKS = {
+      sel:  { r: 5, g: 2, tie: 3, gap: 5, thick: 2, side: '8a5a1e', grit: ['ffd36b', 'ffe093', 'f2c052'], wood: 'b57624', lit: 'fffdf0', dark: '94601c', cast: 0.60 },
+      can:  { r: 3, g: 2, tie: 3, gap: 5, thick: 2, side: 'a5916f', grit: ['fbeecb', 'fff8e4', 'e8d6b0'], wood: '93684a', lit: 'ffffff', dark: '453f52', cast: 0.62 },
+      past: { r: 2, g: 2, tie: 2, gap: 5, thick: 2, side: '5c1a14', grit: ['b93e2d', 'c8452f', 'a53728'], wood: '6b1f17', lit: 'f6a284', dark: '54180f', cast: 0.66 },
+      far:  { r: 0, g: 2, tie: 2, gap: 4, thick: 1, side: null,     grit: null,                           wood: '54392c', lit: 'f3e4c2', dark: '3a2a28', cast: 0.74 },
+      off:  { r: 0, g: 0, tie: 2, gap: 4, thick: 1, side: null,     grit: null,                           wood: '93805f', lit: null,     dark: null,     cast: 1 },
+    };
+    function normal(q, i) {
+      const a = Math.max(0, i - 4), b = Math.min(q.n - 1, i + 4), dx = q.x[b] - q.x[a], dy = q.y[b] - q.y[a], l = Math.hypot(dx, dy) || 1;
+      return [-dy / l, dx / l];
+    }
+    function band(q, keep, r, dx, dy) {                     // every pixel within r of the path, once
+      const list = [];
+      stamp++;
+      for (let i = 0; i < q.n; i++) {
+        if (keep && !keep(i)) continue;
+        const cx = Math.round(q.x[i] + dx), cy = Math.round(q.y[i] + dy);
+        for (let oy = -r; oy <= r; oy++) {
+          for (let ox = -r; ox <= r; ox++) {
+            if (ox * ox + oy * oy > r * r + r * 0.8) continue;
+            const x = cx + ox, y = cy + oy;
+            if (x < 0 || x >= W || y < 0 || y >= PH - 2 || mask[y * W + x] === stamp) continue;
+            mask[y * W + x] = stamp; list.push(y * W + x);
+          }
+        }
+      }
+      return list;
+    }
+    function cast(list, k) { for (const p of list) tone(p % W, (p / W) | 0, k, 0, 0); }
+    function paintAll(list, c) { for (const p of list) px(p % W, (p / W) | 0, c, 1); }
+    function across(q, keep, s, fn) {                       // the path moved s dots to the side
+      for (let i = 0; i < q.n; i++) {
+        if (keep && !keep(i)) continue;
+        const n = normal(q, i);
+        fn(Math.round(q.x[i] + n[0] * s), Math.round(q.y[i] + n[1] * s), i);
+      }
+    }
     function rail(e, keep) {
-      const q = e.q, md = S.mode(e.a, e.b);
-      const on = function (fn) { return function (i) { return (!keep || keep(i)) && (!fn || fn(i * 0.5)); }; };
-      const line = function (w, c, fn, dy) { stroke(q.x, q.y, q.n, w, c, on(fn), dy); };
-      if (md === 'off') { line(1, 'a48d69', function (u) { return u % 7 < 4; }); return; }
-      if (md === 'past') { line(5, INK); line(3, 'a83a2c'); line(1, 'd9694c', null, -1); return; }
-      if (md === 'far') { line(3, '3d2d2b'); line(1, 'f0dfba', function (u) { return u % 8 < 4; }); return; }
-      if (md === 'can') { line(7, INK); line(5, 'fbeecb'); line(5, '6a4a3c', function (u) { return u % 12 < 5; }); return; }
-      line(11, INK); line(9, 'ffd36b'); line(1, 'd9972f', null, 3);
-      for (let i = 10; i < q.n - 10; i += 26) {          // arrow heads along the chosen way
+      const q = e.q, md = S.mode(e.a, e.b), T = TRACKS[md];
+      if (T.r) {
+        cast(band(q, keep, T.r + 1, 2, 3), T.cast);
+        paintAll(band(q, keep, T.r + 1, 0, 0), INK);
+        paintAll(band(q, keep, T.r, 0, 1), T.side);
+        for (const p of band(q, keep, T.r, 0, 0)) {
+          const x = p % W, y = (p / W) | 0, h = (x * 7 + y * 13 + ((x * y) % 5)) % 11;
+          px(x, y, T.grit[h < 6 ? 0 : h < 8 ? 1 : 2], 1);
+        }
+      } else if (T.cast < 1) {
+        cast(band(q, keep, T.g + 1, 1, 2), T.cast);
+        paintAll(band(q, keep, T.g + 1, 0, 0), '6f5a47');     // a thin earth bed, so the fine line holds on any land
+        paintAll(band(q, keep, T.g - 1, 0, 0), 'b39a74');
+      }
+      for (let i = 0; i < q.n; i++) {
+        if ((keep && !keep(i)) || (i * 0.5) % T.gap >= T.thick) continue;
+        const n = normal(q, i);
+        for (let s = -T.tie; s <= T.tie; s += 0.5) px(Math.round(q.x[i] + n[0] * s), Math.round(q.y[i] + n[1] * s), T.wood, 1);
+      }
+      if (T.g) {
+        [-T.g, T.g].forEach(function (s) { across(q, keep, s, function (x, y) { px(x, y + 1, T.dark, 1); }); });
+        [-T.g, T.g].forEach(function (s) { across(q, keep, s, function (x, y) { px(x, y, T.lit, 1); }); });
+      }
+      if (md !== 'sel') return;
+      for (let i = 14; i < q.n - 14; i += 36) {          // arrow heads along the chosen way
         if (keep && !keep(i)) continue;
         let dx = q.x[i + 4] - q.x[i - 4], dy = q.y[i + 4] - q.y[i - 4];
         const len = Math.hypot(dx, dy); dx /= len; dy /= len;
         for (let t = -3; t <= 3; t += 0.5) {
           const bx = q.x[i] - dx * Math.abs(t) - dy * t, by = q.y[i] - dy * Math.abs(t) + dx * t;
-          px(Math.round(bx), Math.round(by), '8a4318', 1); px(Math.round(bx - dx), Math.round(by - dy), '8a4318', 1);
+          px(Math.round(bx + dx * 2), Math.round(by + dy * 2), '8a2f14', 1); px(Math.round(bx + dx), Math.round(by + dy), '8a2f14', 1);
         }
       }
     }
@@ -539,7 +698,7 @@
           if (x < 0 || x >= W || own[j * W + x] !== at) continue;
           const d = x - c;
           let col;
-          if (Math.abs(d) <= half - 3) col = (j + Math.trunc(3 * Math.sin(x * 0.5))) % 6 ? '5f9db0' : 'a9d3d6';
+          if (Math.abs(d) <= half - 3) col = d < -half + 6 ? (d < -half + 4.5 ? '2f5a70' : '457c92') : (j + Math.trunc(3 * Math.sin(x * 0.5))) % 6 ? '5f9db0' : 'a9d3d6';
           else if (d < 0) col = d < -half + 1 ? R[1] : R[0];               // the wall in the shade
           else if (d <= half + 1) col = R[2 + ((j + x) % 5 === 0 ? 1 : 0)];
           else if (d <= half + 3) col = R[3];
@@ -548,8 +707,8 @@
           px(x, j, col, lv);
         }
       }
-      const off = HF + 21;
-      [[-1, -26, 38, 36, 15], [1, -22, 34, 32, 13], [-1, 26, 34, 32, 13], [1, 30, 40, 38, 16]].forEach(function (b) {
+      const off = HF + 21, KINDS = ['mesa44', 'steps38', 'pillars30'], turn = (at + Math.floor(rng() * 3)) % 3;
+      [[-1, -26, 38, 36, 15], [1, -22, 34, 32, 13], [-1, 26, 34, 32, 13], [1, 30, 40, 38, 16]].forEach(function (b, nth) {
         const sd = b[0], dy = b[1], d = b[3];
         let lo = -1, hi = W;
         for (let j = Math.max(0, y + dy - Math.floor(d / 3)); j < Math.min(PH, y + dy + Math.floor(d / 3)); j++) {
@@ -559,8 +718,10 @@
         if (lo < 0) return;
         const a0 = sd < 0 ? lo + 1 : mid + HF + 1, a1 = sd < 0 ? mid - HF - 1 : hi - 1, w = Math.trunc(Math.min(b[2], a1 - a0 + 5));
         if (w < 16) return;
-        const cx = Math.min(Math.max(mid + sd * off, a0 + w / 2 - 2), a1 - w / 2 + 2);
-        relief('storm', rng, Math.trunc(cx), y + dy, w, d, b[4], lv);
+        let name = KINDS[(turn + [0, 1, 2, 1][nth]) % 3];
+        if (art(name).w > a1 - a0 + 10) name = 'pillars30';
+        const pw = art(name).w, cx = Math.min(Math.max(mid + sd * off, a0 + pw / 2 - 2), a1 - pw / 2 + 2);
+        piece(name, cx, y + dy + Math.floor(d * 0.31) + 2, lv);
       });
     }
 
@@ -568,12 +729,19 @@
       const n = m.nodes[k];
       if (!n.row) return;
       const lv = S.level[k], mid = midOf(n.row), wide = n.row - 1 === m.curRow, rng = dice(m.seed, 'land' + k);
-      if (n.zone === 'star') relief('star', rng, mid, n.y + 2, wide ? 92 : 66, 104, wide ? 30 : 27, lv);
+      if (n.zone === 'star') {                            // neighbours in a row do not share one arrangement
+        const side = n.row % 2 ? -1 : 1;
+        piece(wide ? 'range96' : 'range70', mid - side * 2, n.y + (wide ? 18 : 13), lv);
+        piece(wide ? 'peaks52' : 'peaks38', mid + side * (wide ? 20 : 14), n.y + (wide ? 40 : 31), lv);
+        if (side > 0) piece('peaks38', mid - (wide ? 30 : 22), n.y - (wide ? 18 : 16), lv);
+      }
       else if (n.zone === 'storm') gorge(rng, k, mid, n.y, wide ? 9 : 7, lv);
       else if (n.zone === 'sand') {
-        const w = wide ? 100 : 66;
-        relief('sand', rng, mid, n.y - 24, w, 44, 6, lv);
-        relief('sand', rng, mid + 4, n.y + 30, w, 44, 6, lv);
+        const big = wide ? 'duneL96' : 'duneL68', two = wide ? 'duneS60' : 'duneS46', turn = (n.row + (n.y > 150 ? 1 : 0)) % 3;
+        const set = turn === 0 ? [[big, 0, -9], [two, 8, 46]]
+          : turn === 1 ? [[two, -14, -9], ['duneS30', 22, 4], [big, 3, 50]]
+          : [[big, 7, -15], ['duneS30', -20, 36], [two, 12, 52]];
+        set.forEach(function (p) { piece(p[0], mid + p[1], n.y + p[2], lv); });
       }
     }
 
@@ -615,6 +783,26 @@
         px(x, y + 1, '457438', 1); px(x, y - 1, c, 1); px(x - 1, y, c, 1); px(x + 1, y, c, 1); px(x, y, 'ffe896', 1);
       }
     }
+    function clump(cx, cy, rx, ry, c) {   // a patch of the flower field: a low leaf mound, lit from the upper left, one colour of heads
+      const HEAD = [['ff7a52', 'b23c2c'], ['ffdc52', 'c8861f'], ['fff6dc', 'bfa878'], ['d69aee', '87509c']];
+      for (let j = -ry - 1; j <= ry + 2; j++) {
+        for (let i = -rx - 1; i <= rx + 2; i++) {
+          const wob = (bay(cx + i, cy + j) - 0.5) * 0.45;
+          const d = Math.hypot(i / rx, j / ry) + wob, under = Math.hypot((i - 2) / rx, (j - 2) / ry) + wob;
+          if (d < 1) { const side = i / rx + j / ry; px(cx + i, cy + j, side < -0.45 ? '8fbf58' : side < 0.45 ? '6d9e47' : '4f7f3a', 1); }
+          else if (under < 1) px(cx + i, cy + j, '4a6e38', 0.55);
+        }
+      }
+      for (let gy = -ry + 1, n = 0; gy <= ry - 1; gy += 2, n++) {
+        for (let gx = -rx + 1 + ((n * 2 + cx) % 3), k = 0; gx <= rx - 1; gx += 4, k++) {
+          if (Math.hypot(gx / rx, gy / ry) > 0.92) continue;
+          const x = cx + gx + ((cx + n + k) % 2), y = cy + gy - 1;
+          const pick = (cx * 3 + cy + n * 5 + k * 7) % 9 === 0 ? (c + 2) % 4 : c, H = HEAD[pick];
+          px(x, y - 1, H[0], 1); px(x - 1, y, H[0], 1); px(x, y, 'fff0a0', 1); px(x + 1, y, H[1], 1);
+          px(x, y + 1, H[1], 1); px(x + 1, y + 1, '35592b', 0.8);
+        }
+      }
+    }
     function house(cx, by) {
       const A = ['...cc......', '..rrrrrr...', '.rrrrrrrs..', 'rrrrrrrsss.', '.wwwwwwtts.', '.wwyywwttt.', '.wwyywwtdt.', '.wwwwwwtdt.', 'gggggggggggg'];
       const P = { c: '5b3d34', r: 'd0573a', s: '93382f', w: 'f6e7c1', t: 'cdb083', y: '5f8fa0', d: '5a3c2e', g: '457438' };
@@ -626,33 +814,108 @@
     }
     function scenery() {
       const x1 = m.X[1], rng = dice(m.seed, 'ruins');
-      ruins(Math.trunc(35 + (x1 - 35) * 0.55), 78, rng);
-      ruins(Math.trunc(35 + (x1 - 35) * 0.42) + 6, 252, rng);
-      [[14, 96], [24, 214], [x1 > 120 ? 70 : 40, 268], [12, 262], [x1 - 2, 268]].forEach(function (p) { dead(p[0], p[1]); });
+      piece('cityA56', Math.trunc(35 + (x1 - 35) * 0.55) + 2, 84, 0.92);
+      piece('cityB62', Math.trunc(35 + (x1 - 35) * 0.42) + 8, 260, 0.92);
+      [[14, 100, 'tree21'], [24, 216, 'snag38'], [x1 > 120 ? 66 : 38, 280, 'tree21'], [13, 262, 'tree16'], [x1 - 4, 278, 'snag28']]
+        .forEach(function (p) { piece(p[2], p[0], p[1], 0.92); });
       const gx = m.X[m.X.length - 1], at = m.order.indexOf(m.goal), t = dice(m.seed, 'wood');
       const green = m.green === undefined ? 4 : m.green, grown = [0.06, 0.24, 0.52, 0.8, 1][green], u = dice(m.seed, 'regrow');
       const into = m.edges.filter(function (e) { return e.b === m.goal; });
-      for (let gy = 44; gy < 286; gy += 9) {
-        for (let tx = gx - 58; tx < gx + 40; tx += 12) {
-          const x = tx + Math.floor(t() * 9) - 4, y = gy + Math.floor(t() * 7) - 3;
-          if (y > 282 || x < 0 || x >= W || y < 0 || own[y * W + x] !== at || own[y * W + Math.max(0, x - 8)] !== at) continue;
-          if (!(y < 98 || y > 216 || x > gx + 28)) continue;
-          if (into.some(function (e) { for (let i = 0; i < e.q.n; i += 2) if (Math.hypot(e.q.x[i] - x, e.q.y[i] - (y - 5)) < 13) return true; return false; })) continue;
-          const q = u();   // the same spots at every level: the field only grows
-          if (q < grown) bloom(x, y, 5 + (x + y) % 3);
-          else if (q < grown + 0.16) dead(x, y);
-          else earth(x, y, q);
+      const spots = [];
+      for (let gy = 46, row = 0; gy < 286; gy += 13, row++) {
+        for (let tx = gx - 56 + (row % 2) * 8; tx < gx + 42; tx += 17) {
+          const x = tx + Math.floor(t() * 7) - 3, y = gy + Math.floor(t() * 5) - 2;
+          if (y > 283 || x < 0 || x >= W || y < 0 || own[y * W + x] !== at || own[y * W + Math.max(0, x - 8)] !== at) continue;
+          if (!(y < 104 || y > 208 || x > gx + 26)) continue;
+          if (into.some(function (e) { for (let i = 0; i < e.q.n; i += 2) if (Math.hypot(e.q.x[i] - x, (e.q.y[i] - (y - 2)) * 1.3) < 14) return true; return false; })) continue;
+          spots.push({ x: x, y: y, q: u(), c: Math.floor(u() * 4) });
         }
       }
-      house(gx - 18, 212); house(gx + 6, 218); house(gx + 18, 104);
+      const open = spots.slice().sort(function (a, b) { return a.q - b.q; }).slice(0, Math.max(3, Math.round(spots.length * grown)));
+      const rank = {};
+      open.forEach(function (s, i) { rank[s.x + ',' + s.y] = i; });
+      spots.forEach(function (s) {
+        const i = rank[s.x + ',' + s.y];
+        if (i === undefined) return;
+        const age = Math.min(1, (open.length - i) / (spots.length * 0.3) + grown * 0.35);
+        clump(s.x, s.y, Math.round(5 + 4 * age), Math.round(3 + 2 * age), s.c);
+      });
+      const lvg = S.level[m.goal];
+      [[30, 60, 'grovelet36', 'tree21', 0.50], [-44, 62, 'grovelet36', 'snag38', 0.15],
+       [34, 196, 'grovelet36', 'tree16', 0.75], [30, 284, 'forest56', 'snag38', 0.35]]
+        .forEach(function (p) { piece(p[4] < grown ? p[2] : p[3], gx + p[0], p[1], lvg); });
+      piece('hamlet56', gx - 6, 238, lvg);
+      piece('house22', gx + 18, 112, lvg);
     }
 
-    function mouth(x, y, g) {
-      for (let j = -g; j < 4; j++) {
-        for (let i = -g; i <= g; i++) {
-          const d = Math.hypot(i, Math.min(0, j) * 1.05);
-          if (d <= g + 0.3) px(x + i, y + j, d > g - 0.8 ? INK : d > g - 2.6 ? (i + j < 1 ? 'd8cdb6' : '9a8f80') : '120e14', 1);
+    function mouth(x, y, g) {                              // a stone arch with a dark way in, lit from the upper left
+      const inArch = function (i, j, r) { return j <= 4 && Math.hypot(i, Math.min(0, j) * 1.05) <= r; };
+      for (let j = -g - 2; j <= 7; j++) {
+        for (let i = -g - 2; i <= g + 7; i++) {
+          if (inArch(i - 3, j - 2, g + 0.6) && !inArch(i, j, g + 0.6)) tone(clip(x + i, 0, W - 1), clip(y + j, 0, PH - 1), 0.60, 0, 0);
         }
+      }
+      for (let j = -g - 1; j <= 4; j++) {                   // the depth of the block: its right flank
+        for (let i = -g; i <= g + 3; i++) if (inArch(i - 2, j, g + 0.6)) px(x + i, y + j, inArch(i - 3, j, g + 0.6) ? '6d6459' : INK, 1);
+      }
+      for (let j = -g - 1; j <= 4; j++) {
+        for (let i = -g - 1; i <= g + 1; i++) {
+          const up = Math.min(0, j) * 1.05, d = Math.hypot(i, up);
+          if (d > g + 0.6) continue;
+          const inner = g - 2.6;
+          if (d > g - 0.4 || j === 4) { px(x + i, y + j, INK, 1); continue; }
+          if (d > inner) {                                   // voussoirs on the arch, courses on the legs
+            const step = Math.PI / 7, a = Math.atan2(-up, i) / step;
+            const joint = j < 1 ? Math.abs(a - Math.round(a)) * step * d < 0.55 && a > 0.4 && a < 6.6 : j === 1;
+            px(x + i, y + j, joint ? '6d6459' : i + j * 0.7 < -g * 0.45 ? 'efe5cd' : i < g * 0.35 ? 'c4b8a2' : '9b9081', 1);
+          } else if (d > inner - 1.1) px(x + i, y + j, INK, 1);
+          else px(x + i, y + j, j > 1 ? '2c2229' : j > -1 ? '1a121a' : '0c080f', 1);
+        }
+      }
+      for (let j = 1; j <= 3; j++) { px(x - 2, y + j, '7d7788', 1); px(x + 2, y + j, '7d7788', 1); }   // rails going in
+      for (let i = -1; i <= 1; i++) { px(x + i, y - g - 1, 'fff6dc', 1); px(x + i, y - g, 'efe5cd', 1); px(x + i, y - g + 1, 'c4b8a2', 1); }
+      px(x - 2, y - g, INK, 1); px(x + 2, y - g, INK, 1);
+    }
+    function deck(e, mid, hw, w) {                          // what holds the track over the gorge: shadow, piers, the side of the deck
+      const q = e.q, span = function (i) { return Math.abs(q.x[i] - mid) < hw + 2; };
+      stamp++;
+      for (let i = 0; i < q.n; i++) {
+        if (!span(i)) continue;
+        for (let oy = -w; oy <= w; oy++) {
+          const x = Math.round(q.x[i]) + 5, y = Math.round(q.y[i]) + oy + 9;
+          if (x < 0 || x >= W || y < 0 || y >= PH - 2 || mask[y * W + x] === stamp) continue;
+          mask[y * W + x] = stamp; tone(x, y, 0.58, 0, 0);
+        }
+      }
+      let last = -99;
+      for (let i = 0; i < q.n; i++) {
+        const x = Math.round(q.x[i]), y = Math.round(q.y[i]);
+        if (Math.abs(x - mid) >= hw - 2 || x - last < 8) continue;
+        last = x;
+        for (let j = w + 3; j < w + 13; j++) {
+          px(x - 2, y + j, INK, 1); px(x - 1, y + j, 'b3805a', 1); px(x, y + j, '855540', 1); px(x + 1, y + j, '4d3025', 1); px(x + 2, y + j, INK, 1);
+        }
+        for (let k = 0; k < 6; k++) { px(x + 3 + k, y + w + 5 + k, '3f2a22', 1); px(x + 3 + k, y + w + 11 - k, '5a3a2c', 1); }   // cross braces
+        for (let k = -3; k <= 3; k++) px(x + k, y + w + 13 - (Math.abs(k) > 1 ? 1 : 0), Math.abs(k) > 1 ? 'a9d3d6' : INK, 1);       // foam at the foot
+      }
+      for (let i = 0; i < q.n; i++) {
+        if (!span(i)) continue;
+        const x = Math.round(q.x[i]), y = Math.round(q.y[i]);
+        px(x, y - w - 2, INK, 1); px(x, y - w - 1, 'f4d3a8', 1); px(x, y - w, 'c99164', 1);
+        px(x, y + w - 1, 'c99164', 1); px(x, y + w, 'e8bc8c', 1); px(x, y + w + 1, '9a6444', 1); px(x, y + w + 2, x % 4 ? '7a4c34' : '4d3025', 1);
+        px(x, y + w + 3, '4d3025', 1); px(x, y + w + 4, INK, 1);
+      }
+    }
+    function posts(e, mid, hw, w) {                         // the railing on the far edge
+      const q = e.q;
+      let last = -99;
+      for (let i = 0; i < q.n; i++) {
+        const x = Math.round(q.x[i]), y = Math.round(q.y[i]);
+        if (Math.abs(x - mid) >= hw + 1) continue;
+        px(x, y - w - 4, '8a5c42', 1);
+        if (x - last < 7) continue;
+        last = x;
+        for (let j = 2; j <= 4; j++) { px(x, y - w - j, 'f4d3a8', 1); px(x + 1, y - w - j, INK, 1); }
       }
     }
     function over(e) {
@@ -664,25 +927,32 @@
           if (Math.abs(q.x[i] - (mid - hw)) < Math.abs(q.x[i0] - (mid - hw))) i0 = i;
           if (Math.abs(q.x[i] - (mid + hw)) < Math.abs(q.x[i1] - (mid + hw))) i1 = i;
         }
+        const g = md === 'sel' || md === 'can' ? 9 : 7;
+        const HALF = { tank: 16, market: 24, mine: 29, signal: 21, green: 23, vault: 22, valley: 27 };
+        const hidden = function (i) {
+          return [m.nodes[e.a], m.nodes[e.b]].some(function (s) {
+            const h = HALF[s.station] || 24;
+            return q.x[i] + g > s.x - h && q.x[i] - g < s.x + h && q.y[i] + 6 > s.y - 34 && q.y[i] - g - 2 < s.y + 9;
+          });
+        };
+        let k0 = i0, k1 = i1;
+        while (k0 < i0 + 20 && k0 < q.n - 1 && hidden(k0)) k0++;
+        while (k1 > i1 - 20 && k1 > 0 && hidden(k1)) k1--;
+        if (k1 - k0 >= 44) { i0 = k0; i1 = k1; }
         rail(e, function (i) { return i <= i0 || i >= i1; });
         const look = { sel: ['ffd36b', 5, 14, 8], can: ['fbeecb', 3, 13, 6], far: ['f0dfba', 1, 8, 4], past: ['d9694c', 3, 10, 6] }[md];
-        const dash = function (i) { return i >= i0 + 12 && i < i1 - 11 && (i * 0.5) % look[2] < look[3]; };
+        const dash = function (i) { return i >= i0 + 16 && i < i1 - 15 && (i * 0.5) % look[2] < look[3]; };
+        cast(band(q, dash, (look[1] >> 1) + 1, 2, 3), 0.70);
         stroke(q.x, q.y, q.n, look[1] + 2, INK, dash);
         stroke(q.x, q.y, q.n, look[1], look[0], dash);
-        const g = md === 'sel' || md === 'can' ? 7 : 5;
         [i0, i1].forEach(function (i) { mouth(Math.trunc(q.x[i]), Math.trunc(q.y[i]), g); });
         return;
       }
+      if (n.zone !== 'storm') { rail(e); return; }
+      const mid = midOf(n.row), hw = wide ? 15 : 12, w = TRACKS[md].r ? TRACKS[md].r + 1 : TRACKS[md].g + 1;
+      deck(e, mid, hw, w);
       rail(e);
-      if (n.zone === 'storm') {                           // the bridge over the gorge: side beams and piers
-        const mid = midOf(n.row), w = md === 'sel' || md === 'can' ? 4 : 3, hw = wide ? 14 : 11;
-        for (let i = 0; i < q.n; i++) {
-          if (Math.abs(q.x[i] - mid) >= hw) continue;
-          const x = Math.round(q.x[i]), y = Math.round(q.y[i]);
-          px(x, y - w - 1, 'f0c69e', 1); px(x, y - w, INK, 1); px(x, y + w, INK, 1); px(x, y + w + 1, '713f43', 1);
-          if (x % 6 === 0) for (let j = w + 2; j < w + 7; j++) { px(x, y + j, INK, 1); px(x + 1, y + j, '713f43', 1); }
-        }
-      }
+      posts(e, mid, hw, w);
     }
 
     function sheet() {
@@ -701,6 +971,7 @@
       m.edges.forEach(function (e) { if (S.mode(e.a, e.b) === 'off') rail(e); });
       m.order.slice().sort(function (a, b) { return m.nodes[a].y - m.nodes[b].y; }).forEach(features);
       scenery();
+      flush();
       const rank = { far: 0, past: 1, can: 2, sel: 3 };
       m.edges.filter(function (e) { return S.mode(e.a, e.b) !== 'off'; })
         .sort(function (a, b) { return rank[S.mode(a.a, a.b)] - rank[S.mode(b.a, b.b)]; }).forEach(over);

@@ -87,7 +87,7 @@ body #ui .uik .panel.uik-screen.shop4 {
 #ui .uik .shop4 .pic .x2 { display: inline-flex; transform: scale(2); image-rendering: pixelated; }
 #ui .uik .shop4 .tk:nth-child(1) .pic > .ic { rotate: -9deg; }
 #ui .uik .shop4 .tk:nth-child(2) .pic > .ic { rotate: -13deg; }
-#ui .uik .shop4 .pic .bust { position: absolute; left: 50%; top: min(0px, calc(64% - var(--fy))); image-rendering: pixelated; }
+#ui .uik .shop4 .pic .bust { position: absolute; left: 50%; top: min(12px, calc(64% - var(--fy))); image-rendering: pixelated; }
 #ui .uik .shop4 .pic .face { width: 160px; height: 160px; flex: none; border: 0; background-size: cover; background-repeat: no-repeat; image-rendering: pixelated; }
 #ui .uik .shop4 .k-companion .pic { -webkit-mask-image: linear-gradient(#000 82%, transparent); mask-image: linear-gradient(#000 82%, transparent); }
 
@@ -545,6 +545,11 @@ body #ui .uik.nwin .npop .scrow.foes .pips u { background: var(--st-mint); }
 body #ui .uik .npop .scrow.foes .chip { display: grid; grid-template-columns: auto auto; column-gap: 4px; align-items: center; justify-items: start; padding: 0 6px; }
 body #ui .uik .npop .scrow.foes .chip > i:first-child { grid-row: 1 / span 2; }
 body #ui .uik .npop .scrow .chips .chip { margin: 0; }
+/* the signal tower's answer: under each way its road bonus and what works on the big one there */
+body #ui .uik .npop .scrow .chips .chip.way { display: flex; flex-direction: column; align-items: flex-start; padding: 2px 8px; }
+body #ui .uik .npop .scrow .chips .chip.way small { font: 700 12px/15px var(--st-face); color: var(--st-mint); }
+body #ui .uik .npop .scrow .chips .chip.way i { font: 500 12px/15px var(--st-face); font-style: normal; color: var(--st-warm); }
+body #ui .uik.nwin .npop .scrow .keyday small { display: block; font: 500 12px/16px var(--st-face); }
 /* tall: the yard places, and the whale town's swap. At most 130 high, so the top stays below the people's feet (y 450) */
 #ui .uik.nwin .npop.tall { bottom: 122px; padding-top: 6px; padding-bottom: 6px; }
 .guidelow #ui .uik.nwin > .npop.tall { bottom: 154px; }
@@ -710,6 +715,87 @@ body #ui .rmap button.rgo:disabled { color: #6b7187; background: #2b3148; box-sh
 #ui .rmap .rgo b { display: block; font: 900 34px/40px var(--st-face); }
 #ui .rmap .rgo span { display: block; margin-top: 4px; font: 700 14px/18px var(--st-face); opacity: .72; }
 
+/* ---- the route map, plates with a foot (only paint: no size, place, text or font changes) */
+/* day chips */
+#ui .rmap .rday { background: url(../assets/route/grain.png), var(--st-panel); border-color: #3a4260; box-shadow: inset 0 1px 0 #ffffff2e, inset 0 -2px 0 #00000066, 0 4px 0 #0a0c12, 0 6px 9px #0006; }
+#ui .rmap .rday.past { background: url(../assets/route/grain.png), #2b2f3ee6; border-color: #343a4e; box-shadow: inset 0 1px 0 #ffffff14, 0 3px 0 #171a25, 0 5px 8px #0005; }
+#ui .rmap .rday.boss { border-color: var(--st-warm); box-shadow: inset 0 1px 0 #ffffff2e, inset 0 -2px 0 #00000066, 0 4px 0 #7a3b2c, 0 6px 9px #0006; }
+#ui .rmap .rday.now { background: url(../assets/route/grain_mint.png), var(--st-mint); border-color: #a9efce; box-shadow: inset 0 1px 0 #ffffffb0, inset 0 -3px 0 #57c093, 0 4px 0 #2f7a58, 0 6px 9px #0006; }
+
+/* station names */
+#ui .rmap .rname { box-shadow: inset 0 1px 0 #ffffff33, 0 0 0 1px #0a0c12, 0 3px 0 #0a0c12; }
+#ui .rmap .rname.off { box-shadow: 0 0 0 1px #0a0c1288; }
+#ui .rmap .rname.can, #ui .rmap .rname.goal { box-shadow: inset 0 1px 0 #ffffffb0, inset 0 -2px 0 #57c093, 0 0 0 1px #0d1a14, 0 4px 0 #2f7a58; }
+#ui .rmap .rname.sel { box-shadow: inset 0 1px 0 #ffffffc0, inset 0 -2px 0 #e0ad52, 0 0 0 1px #2b1f10, 0 4px 0 #8a6a2c; }
+
+/* land names */
+#ui .rmap .rrib, #ui .rmap .rland { background: url(../assets/route/grain.png), var(--st-panel); box-shadow: inset 0 1px 0 #ffffff2e, 0 0 0 1px #0a0c12, 0 4px 0 #0a0c12, 0 6px 9px #0006; }
+
+/* legend: the swatches are little pieces of the track they stand for */
+#ui .rmap .rlegend { background: url(../assets/route/grain.png), var(--st-panel); border-color: #3a4260; box-shadow: inset 0 1px 0 #ffffff24, 0 4px 0 #0a0c12, 0 6px 9px #0006; }
+#ui .rmap .rlegend i { height: 8px; border-radius: 2px; box-shadow: 0 0 0 1px #2b1f22; }
+#ui .rmap .rlegend i.past { background: linear-gradient(transparent 1px, #f6a284 1px 2px, transparent 2px 5px, #f6a284 5px 6px, transparent 6px), repeating-linear-gradient(90deg, #6b1f17 0 2px, transparent 2px 5px), #c8452f; }
+#ui .rmap .rlegend i.sel { background: linear-gradient(transparent 1px, #fffdf0 1px 2px, transparent 2px 5px, #fffdf0 5px 6px, transparent 6px), repeating-linear-gradient(90deg, #b57624 0 2px, transparent 2px 5px), #ffd27a; }
+#ui .rmap .rlegend i.can { background: linear-gradient(transparent 1px, #ffffff 1px 2px, transparent 2px 5px, #ffffff 5px 6px, transparent 6px), repeating-linear-gradient(90deg, #93684a 0 2px, transparent 2px 5px), #fbeecb; }
+
+/* the bottom panel: plate with a foot and four rivets */
+#ui .rmap .rstrip {
+  background:
+    radial-gradient(circle at 7px 7px, #aab3d0 0 1px, #5a6388 1px 2.5px, #05060a 2.5px 3.5px, transparent 4px) 0 0 / 14px 14px no-repeat,
+    radial-gradient(circle at 7px 7px, #aab3d0 0 1px, #5a6388 1px 2.5px, #05060a 2.5px 3.5px, transparent 4px) 100% 0 / 14px 14px no-repeat,
+    radial-gradient(circle at 7px 7px, #aab3d0 0 1px, #5a6388 1px 2.5px, #05060a 2.5px 3.5px, transparent 4px) 0 100% / 14px 14px no-repeat,
+    radial-gradient(circle at 7px 7px, #aab3d0 0 1px, #5a6388 1px 2.5px, #05060a 2.5px 3.5px, transparent 4px) 100% 100% / 14px 14px no-repeat,
+    url(../assets/route/grain.png), var(--st-panel);
+  border-color: #3a4260; box-shadow: inset 0 1px 0 #ffffff2e, inset 0 -2px 0 #00000080, 0 5px 0 #0a0c12, 0 8px 12px #0007; }
+#ui .rmap .rpic { border-color: #4a5270; box-shadow: 0 0 0 1px #0a0c12, 0 4px 0 #0a0c12, inset 0 2px 6px #000a; }
+#ui .rmap .sep { width: 2px; background: linear-gradient(90deg, #05060a 0 1px, #3a4260 1px 2px); }
+
+/* back */
+body #ui .rmap button.rback,
+body #ui .rmap button.rback:hover:not(:disabled) {
+  background: url(../assets/route/grain.png), var(--st-panel); border-color: #3a4260; box-shadow: inset 0 1px 0 #ffffff33, inset 0 -2px 0 #00000066, 0 5px 0 #05060a, 0 7px 10px #0006; }
+body #ui .rmap button.rback:hover:not(:disabled) { border-color: var(--st-mint); }
+body #ui .rmap button.rback:active:not(:disabled) { background: url(../assets/route/grain.png), var(--st-panel); box-shadow: inset 0 1px 0 #ffffff33, 0 2px 0 #05060a; }
+
+/* the big button: raised when it can be pressed, sunk into the panel when it cannot */
+body #ui .rmap button.rgo,
+body #ui .rmap button.rgo:hover:not(:disabled) {
+  background: url(../assets/route/grain_mint.png), var(--st-mint); box-shadow: inset 0 3px 0 #c6f7df, inset 0 -4px 0 #5cc797, 0 0 0 2px #0d1a14, 0 8px 0 2px #2f7a58, 0 10px 0 2px #0d1a14; }
+body #ui .rmap button.rgo:hover:not(:disabled) { background: url(../assets/route/grain_mint.png), #95ecc3; }
+body #ui .rmap button.rgo:active:not(:disabled) { background: url(../assets/route/grain_mint.png), var(--st-mint); box-shadow: inset 0 3px 0 #c6f7df, 0 0 0 2px #0d1a14, 0 3px 0 2px #2f7a58, 0 5px 0 2px #0d1a14; }
+body #ui .rmap button.rgo:disabled {
+  color: #6b7187; background: url(../assets/route/grain.png), #1a1e2c; box-shadow: inset 0 5px 9px #000b, inset 0 0 0 2px #343a56, 0 1px 0 #ffffff1c; }
+
+/* ---- the route map, stations as buildings on the land. game.js gives s-<state> on .ric and --st (station number,
+   icons_4 order) on .ric and .rsico. Sheet columns are stations; rows are far, can, sel, here, past, off. */
+#ui .rmap .ric, #ui .rmap .ric.can, #ui .rmap .ric.sel, #ui .rmap .ric.here, #ui .rmap .ric.goal, #ui .rmap .ric.past, #ui .rmap .ric.off {
+  background-color: transparent; border-radius: 0; box-shadow: none; animation: none; opacity: 1; filter: none; image-rendering: pixelated;
+}
+#ui .rmap .ric { background-image: url(../assets/icons/station_small.png) !important; background-size: 1064px 696px !important; }
+#ui .rmap .ric.big { background-image: url(../assets/icons/station_big.png) !important; background-size: 1232px 792px !important; }
+
+/* rows of the sheets: far, can, sel, here, past, off */
+#ui .rmap .ric.s-far { background-position: calc(var(--st) * -152px) 0 !important; }
+#ui .rmap .ric.s-off { background-position: calc(var(--st) * -152px) -580px !important; }
+#ui .rmap .ric.big.s-far { background-position: calc(var(--st) * -176px) 0 !important; }
+#ui .rmap .ric.big.s-can { background-position: calc(var(--st) * -176px) -132px !important; }
+#ui .rmap .ric.big.s-sel { background-position: calc(var(--st) * -176px) -264px !important; }
+#ui .rmap .ric.big.s-here { background-position: calc(var(--st) * -176px) -396px !important; }
+#ui .rmap .ric.big.s-past { background-position: calc(var(--st) * -176px) -528px !important; }
+#ui .rmap .ric.big.s-off { background-position: calc(var(--st) * -176px) -660px !important; }
+
+/* breathing light: waiting for a pick = the ways open to you glow; once picked, the picked one glows gold */
+#ui .rmap.waiting .ric.s-can { animation: sbreath 1.2s ease-in-out infinite alternate; }
+#ui .rmap .ric.s-sel { animation: sgold 1.2s ease-in-out infinite alternate; }
+@keyframes sbreath { from { filter: drop-shadow(0 0 0 #fff6d000); } to { filter: drop-shadow(0 0 7px #fff6d0) brightness(1.1); } }
+@keyframes sgold { from { filter: drop-shadow(0 0 2px #ffd65a); } to { filter: drop-shadow(0 0 9px #ffd65a) brightness(1.08); } }
+
+/* mouse over any station: it lights up (this beats the breathing) */
+#ui .rmap .ric:hover { filter: brightness(1.22) drop-shadow(0 0 5px #ffffff) !important; }
+#ui .rmap .ric[data-act]:hover { cursor: pointer; }
+
+#ui .rmap .rsico { background-image: url(../assets/icons/station_strip.png) !important; background-size: 784px 80px !important; background-position: calc(var(--st) * -112px) 0 !important; }
+
 /* ---- the smaller windows (settle, pause, settings, lose, ending, stops, prep, charm, replace...) */
 body #ui .uik .panel:not(.uik-screen) {
   box-sizing: border-box; background: none; box-shadow: none; padding: 0 8px 4px; word-break: keep-all;
@@ -810,9 +896,10 @@ body #ui .uik .kits .kit .tagline:not(.have):not(.fill):not(.pairon) { color: #b
 #ui .uik .p5-hero:hover { filter: brightness(1.14); }
 #ui .uik .p5-hero.sel { background: var(--st-mint); filter: none; }
 #ui .uik .p5-hero > div { position: absolute; left: 0; right: 0; }
-#ui .uik .p5-stand { top: 82px; height: calc(300px - var(--lift)); display: flex; align-items: flex-end; justify-content: center; }
-/* assets/stand: the full pictures are drawn bigger than shown, so they are smoothed down, not dot-picked */
-#ui .uik .p5-stand img { display: block; max-width: 230px; max-height: 100%; image-rendering: auto; }
+#ui .uik .p5-stand { top: 0; height: calc(388px - var(--lift)); overflow: hidden; box-sizing: border-box; border-bottom: 2px solid #0c0e16; }
+/* Equal heads; the extra thigh pixels end behind the card's rule above the name. */
+#ui .uik .p5-stand img { position: absolute; display: block; left: 50%; top: calc(104px - var(--head-top) * var(--head-scale)); transform: translateX(-50%);
+  width: calc(var(--stand-w) * var(--head-scale)); height: calc(var(--stand-h) * var(--head-scale)); max-width: none; image-rendering: auto; }
 /* src/stand-motion.js lays a moving copy over the full pictures; a screen that is fading away shows the still one */
 #ui canvas.sway { position: absolute; pointer-events: none; }
 #ui img.swayed { visibility: hidden; }
@@ -1277,8 +1364,9 @@ body #ui .uik.v5 .panel button.main:active:not(:disabled) { border-image: none; 
 #ui .uik.v5 .v5-floor .note { font: 700 15px/22px var(--st-face); color: var(--st-sub); }
 
 /* result of the day */
-#ui .uik.v5 .v5-hero { position: absolute; left: 20px; bottom: 0; }
-#ui .uik.v5 .v5-hero img { display: block; height: 470px; image-rendering: auto; }
+/* At the 1920 x 1080 stage scale (1.5), one picture pixel is one screen pixel. */
+#ui .uik.v5 .v5-hero { position: absolute; left: 0; bottom: 0; width: 330px; height: calc((var(--stand-h) + 4px) / 1.5); overflow: hidden; }
+#ui .uik.v5 .v5-hero img { position: absolute; display: block; left: 0; bottom: 0; width: calc(var(--stand-w) / 1.5); height: calc(var(--stand-h) / 1.5); image-rendering: auto; }
 #ui .uik.v5 .v5-rows {
   position: absolute; left: 330px; top: 186px; width: 556px; height: 408px; box-sizing: border-box; display: flex; flex-direction: column;
   padding: 8px 20px; background: var(--st-panel); border: 1px solid var(--st-line); border-radius: 6px;
@@ -1360,7 +1448,7 @@ body #ui .uik.v5 .panel button.v5-gear:hover:not(:disabled) { background: #252b4
 body #ui .uik.v5 .panel button.v5-gear:active:not(:disabled) { box-shadow: inset 0 0 0 3px var(--st-mint); }
 #ui .uik.v5 .v5-gear .pic { flex: none; width: 100%; height: 150px; display: flex; align-items: center; justify-content: center; }
 #ui .uik.v5 .face { flex: none; display: block; width: 112px; height: 112px; background-repeat: no-repeat; border-radius: 10px; image-rendering: pixelated; }
-#ui .uik.v5 .v5-new .face { width: 160px; height: 160px; }
+#ui .uik.v5 .v5-new .face { width: 144px; height: 144px; }
 #ui .uik.v5 .v5-gear .nm { font: 800 20px/26px var(--st-face); text-align: center; min-height: 52px; display: flex; align-items: center; }
 #ui .uik.v5 .v5-gear .lv { font: 700 14px/20px var(--st-face); color: var(--st-sub); }
 #ui .uik.v5 .v5-gear .rl { margin-top: 18px; font: 700 13px/18px var(--st-face); color: var(--st-sub); }

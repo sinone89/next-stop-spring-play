@@ -24,6 +24,7 @@
     if (key === 'workshop.tune') {
       return info.arg === 'life' ? fill(L['workshop.life'], { n: run.hero.life }) : L['workshop.level'];
     }
+    if (key === 'tower.ammo') return fill(L['tower.ammo'], { name: D.AMMO[r.ammo].name });
     if (key === 'farm.harvest') return fill(L['farm.harvest'], { n: r.scrap });
     if (key === 'fire.talk') {
       const c = run.comps[info.arg];

@@ -1,10 +1,10 @@
-import * as FALLFX from './fxfall.js?v=0.15';   // the shot-down glider
-import { drawDustCloud, dustSize } from './dustpic.js?v=0.15';
+import * as FALLFX from './fxfall.js?v=0.18';   // the shot-down glider
+import { drawDustCloud, dustSize } from './dustpic.js?v=0.18';
 export function fallBegin(q, groundY, id) { FALLFX.begin(q, groundY, id); }
 export function fallStep(q, dt, vx, u, gvx) { FALLFX.step(q, dt, vx, u, gvx); }
 
 
-export const HIT = { knockT: 0.13, markT: 0.11, whiteGap: 0.16, whiteT: 0.035, whiteA: 0.13, bossWhiteA: 0.12, bossGap: 0.15, keep: 3, pull: 0.55 };
+export const HIT = { knockT: 0.14, knockGap: 0.1, knock: [10, 7, 4], softKnock: 0.6, markT: 0.12, whiteGap: 0.16, whiteT: 0.045, whiteA: 0.28, bossWhiteA: 0.12, bossGap: 0.15, keep: 3, pull: 0.55, dots: 5, bigDots: 7 };
 const hits = new WeakMap();   // enemy or boss -> { at, list, n }
 let bossAt = -9;              // when the boss last got its faint white
 
@@ -12,7 +12,8 @@ export function onHit(target, ev, now) {
   if (!target) return;
   let h = hits.get(target);
   if (!h) hits.set(target, h = { at: -9, whiteAt: -9, list: [], n: 0 });
-  h.at = now; h.n++;
+  if (age(now, h.at) >= HIT.knockGap) h.at = now;   // the push restarts in pulses: under a flame the body shakes, it does not stay shifted
+  h.n++;
   if (age(now, h.whiteAt) >= HIT.whiteGap) h.whiteAt = now;   // under a flame every step is a hit: the white rests in between, or the body stays pale
   h.list = h.list.filter(function (m) { return age(now, m.at) < HIT.markT; }).slice(1 - HIT.keep);
   const cy = ev.boss || target.kind !== 'ground' ? 0 : -(target.h || 0) / 2, k = ev.boss ? 1 : HIT.pull;
@@ -20,11 +21,11 @@ export function onHit(target, ev, now) {
   if (ev.boss && (age(now, bossAt) >= HIT.bossGap || now < bossAt)) bossAt = now;
 }
 const age = (now, at) => (now >= at ? now - at : 99);   // a new battle starts its clock again
-export function knock(target, now) {
+export function knock(target, now, soft) {   // soft: the player turned shaking down
   const h = hits.get(target); if (!h) return 0;
   const a = age(now, h.at); if (a >= HIT.knockT) return 0;
   const k = 1 - a / HIT.knockT, w = target.w || 40;
-  return Math.round(k * k * (w < 40 ? 6 : w < 90 ? 4.5 : 2.5));
+  return Math.round(k * k * HIT.knock[w < 40 ? 0 : w < 90 ? 1 : 2] * (soft ? HIT.softKnock : 1));
 }
 export function whiteAlpha(target, now) {
   const h = hits.get(target); return h && age(now, h.whiteAt) < HIT.whiteT ? HIT.whiteA : 0;
@@ -434,6 +435,18 @@ function drawPieces(ctx, q, P, x, foot, k) {
   }
 }
 
+function drawDots(ctx, x, y, m, u) {
+  const n = m.big || m.crit ? HIT.bigDots : HIT.dots, t = u * HIT.markT;
+  const color = m.armored ? (u < 0.5 ? '#ffffff' : '#a8d4f2') : (u < 0.5 ? '#fff0b8' : '#ff9c3c');
+  const size = u < 0.55 ? 4 : 3;
+  for (let i = 0; i < n; i++) {
+    const a = Math.PI + (((m.n * 37 + i * 61) % 100) / 99 - 0.5) * 2.4, v = 190 + ((m.n * 29 + i * 83) % 170);
+    const px = Math.round(x + Math.cos(a) * (7 + v * t)) - (size >> 1), py = Math.round(y + Math.sin(a) * (5 + v * t) + 260 * t * t) - (size >> 1);
+    ctx.fillStyle = '#2a120c'; ctx.fillRect(px - 1, py - 1, size + 2, size + 2);
+    ctx.fillStyle = color; ctx.fillRect(px, py, size, size);
+  }
+}
+
 export function drawMarks(ctx, target, now, mul) {
   const list = marksOf(target, now); if (!list.length) return;
   const blur = ctx.shadowBlur; ctx.shadowBlur = 0;
@@ -442,7 +455,7 @@ export function drawMarks(ctx, target, now, mul) {
     const size = (m.big ? 19 : 14) * (m.crit ? 1.3 : 1), turn = (m.n * 2.39996) % (Math.PI / 2);
     const inner = size * u * 0.7, outer = size * (0.55 + u * 0.6);
     ctx.globalAlpha = (1 - u * u) * (mul == null ? 1 : mul);
-    if (globalThis.I4PIXELFX) { globalThis.I4PIXELFX.spark(ctx, x, y, u, m.armored, m.big || m.crit); continue; }
+    if (globalThis.I4PIXELFX) { globalThis.I4PIXELFX.spark(ctx, x, y, u, m.armored, m.big || m.crit); drawDots(ctx, x, y, m, u); continue; }
     for (const pass of [[5, '#2a120c'], [3, m.armored ? '#dfe6ee' : '#ffa448']]) {
       ctx.strokeStyle = pass[1]; ctx.lineWidth = pass[0]; ctx.beginPath();
       for (let i = 0; i < 4; i++) {
@@ -458,6 +471,7 @@ export function drawMarks(ctx, target, now, mul) {
       const vx = 70 + ((m.n * 37 + i * 53) % 60), vy = -60 + ((m.n * 29 + i * 71) % 110), t = u * HIT.markT;
       ctx.fillRect(Math.round(x + vx * t), Math.round(y + vy * t + 500 * t * t), 2, 2);
     }
+    drawDots(ctx, x, y, m, u);
   }
   ctx.globalAlpha = 1; ctx.shadowBlur = blur;
 }

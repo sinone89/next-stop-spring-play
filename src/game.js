@@ -1,20 +1,20 @@
 import { Pane } from '../vendor/tweakpane/tweakpane-4.0.5.min.js';
-import { A, loadArt, frameOf, frameCopy, drawSheet, drawSingle, drawTip, drawArm } from './art.js?v=0.15';
+import { A, loadArt, frameOf, frameCopy, drawSheet, drawSingle, drawTip, drawArm } from './art.js?v=0.18';
 import { markDots, dotsOf, widthOf, heightOf, put, putPart, cssPic } from './dots.js';   // pictures with more than one dot a screen point (D.ART.dense)
-import { attackPose, stepAt, seqLen } from './foeanim.js?v=0.15';   // dev-brief-5: attack / death timing of the new enemy art
-import * as FXF from './fx-foe.js?v=0.15';   // quality pass A: how enemies look when hit, packed, against the car, dying
-import { drawDustCloud, dustSize } from './dustpic.js?v=0.15';
-import { createGearFx, GEAR_PARTS } from './gearfx.js?v=0.15';   // v0.10: how the gear looks and moves on the car (looks only)
-import * as BG from './bg25d.js?v=0.15';   // v0.7.3: the 2.5D ground (looks only; ?bg=flat = the v0.7.2 flat background)
-import * as HD from './hd3d.js?v=0.15';
-import { drawStationGuest, stationDress, drawStationPerson, seenFor } from './stationguest.js?v=0.15';
-import { loadSmall, person, hasGun, geo, upperDy, walkFrame, gazeStep, reloadFrame, kickOffset, poseFor, glide, muzzleAt, draw as drawSmall, inkRound } from './small.js?v=0.15';   // the new layered small sprites (assets/small)
-import { loadSeats, drawSeats } from './titleseats.js?v=0.15';   // the first screen's resting poses
-import * as UI from './ui.js?v=0.15';   // dev/ui: the pixel frames and the labels of the reworked screens (ui.css)
-import { createBossFx, BOSSFX } from './bossfx.js?v=0.15';   // boss entrance / death / elite tag (looks only)
+import { attackPose, stepAt, seqLen } from './foeanim.js?v=0.18';   // dev-brief-5: attack / death timing of the new enemy art
+import * as FXF from './fx-foe.js?v=0.18';   // quality pass A: how enemies look when hit, packed, against the car, dying
+import { drawDustCloud, dustSize } from './dustpic.js?v=0.18';
+import { createGearFx, GEAR_PARTS } from './gearfx.js?v=0.18';   // v0.10: how the gear looks and moves on the car (looks only)
+import * as BG from './bg25d.js?v=0.18';   // v0.7.3: the 2.5D ground (looks only; ?bg=flat = the v0.7.2 flat background)
+import * as HD from './hd3d.js?v=0.18';
+import { drawStationGuest, stationDress, drawStationPerson, seenFor } from './stationguest.js?v=0.18';
+import { loadSmall, person, hasGun, geo, upperDy, walkFrame, gazeStep, reloadFrame, kickOffset, poseFor, glide, muzzleAt, draw as drawSmall, inkRound } from './small.js?v=0.18';   // the new layered small sprites (assets/small)
+import { loadSeats, drawSeats } from './titleseats.js?v=0.18';   // the first screen's resting poses
+import * as UI from './ui.js?v=0.18';   // dev/ui: the pixel frames and the labels of the reworked screens (ui.css)
+import { createBossFx, BOSSFX } from './bossfx.js?v=0.18';   // boss entrance / death / elite tag (looks only)
 import * as HW from './hubwalk.js';   // the hub's people: walking, foot shadows, the light of the place
-import { sheetFront } from './hd3dhub.js?v=0.15';
-import { createPresent, createPace } from './present.js?v=0.15';   // the one shrink onto the screen, sharper than the browser's
+import { sheetFront } from './hd3dhub.js?v=0.18';
+import { createPresent, createPace } from './present.js?v=0.18';   // the one shrink onto the screen, sharper than the browser's
 
 const D = window.I4DATA;
 const C = window.I4CORE;
@@ -1454,10 +1454,10 @@ function drawFaceCut() {
   sayPlate(x - 6, y - 6, S + 12, S + 12);
   const p = whoPortrait(c.who), b = bustOf(c.who, c.expr);
   ctx.save(); ctx.beginPath(); ctx.rect(x, y, S, S); ctx.clip();
-  if (b) {   // 1:1, centred on the face of that expression's picture
-    const o = C.faceCrop(I4S3.BUST.cell, I4S3.BUST.cell, b.face, S);
+  if (b) {   // FACE_ZOOM, centred on the face of that expression's picture
+    const q = Math.round(S / D.FACE_ZOOM), o = C.faceCrop(I4S3.BUST.cell, I4S3.BUST.cell, b.face, q);
     ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(b.img, b.sx + o.x, b.sy + o.y, S, S, x, y, S, S);
+    ctx.drawImage(b.img, b.sx + o.x, b.sy + o.y, q, q, x, y, S, S);
   } else if (p.ok) {
     const ex = whoExpr(c.who, c.expr), fc = whoFace(c.who), o = C.faceCrop(p.img.width, p.img.height, fc, S);
     ctx.imageSmoothingEnabled = false;   // v0.7.7.7: 1:1 and centred on the face (was stretched 1.2x around the picture's middle: soft, and Puncta's face was cut off)
@@ -1490,7 +1490,8 @@ function doNightAct(fac, actId, a) {
     sfx(free ? 'place' : 'lantern');
     nightOk = true;
     if (fac === 'station') {
-      nightMsg = Tk('station', stId) + ' — ' + Tk('station.msg', stId === 'green' ? 'green.' + (r.choice || a) : stId).replace('{n}', r.scrap !== undefined ? r.scrap : '');
+      const num = r.scrap !== undefined ? r.scrap : r.days !== undefined ? r.days : '';
+      nightMsg = Tk('station', stId) + ' — ' + Tk('station.msg', stId === 'green' ? 'green.' + (r.choice || a) : stId).replace('{n}', num);
       run.night.stationSaid = nightMsg;   // the panel stays open and says it too
       I4NOTE.show(nightMsg);
       C.saveRun(store(), run, 'night');
@@ -1503,7 +1504,7 @@ function doNightAct(fac, actId, a) {
       nightMsg = said || Tk('fac', fac) + ' — ' + Tk('night', fac + '.' + actId);
     }
     C.saveRun(store(), run, 'night');
-    if (!free && fac !== 'tower') { overlay = null; facPanel = null; }
+    if (!free) { overlay = null; facPanel = null; }
   } else {
     nightOk = false;
     nightMsg = Tk('reason', r.reason);
@@ -2223,6 +2224,11 @@ function prepGearHtml(cardId) {
   while (t.w * k > 84 || t.h * k > 36) k /= 2;   // the chip on the departure screen
   return '<div class="gearpic"><i style="width:' + Math.round(t.w * k) + 'px;height:' + Math.round(t.h * k) + 'px;background-image:url(' + t.url + ')"></i></div>';
 }
+const STAND_ART = { hordea: [486, 704, 26, 176], puncta: [458, 704, 32, 212], ignea: [444, 678, 0, 180], natans: [480, 714, 76, 160], aparine: [476, 708, 0, 190] };
+function standStyle(id) {
+  const a = STAND_ART[id];
+  return '--stand-w:' + a[0] + 'px;--stand-h:' + a[1] + 'px;--head-top:' + a[2] + 'px;--head-scale:' + (100 / a[3]);
+}
 function viewStart() {
   const f = village.fac;
   let h = '<div class="ov solid uik" id="prepWin"><div class="prep5"><div class="p5-heroes">';
@@ -2232,7 +2238,7 @@ function viewStart() {
     const open = C.heroPickable(village, id);
     const gear = C.cardById(who.card);
     h += '<div class="p5-hero' + (sel ? ' sel' : '') + (open ? '' : ' locked') + '" data-act="' + (open ? 'pickLoadout' : 'lockedHero') + '" data-arg="' + id + '">' +
-      '<i class="p5-bg"></i><div class="p5-stand"><img src="assets/stand/' + id + '.png" alt=""></div>' +
+      '<i class="p5-bg"></i><div class="p5-stand" style="' + standStyle(id) + '"><img src="assets/stand/' + id + '.png" alt=""></div>' +
       '<div class="p5-name">' + esc(who.name) + '</div>' +
       '<div class="p5-gun">' + esc(D.GUNS[who.gun].name) + '</div>' +
       '<div class="p5-gear"' + tipAttr(gear ? cardDesc(gear, 1) : '') + '>' + prepGearHtml(who.card) + '<span>' + esc(Tk('card', who.card)) + '</span></div>' +
@@ -2340,7 +2346,7 @@ function settleLineHtml(l) {
   if (!l.amount && l.key !== 'settle.gunBroke' && !(l.key === 'settle.repair' && l.healed)) return '';   // v0.9c: a line worth nothing is not shown
   let label = T(l.key), short = D.TEXT[l.key + '.short'] || T(l.key), note = '';
   if (l.key === 'settle.kills') { const nm = D.ENEMIES[l.type] ? D.ENEMIES[l.type].name : l.type; label += ' — ' + nm + ' ×' + l.count; short = nm + ' ×' + l.count; }
-  if ((l.key === 'settle.eliteKills' || l.key === 'settle.pearlKill' || l.key === 'settle.swarmKills' || l.key === 'settle.fellAway') && l.count) { label += ' ×' + l.count; short += ' ×' + l.count; }
+  if ((l.key === 'settle.eliteKills' || l.key === 'settle.pearlKill' || l.key === 'settle.swarmKills' || l.key === 'settle.fellAway' || l.key === 'settle.folk') && l.count) { label += ' ×' + l.count; short += ' ×' + l.count; }
   if (l.key === 'settle.killShare') { label += ' — ' + l.count + T('settle.count') + ' (' + l.pct + '%)'; short += ' ' + l.count + T('settle.count'); }
   if (l.key === 'settle.gunBroke') { label = D.GUNS[l.gun].name + ' — ' + label; short = D.GUNS[l.gun].name + ' · ' + short; }
   if (l.key === 'settle.bossKill' && l.boss) label += ' — ' + Tk('boss', l.boss);
@@ -2407,11 +2413,11 @@ function nextDayPreviewHtml() {
 
 const SETTLE_ICON = { 'settle.win': 'distance', 'settle.killShare': 'kills', 'settle.swarmKills': 'kills', 'settle.kills': 'kills', 'settle.eliteKills': 'kills', 'settle.bossKill': 'kills',
   'settle.eliteDay': 'kills', 'settle.bossDay': 'kills',   // 12-24 run check (12)
-  'settle.fellAway': 'kills', 'settle.pearlKill': 'scrap', 'settle.noDamage': 'durability', 'settle.zone': 'distance', 'settle.treeRoad': 'tree', 'settle.repair': 'durability', 'settle.gunBroke': 'durability' };
+  'settle.fellAway': 'kills', 'settle.pearlKill': 'scrap', 'settle.noDamage': 'durability', 'settle.zone': 'distance', 'settle.treeRoad': 'tree', 'settle.folk': 'scrap', 'settle.repair': 'durability', 'settle.gunBroke': 'durability' };
 function lineIcon(name) { return '<span class="lico">' + (name ? iconHtml('misc', name) : '') + '</span>'; }
 
 const SETTLE_RANK = { 'settle.win': 0, 'settle.killShare': 0.5, 'settle.gunBroke': 12, 'settle.swarmKills': 1, 'settle.kills': 2, 'settle.eliteKills': 3, 'settle.bossKill': 4, 'settle.fellAway': 5,
-  'settle.eliteDay': 6, 'settle.bossDay': 7, 'settle.pearlKill': 8, 'settle.noDamage': 9, 'settle.zone': 10, 'settle.treeRoad': 10.5, 'settle.repair': 11 };
+  'settle.eliteDay': 6, 'settle.bossDay': 7, 'settle.pearlKill': 8, 'settle.noDamage': 9, 'settle.zone': 10, 'settle.treeRoad': 10.5, 'settle.folk': 10.7, 'settle.repair': 11 };
 function v5Head(title, sub, chip, tip) {
   return '<div class="v5-band"></div><h1 class="v5-title"' + tipAttr(tip || '') + '>' + esc(title) + (sub ? '<small>' + esc(sub) + '</small>' : '') + '</h1>' +
     (chip ? '<div class="v5-chip">' + chip + '</div>' : '');
@@ -2431,7 +2437,7 @@ function viewSettle() {
   for (let i = 0; i < 14; i++) segs += i < lit ? '<i class="on"></i>' : '<i></i>';
   let h = '<div class="ov uik v5 v5-settle' + (s.next === 'shop' ? '' : ' nonext') + '"><div class="panel uik-screen v5p">' +
     v5Head(s.day + T('hud.day'), '/ ' + D.DAYS_TOTAL, '<span>' + esc(T('settle.gain.short')) + '</span>' + coin + '<b class="' + (won < 0 ? 'minus' : '') + '">' + (won < 0 ? '−' : '+') + Math.abs(won) + '</b>', s.day + T('settle.title')) +
-    (who ? '<div class="v5-hero"><img src="assets/stand/' + id + '.png" alt="" onerror="this.style.display=\'none\'"></div>' : '') +
+    (who ? '<div class="v5-hero" style="' + standStyle(id) + '"><img src="assets/stand/' + id + '.png" alt="" onerror="this.style.display=\'none\'"></div>' : '') +
     '<div class="v5-rows' + (rowH < 40 ? ' tight' : '') + '" style="--row:' + rowH + 'px">' + rows.join('');
   h += '<div class="total"><span>' + esc(T('settle.total')) + '</span><span class="amtw">' + coin + '<span class="money">' + run.money + '</span></span></div>';
   h += '<div class="line v5-wall"' + tipAttr(T('settle.wall')) + '><span>' + esc(T('settle.wall.short')) + '</span><span class="v5-seg">' + segs + '</span><span class="hp">' + run.wall.hp + ' / ' + max + '</span></div>';
@@ -2510,10 +2516,10 @@ function headHtml(title, sub, cls, walletLabel, amount, tip) {
 function meterHtml(ratio) {
   return '<div class="meter' + (ratio < 0.3 ? ' low' : ratio < 0.6 ? ' mid' : '') + '"><i style="width:' + Math.round(clamp(ratio, 0, 1) * 100) + '%"></i></div>';
 }
-function shopWhoHtml(who) {   // a person on a ticket: the whole bust cell dot for dot, as wide as the window; the style sheet sets how high the face sits
-  const b = bustOf(who), C0 = I4S3.BUST.cell;
+function shopWhoHtml(who) {   // a person on a ticket: the whole bust cell at FACE_ZOOM, about as wide as the window; the style sheet sets how high the face sits
+  const b = bustOf(who), k = D.FACE_ZOOM, w = I4S3.BUST.cell * k;
   if (!b) return '';
-  return '<div class="bust" style="--fy:' + (b.face[1] + b.face[3] / 2) + 'px;width:' + C0 + 'px;height:' + C0 + 'px;margin-left:' + (-C0 / 2) + 'px;background:url(' + b.img.src + ') ' + (-b.sx) + 'px ' + (-b.sy) + 'px no-repeat"></div>';
+  return '<div class="bust" style="--fy:' + (b.face[1] + b.face[3] / 2) * k + 'px;width:' + w + 'px;height:' + w + 'px;margin-left:' + (-w / 2) + 'px;background:url(' + b.img.src + ') ' + (-b.sx * k) + 'px ' + (-b.sy * k) + 'px/' + b.img.width * k + 'px ' + b.img.height * k + 'px no-repeat"></div>';
 }
 function shopPicHtml(c) {
   if (c.kind === 'gun') return gunPicHtml(c.gun);   // ui.css doubles it
@@ -2677,7 +2683,7 @@ function fireable() { return run.comps.filter(function (c) { return c.level < D.
 function nsTileText(id) {
   const p = function (key, v) { return T(key).replace('{p}', v).replace('{n}', v); };
   if (id === 'blow') return [esc(p('night.tile.blow', pct(D.EQUIP.fuelCut))), Tk('night', 'blow.fuel'), D.TEXT['night.blow.fuel.short']];
-  if (id === 'tower') return [esc(T('night.tile.tower')), Tk('night', 'tower.scout'), D.TEXT['night.tower.scout.short']];
+  if (id === 'tower') return [esc(run.segBuff && run.segBuff.ammo ? D.AMMO[run.segBuff.ammo].name : T('night.tile.tower')), Tk('night', 'tower.ammo'), D.TEXT['night.tower.ammo.short']];
   if (id === 'hut') return [esc(p('night.tile.hut', pct(D.FACILITIES.hut.acts.sleep.reloadCut))), Tk('night', 'hut.sleep'), D.TEXT['night.hut.sleep.short']];
   if (id === 'fire') return [esc(T(fireable().length ? 'night.tile.fire' : run.comps.length ? 'night.tile.compMax' : 'night.tile.noComp')), Tk('night', 'fire.talk'), T('night.tip.fire')];
   if (id === 'farm') return [esc(p('night.tile.farm', farmScrap())), T('night.farm.harvest.scrap'), p('night.tip.farm', farmScrap())];
@@ -2722,7 +2728,7 @@ function nsTopBar() {
   for (const id of run.charms || []) charms.push(Tk('charm', id) + (D.CHARMS[id] ? ' · ' + D.CHARMS[id].desc : ''));
   for (const c of run.comps) comps.push(D.COMPANIONS[c.type].name + ' ' + T('shop.level') + c.level);
   h += '<div class="nchips">' + nsChip(T('night.gearShort'), run.equip.filter(Boolean).length, gear) + nsChip(T('night.charmShort'), charms.length, charms) +
-    nsChip(T('night.compShort'), comps.length, comps) + (run.villagers ? nsChip(T('night.folkShort'), run.villagers, [T('night.villagers') + ' ' + run.villagers]) : '') + '</div>';
+    nsChip(T('night.compShort'), comps.length, comps) + (run.villagers ? nsChip(T('night.folkShort'), run.villagers, [T('night.villagers') + ' ' + run.villagers, T('night.folkPay').replace('{n}', D.GUESTS.raft.pay * run.villagers)]) : '') + '</div>';
   return h;
 }
 function nsCards() {
@@ -2740,7 +2746,8 @@ function nsCards() {
   if (g) {
     const pic = guestThumb(g), num = g === 'raft' ? D.GUESTS.raft.cost : g === 'merchant' ? D.GUESTS.merchant.pearls : '';
     const face = '<i class="face"' + (pic ? ' style="background-image:url(' + pic.url + ')"' : '') + '></i>';
-    h += card('guest', face, T('night.guestShort'), Tk('night.guest', g).replace('{n}', num), !!n.guestDone, false, '<i class="bang">!</i>', Tk('guest', g));
+    const spent = (g === 'kite' && n.lanterns <= 0) || (g === 'merchant' && C.merchantLoss(run, tune) <= 0);   // cannot be taken: dim like the station card
+    h += card('guest', face, T('night.guestShort'), Tk('night.guest', g).replace('{n}', num), !!n.guestDone, spent, '<i class="bang">!</i>', Tk('guest', g));
   }
   return h + '</div>';
 }
@@ -2767,6 +2774,7 @@ function nsOps(list, cls) {
     const def = first && !o.off && !o.alt;
     if (def) first = false;
     return '<button class="nop' + (def ? ' def' : '') + (o.alt ? ' alt' : '') + (o.cost ? ' one' : '') + '" data-act="' + o.act + '"' + (o.arg !== undefined ? ' data-arg="' + esc(o.arg) + '"' : '') + (o.off ? ' disabled' : '') + tipAttr(o.tip) + '>' +
+      (o.bar ? '<em style="position:absolute;left:12px;right:24px;top:5px;height:3px;border-radius:2px;background:' + o.bar + '"></em>' : '') +
       '<b>' + esc(o.name) + '</b>' + (o.line ? '<u>' + esc(o.line) + '</u>' : '') + (o.cost ? '<s>' + esc(T('night.lanterns')) + ' 1</s>' : o.off || o.free ? '' : '<i class="sq"></i>') + '</button>';
   }).join('') + '</div>';
 }
@@ -2783,25 +2791,27 @@ function nsWin(o) {
 }
 function nsSub(text, cls) { return '<span class="sub' + (cls ? ' ' + cls : '') + '">' + esc(text) + '</span>'; }
 
-function previewLine(p) {
-  let chips = '';
-  for (const t of p.types) {
-    const n = Math.max(6, p.counts[t] / D.SEG_DAYS), name = D.ENEMIES[t].name;
-    const pips = '<span class="pips">' + '<u></u>'.repeat(n < 30 ? 1 : n < 80 ? 2 : 3) + '</span>';
-    chips += chipHtml(foePic(t, 40, 26) + '<span>' + esc(name) + '</span>' + pips, name + ' ' + howMany(n));
-  }
-  if (p.elites) chips += chipHtml(esc(T('hud.elite') + ' ' + p.elites), '');
-  if (p.boss) chips += chipHtml('♛ ' + esc(Tk('boss', p.boss)), '');
-  return '<div class="scrow foes"><span class="days">' + esc(Tk('zone', p.zone)) + '</span><span class="chips">' + chips + '</span></div>';
-}
-
 function stationDayKind(k) { return k === 'boss' ? T('hud.bossDay') : k === 'elite' ? T('hud.eliteDay') : ''; }
+function scoutWay(z, keyKind) {
+  const zone = D.ZONES[z.zone], extra = [];
+  if (zone.pearlMul > 1) extra.push(T('station.way.scrap').replace('{p}', Math.round((zone.pearlMul - 1) * 100)));
+  if (zone.rarityAdd && Object.keys(zone.rarityAdd).length) extra.push(T('station.way.rare'));
+  let good = '';
+  if (keyKind === 'elite' && zone.big) {
+    const names = (D.LOSE_TIPS[zone.big] || []).map(function (id) { const c = C.cardById(id); return c ? c.name : ''; }).filter(Boolean).join('·');
+    good = '<i>' + esc(D.ENEMIES[zone.big].name) + (names ? ' · ' + esc(T('station.way.good').replace('{names}', names)) : '') + '</i>';
+  }
+  return '<b class="chip way"><span>' + esc(Tk('zone', z.zone)) + (z.station ? ' → ' + esc(Tk('station', z.station)) : '') + '</span>' +
+    (extra.length ? '<small>' + esc(extra.join(' · ')) + '</small>' : '') + good + '</b>';
+}
 function scoutRows() {
   return C.scoutInfo(run).map(function (s) {
     const big = s.keyKind === 'boss' ? '♛' : s.keyKind === 'elite' ? '☠' : '';
+    const name = s.boss ? Tk('boss', s.boss) : T('hud.elite');
     return '<div class="scrow"><b class="days"' + tipAttr(s.seg + T('station.segUnit')) + '>' + ((s.seg - 1) * D.SEG_DAYS + 1) + '~' + s.seg * D.SEG_DAYS + esc(T('hud.day')) + '</b><span class="chips">' +
-      s.zones.map(function (z) { return chipHtml(esc(Tk('zone', z.zone)) + (z.station ? ' → ' + esc(Tk('station', z.station)) : ''), ''); }).join('') + '</span>' +
-      (big ? '<b class="keyday"' + tipAttr(stationDayKind(s.keyKind) + (s.boss ? ' · ' + Tk('boss', s.boss) : '')) + '>' + big + ' ' + s.keyDay + esc(T('hud.day')) + ' ' + esc(T(s.keyKind === 'boss' ? 'night.bossShort' : 'hud.elite')) + '</b>' : '') + '</div>';
+      s.zones.map(function (z) { return scoutWay(z, s.keyKind); }).join('') + '</span>' +
+      (big ? '<b class="keyday"' + tipAttr(stationDayKind(s.keyKind)) + '>' + big + ' ' + s.keyDay + esc(T('hud.day')) + ' ' + esc(name) +
+        (s.boss ? '<small>' + esc(Tk('station.weak', s.boss)) + '</small>' : '') + '</b>' : '') + '</div>';
   }).join('');
 }
 function viewStation() {
@@ -2816,7 +2826,11 @@ function viewStation() {
   }
   o.sub = n.lanterns <= 0 ? nsSub(Tk('reason', 'noLanterns'), 'no') : nsSub('“' + Tk('station.hello', id) + '”');
   if (id === D.STATION_GREEN) {
-    o.body = nsOps(D.STATION_GREEN_CHOICES.map(function (c) { return { act: 'nightAct', arg: 'station|act|' + c, name: Tk('station.green', c), off: off }; }), 'col');
+    const full = run.wall.hp >= C.wallMax(run, tune);   // nothing to mend: the repair is not offered
+    o.body = nsOps(D.STATION_GREEN_CHOICES.map(function (c) {
+      const sound = c === 'heal' && full;
+      return { act: 'nightAct', arg: 'station|act|' + c, name: Tk('station.green', c), line: sound ? Tk('reason', 'fullHp') : '', off: off || sound };
+    }), 'col');
   } else {
     o.big = stationChips(id).map(function (c) { return c[0]; });
     o.body = nsOps([{ act: 'nightAct', arg: 'station|act', name: Tk('station', id + '.act'), off: off, cost: true }]);
@@ -2830,15 +2844,15 @@ function stationChips(id) {
   if (id === 'market') return [[T('station.chip.market').replace('{c}', S.extraCards).replace('{n}', S.days), '']];
   if (id === 'mine') return [[T('station.chip.scrap').replace('{n}', S.scrapBase + S.scrapPerDay * run.day), ''],
     [T('station.chip.foes').replace('{p}', Math.round((S.countMul - 1) * 100)).replace('{n}', S.days), '']];
-  if (id === 'signal') return [[T('station.chip.ahead').replace('{n}', S.scoutSegs * D.SEG_DAYS), ''],
-    [T('station.chip.key').replace('{p}', Math.round(S.keyMul * 100)), T('station.keyBuff')]];
+  if (id === 'signal') return [[T('station.chip.key').replace('{p}', Math.round(S.keyMul * 100)), T('station.keyBuff')],   // the reason to do it comes first
+    [T('station.chip.ahead').replace('{n}', C.signalAhead(run.day)), '']];
   return [];   // the green house says it on its three buttons
 }
 
 function viewFac() {
   if (facPanel === 'station') return viewStation();
   const id = facPanel, n = run.night;
-  const acts = C.nightActions(run).filter(function (a) { return a.fac === id && !a.free; });   // the road is chosen on the way out, not here
+  const acts = C.nightActions(run, tune).filter(function (a) { return a.fac === id && !a.free; });   // the road is chosen on the way out, not here
   const lvDesc = D.FACILITIES[id].lvDesc || [];
   const lv = (run.fac && run.fac[id]) || 0;
   const about = [Tk('fac', id + '.desc')];
@@ -2848,7 +2862,7 @@ function viewFac() {
   if (!acts.length) { o.w = 400; o.sub = nsSub(T('stat.vaultOnly')); return nsWin(o); }
   const act = function (name) { return acts.find(function (a) { return a.act === name; }) || { enabled: false, reason: 'unknown' }; };
   const first = acts[0], spent = first.reason === 'used' || first.reason === 'noLanterns';
-  const why = !first.enabled && first.reason ? nsSub(Tk('reason', first.reason), 'no') : '';
+  const why = !first.enabled && first.reason && first.reason !== 'fullHp' ? nsSub(Tk('reason', first.reason), 'no') : '';
   const fill = function (key, v) { return T(key).replace('{p}', v).replace('{n}', v); };
   const one = function (name, label, line, sub) {
     const a = act(name);
@@ -2860,11 +2874,14 @@ function viewFac() {
   if (id === 'blow') one('fuel', Tk('night', 'blow.fuel'), fill('night.op.blow', pct(D.EQUIP.fuelCut)), fill('night.sub.days', D.SEG_DAYS));
   else if (id === 'hut') one('sleep', Tk('night', 'hut.sleep'), fill('night.op.hut', pct(D.FACILITIES.hut.acts.sleep.reloadCut)), fill('night.sub.days', D.SEG_DAYS));
   else if (id === 'farm') one('harvest', T('night.farm.harvest.scrap'), fill('night.tile.farm', farmScrap()), '');
-  else if (id === 'tower') {
-    if (n.scouted) {
-      o.w = 1100; o.cls = 'wide'; o.sub = nsSub(fill('night.sub.next', D.SEG_DAYS));
-      o.body = '<div class="scout"' + tipAttr(T('night.scoutTitle')) + '>' + [...new Set(C.routeCandidates(run.seed, n.seg))].map(function (z) { return previewLine(C.previewSegment(run.seed, n.seg, z, run)); }).join('') + '</div>';
-    } else one('scout', Tk('night', 'tower.scout'), fill('night.op.tower', D.SEG_DAYS), fill('night.sub.next', D.SEG_DAYS));
+  else if (id === 'tower') {   // the ammo car: three special rounds, one of them until the next station
+    const loaded = run.segBuff && D.AMMO[run.segBuff.ammo];
+    o.w = 470;
+    o.sub = loaded ? nsSub(fill('night.sub.ammo', loaded.name)) : why || nsSub(fill('night.op.tower', D.SEG_DAYS));
+    o.body = nsOps(D.AMMO_ORDER.map(function (k) {
+      const a = D.AMMO[k];
+      return { act: 'nightAct', arg: 'tower|ammo|' + k, name: a.name, line: a.short, bar: a.color, off: !first.enabled, tip: a.desc };
+    }));
   } else if (id === 'fire') {
     const list = [];
     run.comps.forEach(function (c, i) {
@@ -2878,7 +2895,7 @@ function viewFac() {
     o.w = 420;
     o.sub = nsHp(run.wall.hp, max, first.enabled ? gain : 0) + why;
     o.body = nsOps([
-      { act: 'nightAct', arg: 'sail|heal', name: T('night.op.heal'), line: fill('night.op.hp', gain), off: !act('heal').enabled, tip: Tk('night', 'sail.heal.desc') },
+      { act: 'nightAct', arg: 'sail|heal', name: T('night.op.heal'), line: act('heal').reason === 'fullHp' ? Tk('reason', 'fullHp') : fill('night.op.hp', gain), off: !act('heal').enabled, tip: Tk('night', 'sail.heal.desc') },
       { act: 'nightAct', arg: 'sail|max', name: T('night.op.max'), line: fill('night.op.maxHp', H.max.maxAdd), off: !act('max').enabled, tip: Tk('night', 'sail.max.desc') },
     ]);
   } else if (id === 'workshop') {
@@ -2956,11 +2973,13 @@ function viewGuest() {
       (own.length ? '<p class="warn">' + esc(T('guest.noRefund')) + '</p>' : '') +
       nsOps((own.length === 1 ? [{ act: 'guest', arg: 'accept|' + own[0].i, name: T('guest.swap'), free: true }] : []).concat([no]));
   } else {
-    const G = D.GUESTS[g], poor = g === 'raft' && run.money < G.cost;
-    o.big = g === 'raft' ? (poor ? Tk('reason', 'noMoney') : T('night.deal.raft.line').replace('{n}', G.cost))
-      : g === 'merchant' ? T('night.deal.merchant.line').replace('{n}', G.pearls).replace('{m}', G.wallMaxLoss).split(' · ') : T('night.deal.kite.line');
-    if (poor) o.bigCls = 'no';
-    o.body = nsOps([{ act: 'guest', arg: 'accept', name: T(g === 'raft' ? 'night.deal.raft' : g === 'merchant' ? 'night.deal.merchant' : 'night.deal.kite'), off: poor, free: true, tip: Tk('guest', g + '.accept') }, no]);
+    const G = D.GUESTS[g];
+    const why = g === 'raft' && run.money < G.cost ? 'noMoney' : g === 'kite' && n.lanterns <= 0 ? 'noLanterns'
+      : g === 'merchant' && C.merchantLoss(run, tune) <= 0 ? 'wallFloor' : '';
+    o.big = why ? Tk('reason', why) : g === 'raft' ? T('night.deal.raft.line').replace('{n}', G.cost).replace('{p}', G.pay).split(' · ')
+      : g === 'merchant' ? T('night.deal.merchant.line').replace('{n}', G.pearls).replace('{m}', C.merchantLoss(run, tune)).split(' · ') : T('night.deal.kite.line');
+    if (why) o.bigCls = 'no';
+    o.body = nsOps([{ act: 'guest', arg: 'accept', name: T(g === 'raft' ? 'night.deal.raft' : g === 'merchant' ? 'night.deal.merchant' : 'night.deal.kite'), off: !!why, free: g !== 'kite', cost: g === 'kite', tip: Tk('guest', g + '.accept') }, no]);
   }
   return nsWin(o);
 }
@@ -3010,31 +3029,25 @@ function routeStopLines(id, day) {   // the two short lines of a station in the 
   if (id === 'tank') return [T('route.tank.a'), T(S.repairMul === 0.5 ? 'route.tank.half' : 'route.tank.off').replace('{n}', S.days).replace('{p}', Math.round((1 - S.repairMul) * 100))];
   if (id === 'market') return [T('route.market.a'), T('route.market.b').replace('{n}', S.days).replace('{a}', D.SHOP.cardsPerDay).replace('{b}', D.SHOP.cardsPerDay + S.extraCards)];
   if (id === 'mine') return [T('route.mine.a').replace('{n}', S.scrapBase + S.scrapPerDay * day), T('route.mine.b').replace('{n}', S.days).replace('{p}', Math.round((S.countMul - 1) * 100))];
-  if (id === 'signal') return [T('route.signal.a').replace('{n}', S.scoutSegs * D.SEG_DAYS), T('route.signal.b').replace('{p}', Math.round(S.keyMul * 100))];
+  if (id === 'signal') return [T('route.signal.a').replace('{p}', Math.round(S.keyMul * 100)), T('route.signal.b').replace('{n}', C.signalAhead(day))];
   return [T('route.green.a'), T('route.green.b')];
 }
 function routeStrip(v) {
   const m = v.m, n = v.sel ? m.nodes[v.sel] : null;
   const today = m.curRow * D.SEG_DAYS;
   const bossDay = Object.keys(D.BOSS_DAYS).map(Number).sort(function (a, b) { return a - b; }).filter(function (d) { return d > today; })[0];
-  const seen = n && v.run.night && Array.isArray(v.run.night.scouted) ? v.run.night.scouted.filter(function (e) { return e && e.node === n.id; })[0] : null;
   let h = '';
   if (n) {
     const pct = Math.round((D.ZONES[n.zone].pearlMul - 1) * 100), lines = routeStopLines(n.station, n.row * D.SEG_DAYS);
     h += '<div class="rpic" style="background-image:url(assets/route/z_' + n.zone + '.png)"' + tipAttr(Tk('zone', n.zone + '.desc')) + '></div>' +
       '<div class="rtxt rzone"' + tipAttr(Tk('zone', n.zone + '.desc')) + '><b>' + esc(Tk('zone', n.zone)) + '</b><span>' + esc(Tk('route.zone', n.zone)) + '</span>' +
       (pct > 0 ? '<span class="g">' + esc(T('route.scrap').replace('{n}', pct)) + '</span>' : '') + '</div><i class="sep"></i>' +
-      (seen ? '' : '<i class="rsico" style="' + routeIconCss(window.I4ROUTEMAP.ICON[n.station], 2) + '"></i>') +   // the room goes to the enemy faces
+      '<i class="rsico" style="' + routeIconCss(window.I4ROUTEMAP.ICON[n.station], 2) + ';--st:' + window.I4ROUTEMAP.ICON[n.station] + '"></i>' +
       '<div class="rtxt rstop"' + tipAttr(Tk('station', n.station + '.desc')) + '><b>' + esc(Tk('station', n.station)) + '</b><span>' + esc(lines[0]) + '</span><span class="g">' + esc(lines[1]) + '</span></div><i class="sep"></i>';
-    if (seen) {
-      h += '<div class="rfoes"><span>' + esc(T('route.seen')) + '</span><div>' + seen.types.slice(0, 8).map(function (t) {
-        return '<b' + tipAttr(D.ENEMIES[t].name + ' ' + howMany(Math.max(6, seen.counts[t] / D.SEG_DAYS))) + '>' + foePic(t, 34, 28) + '</b>';
-      }).join('') + '</div></div><i class="sep"></i>';
-    }
   } else h += '<div class="rask">' + esc(T('route.pick')) + '</div><i class="sep"></i>';
   if (bossDay) {
     const boss = D.BOSS_DAYS[bossDay];
-    h += (seen ? '' : '<i class="rboss ' + boss + '"></i>') +
+    h += '<i class="rboss ' + boss + '"></i>' +
       '<div class="rtxt rbossname"><b>' + esc(Tk('boss', boss)) + '</b><span>' + esc(T('route.boss').replace('{n}', bossDay)) + '</span></div>';
   }
   return h;
@@ -3051,7 +3064,7 @@ function viewRoute() {
   for (const n of L.nodes) {
     const pick = m.can.indexOf(n.id) >= 0 ? ' data-act="routePick" data-arg="' + n.id + '"' : '';
     const at = pick + tipAttr(routeStationTip(m, n)) + ' style="';
-    h += '<div class="ric ' + n.cls + (n.big ? ' big' : '') + '"' + at + routeAtPx(n.pic) + ';' + routeIconCss(n.icon, n.big ? 2 : 1) + '"></div>';
+    h += '<div class="ric ' + n.cls + ' s-' + n.state + (n.big ? ' big' : '') + '"' + at + routeAtPx(n.pic) + ';' + routeIconCss(n.icon, n.big ? 2 : 1) + ';--st:' + n.icon + '"></div>';
     if (n.label) h += '<div class="rname ' + n.cls + '"' + at + routeAtPx(n.label) + '">' + esc(n.label.text) + '</div>';
   }
   const id = v.run.heroId;
@@ -3694,7 +3707,7 @@ function setupPane() {
 }
 
 const fx = { parts: [], nums: [], flashes: [], rings: [], bolts: [], lobs: [], beams: [], cones: [], blasts: [], later: [], spr: [], muzzle: null, aim: 0,
-  shake: 0, wallFlash: 0, brace: 0, braceDust: 0, heroPush: 0, heroFlash: 0, stunText: 0, skyFlash: 0, tired: 0, zoomCool: 0, hitstop: 0, hsCool: 0, slow: 0, zoom: null, debris: [], corpses: [], fencePcs: [], oilScroll: 0,
+  shake: 0, wallFlash: 0, brace: 0, braceDust: 0, heroPush: 0, heroFlash: 0, stunText: 0, skyFlash: 0, tired: 0, zoomCool: 0, hitstop: 0, hsCool: 0, killCool: 0, slow: 0, zoom: null, debris: [], corpses: [], fencePcs: [], oilScroll: 0,
   cases: [], kick: {}, gfx: { horn: 0, marker: 0, scope: 0, barrier: 0 },
   dust: 0, dustOff: 0, ghosts: [], blink: 0, warnY: 0, lurch: 0, lurchIn: 0, stopDone: false, stopSnd: 0 };
 const GHOST_MAX = 80, GHOST_LIFE = 0.4;
@@ -3704,7 +3717,7 @@ function resetFx() {
   gearFx.reset();
   bossFx.reset(); warmWorm(); if (run && D.BOSS_DAYS[run.day] === 'digger') I4DIGGERVIEW.load(PHONE);
   if (window.I4RAIDVIEW) { if (run && (D.BOSS_DAYS[run.day] === 'raid' || D.BOSS_DAYS[run.day + 1] === 'raid')) window.I4RAIDVIEW.load(); else window.I4RAIDVIEW.release(); }
-  fx.shake = 0; fx.wallFlash = 0; fx.brace = 0; fx.braceDust = 0; fx.heroPush = 0; fx.heroFlash = 0; fx.stunText = 0; fx.skyFlash = 0; fx.warmFlash = 0; fx.tired = 0; fx.zoomCool = 0; fx.hitstop = 0; fx.hsCool = 0; fx.slow = 0; fx.zoom = null; fx.debris.length = 0; fx.corpses.length = 0; fx.fencePcs.length = 0; fx.oilScroll = 0;
+  fx.shake = 0; fx.wallFlash = 0; fx.brace = 0; fx.braceDust = 0; fx.heroPush = 0; fx.heroFlash = 0; fx.stunText = 0; fx.skyFlash = 0; fx.warmFlash = 0; fx.tired = 0; fx.zoomCool = 0; fx.hitstop = 0; fx.hsCool = 0; fx.killCool = 0;fx.slow = 0; fx.zoom = null; fx.debris.length = 0; fx.corpses.length = 0; fx.fencePcs.length = 0; fx.oilScroll = 0;
   fx.cases.length = 0; fx.kick = {}; fx.head = {}; fx.mags = []; fx.reloadWas = false; fx.heroShotAt = -9; fx.compShotAt = {}; fx.gfx.horn = fx.gfx.marker = fx.gfx.scope = fx.gfx.barrier = 0;
   fx.dust = 0; fx.dustOff = 0; fx.dustWait = 0; fx.ghosts.length = 0; fx.blink = 0; fx.lurch = 0; fx.lurchIn = 0; fx.stopDone = false; fx.stopSnd = 0;
   climbMsg.t = 0; climbMsg.shown = false;
@@ -3717,6 +3730,7 @@ function addShake(v) {   // 12-24: never adds up (the strongest counts), and blo
   fx.shake = Math.max(fx.shake, px);
 }
 function hitStop(t) { if (fx.hsCool > 0) return; fx.hitstop = Math.max(fx.hitstop, t); fx.hsCool = D.HITFEEL.stopGap; }
+function killStop() { if (fx.killCool > 0) return; fx.hitstop = Math.max(fx.hitstop, D.HITFEEL.killStop); fx.killCool = D.HITFEEL.killStopGap; }
 function startZoom(x, y) { if (fx.zoom || fx.zoomCool > 0) return; fx.zoom = { x: x, y: y, t: 0 }; fx.zoomCool = D.HITFEEL.zoomGap; }
 const BOSS_CAM = { in: 0.6, hold: 0.6, out: 0.7, zoom: 1.05, pan: 40, panAt: 880, puff: 0.11 };
 function bossPan() {
@@ -4268,15 +4282,19 @@ function onEvents(evs) {
       case 'explosion': {
         const big = e.src === 'fuelcan';
         const gearBoom = e.src === 'fuelcan' || e.src === 'mine' || e.src === 'grenade';
-        const col = e.src === 'fuelcan' ? '#ff7a3c' : e.src === 'mine' ? '#ffb070' : e.src === 'killblast' ? '#ffd27a' : '#ffcf6a';
+        const col = e.src === 'fuelcan' ? '#ff7a3c' : e.src === 'mine' ? '#ffb070' : e.src === 'killblast' ? '#ffd27a' : e.src === 'frag' ? D.AMMO.frag.color : '#ffcf6a';
         const life = big ? 0.5 : 0.32;   // the rules send this when the thing lands: show it at once
         fx.blasts.push({ x: e.x, y: e.y, r: e.r, life: life, total: life, color: col });   // the light of the place reads this list
-        if (e.src !== 'skill') addShake(gearBoom ? (big ? 9 : 4) : Math.min(10, 2 + e.r / 30));   // 스킬은 새 흔들림을 넣지 않는다
+        if (e.src !== 'skill' && e.src !== 'frag') addShake(gearBoom ? (big ? 9 : 4) : Math.min(10, 2 + e.r / 30));   // 스킬은 새 흔들림을 넣지 않는다
         if (e.look === 'barrel') gearFx.boom(e.x, e.y, e.r, false, 'skillFuel');
         else gearFx.boom(e.x, e.y, e.r, big, gearBoom ? (e.src === 'mine' ? 'mine' : null) : e.src === 'cart' ? 'cart' : 'mini');
         if (big) startZoom(e.x, e.y);   // 12-24: grenades and mines go off all the time, no zoom for them
         if (big) fx.warmFlash = 0.08;   // a short warm blink, the screen never greys out
-        sfx(e.src === 'mine' ? 'mine' : 'bomb');
+        if (e.src !== 'frag') sfx(e.src === 'mine' ? 'mine' : 'bomb');
+        else {   // 파편탄: 닿는 넓이를 보이는 고리와 튀는 조각
+          fx.rings.push({ x: e.x, y: e.y, r: 8, max: e.r, life: 0.28, total: 0.28, color: col, pixel: true });
+          burst(e.x, e.y, 10, col, 240, 0.32, 500, 4);
+        }
         break;
       }
       case 'mineDrop': burst(e.x, e.y - 4, 4, '#c9c1a8', 90, 0.3, 400, 2); break;
@@ -4340,6 +4358,7 @@ function onEvents(evs) {
           }
         }
         addShake(FEEL.shakeKill);
+        killStop();
         sfx('kill');
         break;
       case 'bombPop':
@@ -4718,6 +4737,7 @@ function update(dt) {
     if (fx.hitstop > 0) { fx.hitstop -= real; dt = 0; }
     else if (fx.slow > 0) { fx.slow -= real; dt = real * D.HITFEEL.slowK; }
     fx.hsCool = Math.max(0, fx.hsCool - real);   // (updateFx ages it again with the scaled dt; harmless)
+    fx.killCool = Math.max(0, fx.killCool - real);
   }
   if (scene === 'battle' && battle && !overlay && !talk) {   // a talk in a battle scene is the arrival one: the won battle stands still
     const n = Math.min(6, Math.ceil(dt / STEP - 0.05));
@@ -6254,6 +6274,8 @@ function gearUnder(x) {
 function drawGearArt(b) {
   if (!b || !b.equip) return;
   const back = b.equip.map(function (q, i) { return i; }).sort(function (a, c) { return gearSpotOf((b.equip[c] || {}).id, c).x - gearSpotOf((b.equip[a] || {}).id, a).x || a - c; });
+  const rope = back.indexOf(slotOfGear('harpoonL'));
+  if (rope >= 0) back.push(back.splice(rope, 1)[0]);
   for (let n = 0; n < back.length; n++) {
     const i = back[n], q = b.equip[i];
     if (!q || !q.id) continue;
@@ -7435,7 +7457,7 @@ function drawEnemy(b, e) {
   ctx.save();
   const spread = spreadOf(e);   // v0.9a: looks only
   const lift = snapPx((deck ? crewBob() : 0) + hop) + spread.dy + FXF.bob(e, b.time, shakeMul());
-  const push = FXF.knock(e, b.time);   // quality pass A: shoved a little by the shot (looks only)
+  const push = FXF.knock(e, b.time, settings.shake !== 'normal');   // quality pass A: shoved a little by the shot (looks only)
   const bite = FXF.lunge(e, D.ENEMIES[e.type], FXF.LINE.pile[e.type] ? spread : C.crowdOffset(e));   // quality pass A: rear up and hit the back plate (looks only; one in a line strikes from its place)
   let tx = spread.dx + push + (bite ? bite.dx : 0), ty = lift + (bite ? bite.dy : 0);
   const leap = FXF.climbHop(e, b.time, e.x + tx, e.y + ty);   // from the ground up to the deck in a short arc (looks only)
@@ -7475,10 +7497,32 @@ function drawEnemy(b, e) {
     ctx.lineCap = 'butt';
     if (e.climbWait) text('...', e.x, e.y - e.h - 22, 12, '#ffb0a6', 'center', true);
   }
+  if (e.chillT > 0) drawChill(e, b.time);
   FXF.drawMarks(ctx, e, b.time, flashMul());
   ctx.restore();
   if (bite) FXF.drawBite(ctx, bite.bite, flashMul());
 }
+function drawChill(e, t) {
+  const air = e.kind === 'air', top = air ? e.y - e.h / 2 : picTop(e), h = air ? e.h : e.y - top;
+  const col = D.AMMO.chill.color;
+  if (!air) {   // 살얼음과 발치에 돋은 얼음 조각
+    ctx.globalAlpha = 0.6; ctx.fillStyle = col; ctx.beginPath(); ctx.ellipse(e.x, e.y, e.w * 0.62, 6, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.globalAlpha = 0.95;
+    for (let i = 0; i < 4; i++) {
+      const x = Math.round(e.x + (i / 3 - 0.5) * e.w * 0.9), tall = 9 + ((e.id + i * 3) % 4) * 3;
+      ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(x - 5, e.y + 3); ctx.lineTo(x, e.y - tall); ctx.lineTo(x + 5, e.y + 3); ctx.fill();
+      ctx.fillStyle = '#fff'; ctx.fillRect(x - 1, e.y - tall + 3, 2, 4);
+    }
+    ctx.globalAlpha = 1;
+  }
+  for (let i = 0; i < 7; i++) {   // 흩날리는 서리 (십자 모양)
+    const x = Math.round(e.x + (((e.id * 37 + i * 61) % 100) / 100 - 0.5) * e.w);
+    const y = Math.round(top + ((t * 0.45 + i * 0.15 + (e.id % 7) * 0.13) % 1) * h);
+    ctx.fillStyle = col; ctx.fillRect(x - 4, y - 1, 8, 2); ctx.fillRect(x - 1, y - 4, 2, 8);
+    ctx.fillStyle = '#fff'; ctx.fillRect(x - 1, y - 1, 2, 2);
+  }
+}
+
 function enemyArt(e) { return A.on ? FXF.cleanSheet(artOf(D.ART.enemySheet[e.type]), e.type) : null; }
 function enemyAct(e) { return A.on ? FXF.cleanSheet(artOf(D.ART.enemyAct[e.type]), e.type) : null; }
 function picTop(e) {
@@ -7923,7 +7967,7 @@ function drawBullets(b, people) {
       }
       drawTip(ctx, bH, hx, py, way, null); continue;
     }
-    if (A.on && bu.gun === 'harpoon' && bu.owner === 'hero') { gearFx.drawDart(px, py, way, bu.burn ? FIRE_COLOR : bu.crit ? CRIT_COLOR : null); continue; }
+    if (A.on && bu.gun === 'harpoon' && bu.owner === 'hero') { gearFx.drawDart(px, py, way, bu.burn ? FIRE_COLOR : bu.crit ? CRIT_COLOR : bu.ammo ? D.AMMO[bu.ammo].color : null); continue; }
     if (A.on) {   // v0.7.5: bullets are drawn in code (art off = the old lines below)
       const ux = Math.cos(way), uy = Math.sin(way);
       let bx = px, by = py;
@@ -7932,12 +7976,12 @@ function drawBullets(b, people) {
         const kk = Math.max(0, 1 - Math.hypot(bu.x - bu._ox, bu.y - bu._oy) / TR.blend); bx += bu._dx * kk; by += bu._dy * kk;
       }
       const big = bu.owner === 'sniper' || bu.gun === 'rifle' || bu.owner === 'boss';
-      const col = bu.burn ? FIRE_COLOR : bu.crit ? CRIT_COLOR : bu.owner === 'boss' ? '#ff9a7a' : ownerColor(bu.owner);
+      const col = bu.burn ? FIRE_COLOR : bu.crit ? CRIT_COLOR : bu.ammo ? D.AMMO[bu.ammo].color : bu.owner === 'boss' ? '#ff9a7a' : ownerColor(bu.owner);
       drawTracer(bx, by, ux, uy, tracerTail(bu, bx, by, big ? TR.tailLong : bu.gun === 'shotgun' ? TR.tailShort : TR.tailMid), col, big, bu.gun === 'shotgun' || bu.owner === 'gunner');
       continue;
     }
     const tail = FEEL.tracer * (bu.owner === 'sniper' ? 1.6 : bu.harpoon ? 0.5 : 1);
-    ctx.strokeStyle = bu.burn ? FIRE_COLOR : bu.crit ? CRIT_COLOR : ownerColor(bu.owner);
+    ctx.strokeStyle = bu.burn ? FIRE_COLOR : bu.crit ? CRIT_COLOR : bu.ammo ? D.AMMO[bu.ammo].color : ownerColor(bu.owner);
     ctx.lineWidth = bu.harpoon ? 5 : bu.owner === 'sniper' ? 3 : bu.owner === 'gunner' ? 1.5 : bu.gun === 'rifle' || bu.gun === 'harpoon' ? 3 : 2;
     ctx.beginPath(); ctx.moveTo(bu.x - bu.vx * tail, bu.y - bu.vy * tail); ctx.lineTo(bu.x, bu.y); ctx.stroke();
     if (bu.harpoon) { ctx.fillStyle = '#e8f6ff'; ctx.beginPath(); ctx.arc(bu.x, bu.y, 4, 0, Math.PI * 2); ctx.fill(); }
@@ -8430,9 +8474,11 @@ function drawTripBar(b) {
   if (tripMarkB !== b) { tripMarkB = b; tripMarks = C.dayMarkers(run, tune, b.day); }
   hudPlate('trip', b, bar0.x0 - 22, 10, len + 44, 72);
   stText(tripDestName(b.day), bar0.x0, 36, 16, '#ffffff', 'left', 800);
-  const kmLeft = Math.max(0, (1 - tr.frac) * tr.sec * D.TRIP.kmPerSec);
+  let frac = tr.frac;
+  if (tr.arrived && tr.fromFrac < 1) { const k = Math.min(1, tr.arriveT / D.TRIP.arriveSlowSec); frac = tr.fromFrac + (1 - tr.fromFrac) * k * (2 - k); }
+  const kmLeft = Math.max(0, (1 - frac) * tr.sec * D.TRIP.kmPerSec);
   stText(kmLeft.toFixed(1) + 'km', bar0.x1, 36, 15, HUD_SUB, 'right', 700);
-  stBar(bar0.x0, ty - bar0.h / 2, len, bar0.h, tr.frac, V5C.mint);
+  stBar(bar0.x0, ty - bar0.h / 2, len, bar0.h, frac, V5C.mint);
   ctx.fillStyle = '#ffb36b';
   for (let i = 0; i < tripMarks.waves.length; i++) triPath(bar0.x0 + len * tripMarks.waves[i], ty - 14, 4);
   ctx.fillStyle = V5C.warm;
@@ -8444,7 +8490,7 @@ function drawTripBar(b) {
     const bx = bar0.x0 + len * D.TRIP.bossStopFrac;
     stBox(bx - 4, ty - 10, 8, 20, 2, '#b07ae0');
   }
-  const px = bar0.x0 + len * tr.frac;
+  const px = bar0.x0 + len * frac;
   ctx.fillStyle = V5C.mint;
   ctx.beginPath(); ctx.moveTo(px, ty - 11); ctx.lineTo(px + 11, ty); ctx.lineTo(px, ty + 11); ctx.lineTo(px - 11, ty); ctx.closePath(); ctx.fill();
   ctx.strokeStyle = V5C.ink; ctx.lineWidth = 2; ctx.stroke();
@@ -8815,9 +8861,9 @@ function drawBanner() {
     ctx.translate(DAYBAND.shift, 0);
     const dp = whoPortrait(drivenWho()), db = bustOf(drivenWho());
     const sy = I4S3.bandFaceSy(whoFace(drivenWho()), K.faceH);   // 12-24 run check (7): eyes to chin stay inside the band
-    if (db) {   // a bust cell: the window is centred on the face and stays inside the cell
-      const C0 = I4S3.BUST.cell, f = db.face, bx = Math.round(clamp(f[0] + f[2] / 2 - K.faceW / 2, 0, C0 - K.faceW)), byy = clamp(I4S3.bandFaceSy(f, K.faceH), 0, C0 - K.faceH);
-      ctx.imageSmoothingEnabled = false; ctx.drawImage(db.img, db.sx + bx, db.sy + byy, K.faceW, K.faceH, K.faceX, y0 + bh - K.faceH, K.faceW, K.faceH);
+    if (db) {   // a bust cell at FACE_ZOOM: the window is centred on the face and stays inside the cell
+      const C0 = I4S3.BUST.cell, f = db.face, vw = K.faceW / D.FACE_ZOOM, vh = K.faceH / D.FACE_ZOOM, bx = Math.round(clamp(f[0] + f[2] / 2 - vw / 2, 0, C0 - vw)), byy = Math.round(clamp(f[1] + f[3] / 2 - vh / 2, 0, C0 - vh));
+      ctx.imageSmoothingEnabled = false; ctx.drawImage(db.img, db.sx + bx, db.sy + byy, vw, vh, K.faceX, y0 + bh - K.faceH, K.faceW, K.faceH);
     } else if (dp.ok) {ctx.imageSmoothingEnabled = false; ctx.drawImage(dp.img, K.faceSx, sy, K.faceW, K.faceH, K.faceX, y0 + bh - K.faceH, K.faceW, K.faceH); }   // v0.7.7.7b: whole from the left edge, ends on the band's bottom
     if (bannerTop) stText(bannerTop, K.faceX + 230, y0 + 32, 17, V5C.mint, 'left', 700);
     stText(bannerText, K.faceX + 230, y0 + (bannerTop ? 72 : bannerSub ? 60 : 72), bannerTop ? 36 : 40, '#ffffff', 'left', 900);

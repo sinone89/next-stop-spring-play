@@ -352,6 +352,7 @@
     if (card.kind === 'gun' && shopPart(state, card)) return card.price + D.PART_SHOP.priceAdd;
     return card.price;
   }
+  function signalAhead(day) { return Math.max(0, Math.min(D.STATION.signal.scoutSegs * D.SEG_DAYS, D.DAYS_TOTAL - day)); }
   function stationAct(state, arg, tune) {
     const n = state.night;
     if (!n) return { ok: false, reason: 'noNight' };
@@ -374,11 +375,12 @@
       for (let i = 0; i < S.scoutSegs; i++) if (n.seg + i <= segCount()) segs.push(n.seg + i);
       bf.scout = segs;
       bf.keyDay = Math.min(D.DAYS_TOTAL, n.seg * D.SEG_DAYS);
-      out.scout = segs;
+      out.scout = segs; out.days = signalAhead(state.day);
     } else if (id === 'green') {
       if (D.STATION_GREEN_CHOICES.indexOf(arg) < 0) return { ok: false, reason: 'badArg' };
       if (arg === 'heal') {
         const max = wallMax(state, tune);
+        if (state.wall.hp >= max) return { ok: false, reason: 'fullHp' };   // nothing to mend: keep the lantern
         const h = Math.min(max - state.wall.hp, Math.round(max * S.healFrac));
         state.wall.hp += h; out.healed = h;
       } else if (arg === 'scrap') { state.money += S.scrap; out.scrap = S.scrap; }
@@ -481,13 +483,17 @@
     shuffle(rng, units);
 
     const Lw = Math.min(W.waveLenMax, W.waveLenBase + W.waveLenPerDay * (cfg.day - 1));
-    let lastStart = sec * (W.lastStartFrac + lr.range(-W.lastStartJitter, W.lastStartJitter));
-    lastStart = clamp(lastStart, sec * 0.75, Math.max(sec * 0.75, Math.min(sec * 0.9, lastSpawn - Math.min(Lw, 5))));
+    const breathe = !cfg.boss;   // a boss day keeps its own gaps
+    const lastFrac = breathe ? W.surgeFrac : W.lastStartFrac, lastMin = sec * (breathe ? W.surgeFrac - W.lastStartJitter : 0.75);
+    let lastStart = sec * (lastFrac + lr.range(-W.lastStartJitter, W.lastStartJitter));
+    lastStart = clamp(lastStart, lastMin, Math.max(lastMin, Math.min(sec * 0.9, lastSpawn - Math.min(Lw, 5))));
     const nW = Math.max(2, Math.round((lastStart - W.trickleSec) / W.waveEvery) + 1);
+    const gap = (lastStart - W.trickleSec) / (nW - 1);
     const waves = [];
     for (let i = 0; i < nW; i++) {
       const start = W.trickleSec + (lastStart - W.trickleSec) * i / (nW - 1);
-      const len = (i === nW - 1) ? Math.min(Lw, lastSpawn - start) : Math.min(Lw, 0.6 * (lastStart - W.trickleSec) / (nW - 1));
+      let len = (i === nW - 1) ? Math.min(Lw, lastSpawn - start) : Math.min(Lw, 0.6 * gap);
+      if (breathe && i < nW - 1) len = Math.min(len, gap - W.restSec);
       waves.push({ i: i, start: round3(start), len: round3(Math.max(1, len)), count: 0 });
     }
     const wts = waves.map(function (w, i) { return (1 + W.weightGrow * i) * (i === nW - 1 ? W.lastWeight : 1); });
@@ -505,15 +511,33 @@
       slotUnits[best].push(u); got[best] += u.length;
     }
     const wins = [[W.firstSpawn, Math.max(W.firstSpawn + 0.5, W.trickleSec)]];
-    for (let i = 0; i < nW - 1; i++) { const a = waves[i].start + waves[i].len; if (waves[i + 1].start > a) wins.push([a, waves[i + 1].start]); }
     const lastEnd = waves[nW - 1].start + waves[nW - 1].len;
-    if (lastSpawn > lastEnd) wins.push([lastEnd, lastSpawn]);
+    const rests = breathe ? [] : null;
+    if (breathe) {
+      for (let i = 0; i < nW - 1; i++) {
+        const a = waves[i].start, b = Math.max(a + 1, waves[i + 1].start - W.restSec);
+        wins.push([a, b]);
+        rests.push([round3(b), waves[i + 1].start]);
+      }
+      let seen = 0, kept = 0;
+      slotUnits[nW] = slotUnits[nW].filter(function (u) {
+        seen += u.length;
+        if (kept + u.length / 2 > seen * W.trickleKeep) return false;
+        kept += u.length;
+        return true;
+      });
+    } else {
+      for (let i = 0; i < nW - 1; i++) { const a = waves[i].start + waves[i].len; if (waves[i + 1].start > a) wins.push([a, waves[i + 1].start]); }
+      if (lastSpawn > lastEnd) wins.push([lastEnd, lastSpawn]);
+    }
     const winLen = wins.reduce(function (a, w) { return a + (w[1] - w[0]); }, 0);
+    let winEnd = 0;   // end of the window inWindows last picked
     function inWindows(u) {
       let x = u * winLen;
-      for (const w of wins) { const l = w[1] - w[0]; if (x < l) return w[0] + x; x -= l; }
+      for (const w of wins) { const l = w[1] - w[0]; winEnd = w[1]; if (x < l) return w[0] + x; x -= l; }
       return wins[wins.length - 1][1];
     }
+    function fit(u, t, from, to) { return breathe ? Math.max(from, Math.min(t, to - (u.length - 1) * Sw.memberGap[1])) : t; }
 
     let list = [];
     let order = 0;
@@ -539,10 +563,11 @@
     }
     for (let s = 0; s < nW; s++) {
       const k = slotUnits[s].length;
-      slotUnits[s].forEach(function (u, j) { place(u, waves[s].start + waves[s].len * (j + lr()) / k, s); });
+      const to = s < nW - 1 ? waves[s + 1].start - W.restSec : lastEnd;
+      slotUnits[s].forEach(function (u, j) { place(u, fit(u, waves[s].start + waves[s].len * (j + lr()) / k, waves[s].start, to), s); });
     }
     const kT = slotUnits[nW].length;
-    slotUnits[nW].forEach(function (u, j) { place(u, inWindows((j + lr()) / kT), -1); });
+    slotUnits[nW].forEach(function (u, j) { const t = inWindows((j + lr()) / kT); place(u, fit(u, t, W.firstSpawn, winEnd), -1); });
     list.sort(function (a, b) { return a.t - b.t || a._o - b._o; });
 
     if (opts.fewerAir) {
@@ -576,7 +601,7 @@
       }
     }
     list.forEach(function (s, i) { s.seq = i; delete s._o; if (s.wave >= 0) waves[s.wave].count++; });
-    return { list: list, waves: waves, sec: sec, span: round3(span), count: list.length };
+    return { list: list, waves: waves, sec: sec, span: round3(span), count: list.length, rests: rests, endAt: breathe ? round3(lastEnd) : null };
   }
   function buildDayEnemies(runSeed, day, zone, opts) { return buildDayLayout(runSeed, day, zone, opts).list; }
   function layoutOpts(state, cfg, tune) {
@@ -749,7 +774,7 @@
       charms: [],
       villagers: 0,
       fac: fac,
-      segBuff: { reloadMul: 0, yard: [], equipCut: 0 },
+      segBuff: { reloadMul: 0, yard: [], equipCut: 0, ammo: null },
       dayBuff: { fewerAir: false },
       night: null,
       ended: null,
@@ -1120,17 +1145,28 @@
   }
   function gearLayout(ids) {
     const AR = D.ART, n = ids.length;
-    const straight = function (id) { return D.GEAR_STRAIGHT.indexOf(id) >= 0; };
-    const rank = function (id) { return straight(id) ? D.GEAR_STRAIGHT.indexOf(id) : id === 'grenade' ? 5 : 10; };
+    const row = ids.indexOf('harpoonL') >= 0 ? D.GEAR_ROPE_ROW : D.GEAR_STRAIGHT;
+    const straight = function (id) { return row.indexOf(id) >= 0; };
+    const rank = function (id) { return straight(id) ? row.indexOf(id) : id === 'grenade' ? 5 : 10; };
     const order = ids.map(function (id, i) { return i; }).sort(function (a, b) { return rank(ids[a]) - rank(ids[b]) || a - b; });
     const gun = n > 0 && straight(ids[order[0]]);   // only a gun goes out to the very end; other gear stays clear of the end plate
-    const x0 = D.FIELD.carRightX - (gun ? AR.gearGunRear : AR.gearRear), step = n > 1 ? Math.min(AR.gearStep, (x0 - AR.gearMinX) / (n - 1)) : AR.gearStep;
-    const close = function (i) { return D.GEAR_CLOSE.indexOf(ids[i]) >= 0; };
-    const tight = order.map(function (i, k) { return k > 0 && close(i) && close(order[k - 1]); });
-    const nTight = tight.filter(Boolean).length, nLoose = n - 1 - nTight, near = Math.min(step, AR.gearGunStep);
-    const loose = nLoose > 0 ? Math.min(AR.gearStep, (x0 - AR.gearMinX - nTight * near) / nLoose) : 0;
+    const x0 = D.FIELD.carRightX - (gun ? AR.gearGunRear : AR.gearRear);
+    const body = function (id) { return D.GEAR_BODY[id] || D.GEAR_BODY.default; };
+    const want = [], open = [];
+    let total = 0, nOpen = 0;
+    for (let k = 1; k < n; k++) {
+      const front = ids[order[k - 1]], next = ids[order[k]];
+      want.push(body(front)[0] + body(next)[1]);
+      open.push(!(straight(front) && straight(next)));
+      total += want[k - 1];
+      if (open[k - 1]) nOpen++;
+    }
+    const avail = x0 - AR.gearMinX, scale = total > avail ? avail / total : 1, share = nOpen ? Math.max(0, avail - total) / nOpen : 0;
     const back = [0];
-    for (let k = 1; k < n; k++) back.push(back[k - 1] + (tight[k] ? near : loose));
+    for (let k = 1; k < n; k++) {
+      const w = want[k - 1], gap = open[k - 1] ? Math.min(Math.max(w, AR.gearStep), w + share) : w;
+      back.push(back[k - 1] + gap * scale);
+    }
     const out = [];
     order.forEach(function (i, k) {
       const id = ids[i], off = D.GEAR_OFF[id] || D.GEAR_OFF.default;
@@ -1213,6 +1249,8 @@
       const tb = Math.round(gained * (D.TREE.scrapMul - 1));
       if (tb > 0) add({ key: 'settle.treeRoad', amount: tb });
     }
+    const folk = state.villagers || 0;
+    if (folk > 0) add({ key: 'settle.folk', count: folk, amount: D.GUESTS.raft.pay * folk });
     state.money += gained;
     rec.earned += gained;
     rec.kills += killCount;
@@ -1305,16 +1343,24 @@
     if (!f) return false;
     return !!f.base || ((state.fac && state.fac[facId]) || 0) >= 1;
   }
-  function guestFor(seed, seg) { return D.GUEST_ORDER[hashSeed(seed, 'guest', seg) % D.GUEST_ORDER.length]; }
+  function guestFor(seed, seg) {
+    const order = shuffle(makeRng(hashSeed(seed, 'guestOrder')), D.GUEST_ORDER.slice());
+    const k = order.length;
+    return order[(((seg - 2) % k) + k) % k];   // the first stop opens segment 2
+  }
+  function merchantLoss(state, tune) {
+    const floor = Math.min(0, D.WALL.minMax - tuneOf(tune).wallBaseHp);
+    return Math.max(0, state.wall.bonus - Math.max(state.wall.bonus - D.GUESTS.merchant.wallMaxLoss, floor));
+  }
   function enterNight(state) {
     const seg = segOf(state.day) + 1;
     state.night = { seg: seg, lanterns: D.NIGHT.lanterns, used: {}, guest: guestFor(state.seed, seg), guestDone: false,
                     scouted: false, route: null };
-    state.segBuff = { reloadMul: 0, yard: [], equipCut: 0 };
+    state.segBuff = { reloadMul: 0, yard: [], equipCut: 0, ammo: null };
     bindRun(state);
     return state.night;
   }
-  function nightActions(state) {
+  function nightActions(state, tune) {
     const out = [];
     const n = state.night;
     for (const f of D.FAC_ORDER) {
@@ -1326,6 +1372,7 @@
         if (!n) reason = 'noNight';
         else if (!free && n.used[f]) reason = 'used';
         else if (!free && n.lanterns <= 0) reason = 'noLanterns';
+        else if (f === 'sail' && a === 'heal' && state.wall.hp >= wallMax(state, tune)) reason = 'fullHp';
         else if (f === 'fire' && !state.comps.some(function (c) { return c.level < D.COMPANION_MAX_LEVEL; })) reason = 'noComp';
         out.push({ fac: f, act: a, free: free, enabled: !reason, reason: reason });
       }
@@ -1348,13 +1395,13 @@
       state.segBuff.reloadMul = round6((state.segBuff.reloadMul || 0) + act.reloadCut);
     } else if (facId === 'sail') {
       const max = wallMax(state, tune);
+      if (actId === 'heal' && state.wall.hp >= max) return { ok: false, reason: 'fullHp' };
       if (actId === 'heal') state.wall.hp = Math.min(max, state.wall.hp + Math.round(max * act.healFrac));
       else { state.wall.bonus += act.maxAdd; state.wall.hp = Math.min(wallMax(state, tune), state.wall.hp + act.maxAdd); }
-    } else if (facId === 'tower') {   // scout: every way on from here, kept in the night for the map to show
-      n.scouted = routeNext(state).map(function (node) {
-        return Object.assign({ node: node.id, station: node.station }, previewSegment(state.seed, n.seg, node.zone, state));
-      });
-      out.preview = n.scouted;
+    } else if (facId === 'tower') {   // the ammo car: the hero's bullets until the next station
+      if (D.AMMO_ORDER.indexOf(arg) < 0) return { ok: false, reason: 'badArg' };
+      state.segBuff.ammo = arg;
+      out.ammo = arg;
     } else if (facId === 'blow') {
       state.segBuff.equipCut = D.EQUIP.fuelCut;   // 'fuel': equipment intervals -15% for the next segment
       out.cut = D.EQUIP.fuelCut;
@@ -1422,8 +1469,11 @@
       giveCharm(state, charm, tune);
       out.card = removed.id; out.slot = idx; out.charm = charm;
     } else if (g === 'kite') {
+      if (n.lanterns <= 0) return { ok: false, reason: 'noLanterns' };   // looking for it takes stop time
+      n.lanterns -= 1;
       state.dayBuff = { fewerAir: true };
     } else if (g === 'merchant') {
+      if (merchantLoss(state, tune) <= 0) return { ok: false, reason: 'wallFloor' };
       state.money += G.pearls;
       const base = tuneOf(tune).wallBaseHp;
       state.wall.bonus = Math.max(state.wall.bonus - G.wallMaxLoss, Math.min(0, D.WALL.minMax - base));
@@ -1864,13 +1914,13 @@ function whirl(b) {
     isFinalDay: isFinalDay, advanceDay: advanceDay, jumpToDay: jumpToDay,
     daySnapshot: daySnapshot, retryDay: retryDay,
     drawCharms: drawCharms, pickCharm: pickCharm,
-    enterNight: enterNight, nightActions: nightActions, nightAct: nightAct, guestFor: guestFor, guestAct: guestAct, departNight: departNight,
+    enterNight: enterNight, nightActions: nightActions, nightAct: nightAct, guestFor: guestFor, guestAct: guestAct, merchantLoss: merchantLoss, departNight: departNight,
     treeDaysOf: treeDaysOf, boxesOf: boxesOf, boxMul: boxMul, maxBoxes: maxBoxes,
     hubOpen: hubOpen, heroOpen: heroOpen, heroPickable: heroPickable, heroPrice: heroPrice, unlockHero: unlockHero, crewFor: crewFor,
     nextUnlock: nextUnlock, unlocksBetween: unlocksBetween, inTreeRoad: inTreeRoad, stActive: stActive,
     dayHpMul: dayHpMul, dayCountMul: dayCountMul, keyDmgMul: keyDmgMul,
     stationPool: stationPool, stationOfStop: stationOfStop, stationEndOf: stationEndOf, stationNow: stationNow, stopCount: stopCount,
-    nextStopIndex: nextStopIndex, forceStation: forceStation, scoutInfo: scoutInfo, stationAct: stationAct,
+    nextStopIndex: nextStopIndex, forceStation: forceStation, scoutInfo: scoutInfo, signalAhead: signalAhead, stationAct: stationAct,
     killValueOf: killValueOf, gunInfo: gunInfo, gunDays: gunDays, gunLevelUp: gunLevelUp, takeGun: takeGun, gunBuyMode: gunBuyMode, gunWant: gunWant,
     repairCostOf: repairCostOf, repairHpPerCoin: repairHpPerCoin, shopCardCount: shopCardCount, cardPrice: cardPrice,
     fillRunDefaults: fillRunDefaults,

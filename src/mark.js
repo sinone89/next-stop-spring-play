@@ -296,6 +296,7 @@
     b.markT -= dt;
     if (b.markT > 0 || busy(b) >= atOnce(b.day) || b.trip.t > b.trip.sec - M.stopBefore) return;
     if (!FIELD_RULES[b.zone]) {   // 정한 순서로, 늘 화면 밖에서 데려온다
+      if (env.quiet(b)) return;   // 파도 사이 숨 돌릴 때와 마지막 파도 뒤에는 새로 부르지 않는다
       const list = M.zones[b.zone], next = list[b.markTurn % list.length];
       launch(b, next);
       b.markTurn += 1;
@@ -312,7 +313,7 @@
         if (crow) { e = crow; kind = 'crow'; }
       } else if (boar) { e = boar; kind = 'boar'; }
       else if (crow) { e = crow; kind = 'crow'; }
-      if (!e) { call(b, want); return; }
+      if (!e) { if (!env.quiet(b)) call(b, want); return; }
     }
     if (kind === 'boar') startBoar(b, e);
     else if (kind === 'crow') startCrow(b, e);
@@ -593,7 +594,8 @@
         if (segDist(bu.px, bu.py, bu.x, bu.y, m.x, m.y) > m.r) continue;
         (bu.marked || (bu.marked = [])).push(m.id);
         if (bu.toMark === m.id) bu.toMark = 0;
-        hurtPts(b, m, M.hit[bu.gun] || 1);
+        if (bu.ammo === 'chill' && m.host) m.host.chillT = D.AMMO.chill.t;
+        hurtPts(b, m, (M.hit[bu.gun] || 1) * (bu.ammo === 'stop' ? D.AMMO.stop.markMul : 1));
       }
     }
     if (!bu.toMark) return false;

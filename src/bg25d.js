@@ -1,6 +1,6 @@
-import { treeSprite } from './hd3dwarm.js?v=0.15';
-import { drawDustCloud, dustSize } from './dustpic.js?v=0.15';
-import { loadPic, loadData } from './load.js?v=0.15';
+import { treeSprite } from './hd3dwarm.js?v=0.18';
+import { drawDustCloud, dustSize } from './dustpic.js?v=0.18';
+import { loadPic, loadData } from './load.js?v=0.18';
 import { SIDE as SW, setSideTrack, trackRange } from './sidetrack.js';
 
 const W = 1280, H = 720;
