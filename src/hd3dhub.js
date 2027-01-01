@@ -115,7 +115,8 @@ export function rowCuts(poly, xs, y) {
   return cuts.sort((a, b) => a - b);
 }
 
-const sheets = new WeakMap();   // made once per picture and kind of light
+let sheets = new WeakMap();   // made once per picture and kind of light
+export const forgetSheets = () => { sheets = new WeakMap(); };
 const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
 const bayer = (x, y) => (BAYER[(y & 3) * 4 + (x & 3)] + 0.5) / 16;
 export const HUB_LIGHT = {
@@ -366,21 +367,22 @@ function spillArt(w, tools) {
 
 function gangArt(w, tools) {
   const h = 128, c = tools.canvas(w, GANG_T), x = c.getContext('2d');
-  const tone = ['#1d2029', '#2b303b', '#3d4453', '#4b5364', '#3d4453', '#2b303b', '#1d2029', '#14161d'];
+  const tone = ['#21201e', '#322f2e', '#464243', '#555152', '#464243', '#322f2e', '#21201e', '#14161d'];
   for (let px = 0; px < w; px++) { x.fillStyle = tone[px % tone.length]; x.fillRect(px, 0, 1, h); }
-  x.fillStyle = '#596071'; x.fillRect(0, 0, w, 3); x.fillStyle = '#15171d'; x.fillRect(0, 3, w, 3);
+  x.fillStyle = '#645e5e'; x.fillRect(0, 0, w, 3); x.fillStyle = '#15171d'; x.fillRect(0, 3, w, 3);
   for (let y = 96; y < h; y++) for (let px = 0; px < w; px++) if (bayer(px, y) < (y - 96) / 40) { x.fillStyle = '#12141a'; x.fillRect(px, y, 1, 1); }
-  x.fillStyle = '#6b7282'; x.fillRect(0, h - 4, w, 4);   // the plate's edge
+  x.fillStyle = '#757072'; x.fillRect(0, h - 4, w, 4);   // the plate's edge
   const band = (y, list) => list.forEach((k, i) => { x.fillStyle = k; x.fillRect(0, y + i, w, 1); });
-  x.fillStyle = '#1d2029'; x.fillRect(0, 128, w, 28);
+  x.fillStyle = '#21201e'; x.fillRect(0, 128, w, 28);
   for (let y = 134; y < 150; y++) for (let px = 0; px < w; px++) if (bayer(px, y) < (y - 134) / 18) { x.fillStyle = '#14161d'; x.fillRect(px, y, 1, 1); }
-  band(128, ['#4b5364', '#2b303b', '#2b303b', '#2b303b', '#2b303b', '#0f1116']); band(150, ['#3d4453', '#2b303b', '#2b303b', '#2b303b', '#2b303b', '#0f1116']);
-  for (let px = 8; px < w - 4; px += 24) { x.fillStyle = '#2b303b'; x.fillRect(px, 134, 3, 16); x.fillStyle = '#0f1116'; x.fillRect(px + 3, 134, 1, 16); }
-  for (let px = 3; px < w; px += 12) { x.fillStyle = '#596071'; x.fillRect(px, 131, 1, 1); x.fillRect(px, 152, 1, 1); }
-  band(156, ['#596071', '#4b5364', '#4b5364', '#3d4453', '#3d4453', '#2b303b', '#2b303b', '#14161d']);   // the coupler bar
-  x.fillStyle = '#596071'; x.fillRect(0, 164, w, 16);   // the plate from above: raised treads
-  for (let y = 0; y < 16; y += 4) for (let px = (y % 8) / 2; px < w; px += 8) { x.fillStyle = '#7a8292'; x.fillRect(px, 165 + y, 3, 1); x.fillStyle = '#434a59'; x.fillRect(px, 166 + y, 3, 1); }
-  band(180, ['#8a91a0', '#6b7282', '#4b5364', '#6b7282']);   // the handrail
+  band(128, ['#555152', '#322f2e', '#322f2e', '#322f2e', '#322f2e', '#0f1116']); band(150, ['#464243', '#322f2e', '#322f2e', '#322f2e', '#322f2e', '#0f1116']);
+  for (let px = 8; px < w - 4; px += 24) { x.fillStyle = '#322f2e'; x.fillRect(px, 134, 3, 16); x.fillStyle = '#0f1116'; x.fillRect(px + 3, 134, 1, 16); }
+  for (let px = 3; px < w; px += 12) { x.fillStyle = '#645e5e'; x.fillRect(px, 131, 1, 1); x.fillRect(px, 152, 1, 1); }
+  for (const [px, n] of [[5, 6], [29, 3], [54, 5], [78, 4]]) if (px < w) { x.fillStyle = '#5a3a2a'; x.fillRect(px, 141, 1, n); x.fillStyle = '#7a4a30'; x.fillRect(px, 134, 1, 7); }   // rust
+  band(156, ['#645e5e', '#555152', '#555152', '#464243', '#464243', '#322f2e', '#322f2e', '#14161d']);   // the coupler bar
+  x.fillStyle = '#645e5e'; x.fillRect(0, 164, w, 16);   // the plate from above: raised treads
+  for (let y = 0; y < 16; y += 4) for (let px = (y % 8) / 2; px < w; px += 8) { x.fillStyle = '#828086'; x.fillRect(px, 165 + y, 3, 1); x.fillStyle = '#4c4848'; x.fillRect(px, 166 + y, 3, 1); }
+  band(180, ['#928f97', '#757072', '#555152', '#757072']);   // the handrail
   return c;
 }
 const GANG_T = 184;   // height of the passage's picture

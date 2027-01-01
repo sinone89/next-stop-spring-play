@@ -1,5 +1,5 @@
-import * as FALLFX from './fxfall.js?v=0.18';   // the shot-down glider
-import { drawDustCloud, dustSize } from './dustpic.js?v=0.18';
+import * as FALLFX from './fxfall.js?v=0.19';   // the shot-down glider
+import { drawDustCloud, dustSize } from './dustpic.js?v=0.19';
 export function fallBegin(q, groundY, id) { FALLFX.begin(q, groundY, id); }
 export function fallStep(q, dt, vx, u, gvx) { FALLFX.step(q, dt, vx, u, gvx); }
 
@@ -781,6 +781,8 @@ export function drawDust(ctx, e, now, vx, zone) {
   ctx.globalAlpha = a0;
 }
 
+export function keyScale(ctx) { const m = ctx.getTransform(); return Math.max(0.01, Math.round(Math.hypot(m.a, m.b) * 100) / 100); }
+
 export function shadowSize(w) { return { rx: Math.max(10, Math.round(w * 0.54)), ry: Math.max(4, Math.min(15, Math.round(w * 0.085))) }; }
 const shades = new Map();
 function shadeImage(rx, ry, k) {
@@ -800,7 +802,7 @@ function shadeImage(rx, ry, k) {
   return c;
 }
 export function drawShadow(ctx, x, y, w, strength) {
-  const s = shadowSize(w), k = ctx.getTransform().a, c = shadeImage(s.rx, s.ry, k), a0 = ctx.globalAlpha;
+  const s = shadowSize(w), k = keyScale(ctx), c = shadeImage(s.rx, s.ry, k), a0 = ctx.globalAlpha;
   ctx.globalAlpha = a0 * (strength == null ? 1 : strength);
   ctx.drawImage(c, x - c.width / 2 / k, y - c.height / 2 / k, c.width / k, c.height / k);
   ctx.globalAlpha = a0;

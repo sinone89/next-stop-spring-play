@@ -68,19 +68,20 @@ body #ui .uik .panel.uik-screen.shop4 {
   --sp-mint: #7be3b0; --sp-ink: #0d1a14; --sp-floor: #0c0e16; --sp-sub: #8b91a5; --sp-warm: #ff8d6b; --sp-face: 'Noto Sans KR', 'Galmuri11', sans-serif;
   display: block; width: 1280px; height: 720px; border: 0; border-image: none; background: #11131a; color: #fff; font-family: var(--sp-face); text-shadow: none; }
 .guidelow #ui .uik .panel.uik-screen.shop4 { height: 668px; max-height: 668px; }
-#ui .uik .shop4 .tk-row { position: absolute; left: 0; right: 0; top: 0; bottom: 112px; overflow: hidden; }
-#ui .uik .shop4 .sp-none { position: absolute; left: 0; right: 0; top: 44%; text-align: center; font-size: 20px; color: var(--sp-sub); }
+#ui .uik .shop4 .tk-row { position: absolute; left: 0; right: 0; top: 0; bottom: 134px; overflow: hidden; }
+#ui .uik .shop4 .sp-none { position: absolute; left: 0; right: 0; top: 40%; text-align: center; font-size: 36px; font-weight: 900; color: #c9cede; }   /* no card to sell: said large */
 
 /* a poster: colours as variables, so the mint one is one rule */
 #ui .uik .shop4 .tk {
   --bg: #232a40; --fg: #fff; --sub: #c7ccdb; --buy: #7be3b0;
-  position: absolute; top: 0; bottom: 0; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; padding: 104px 0 20px;
+  /* the bar below grew by 22px for the names under the seats: the poster gives it back from its own air, so the picture box keeps its height */
+  position: absolute; top: 0; bottom: 0; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; padding: 92px 0 16px;
   background: var(--bg); color: var(--fg); text-align: center; clip-path: polygon(80px 0, 100% 0, calc(100% - 80px) 100%, 0 100%); }
 #ui .uik .shop4 .tk:nth-child(2) { --bg: #1f263b; }
 #ui .uik .shop4 .tk:nth-child(3) { --bg: #1b2133; }
-#ui .uik .shop4 .tk.lit, #ui .uik .shop4 .tk-row:not(.closed) .tk:hover:not(.sold) { --bg: #7be3b0; --fg: #0d1a14; --sub: #163a2b; --buy: #fff; }
-#ui .uik .shop4 .tk-row:not(.closed):has(.tk:hover:not(.sold)) .tk.lit:not(:hover) { --bg: #232a40; --fg: #fff; --sub: #c7ccdb; --buy: #7be3b0; }
-#ui .uik .shop4 .tk.sold:not(.lit) .pic, #ui .uik .shop4 .tk.sold:not(.lit) .info { opacity: .45; }
+/* no card is picked out by itself: the posters are all navy, mint is the one under the mouse (or the finger) */
+#ui .uik .shop4 .tk-row:not(.closed) .tk:hover:not(.sold) { --bg: #7be3b0; --fg: #0d1a14; --sub: #163a2b; --buy: #fff; }
+#ui .uik .shop4 .tk.sold .pic, #ui .uik .shop4 .tk.sold .info { opacity: .45; }
 
 #ui .uik .shop4 .pic { position: relative; flex: 1 1 0; min-height: 0; width: 360px; display: flex; align-items: center; justify-content: center; overflow: hidden; }
 #ui .uik .shop4 .pic .ic { flex: none; margin: 0; image-rendering: pixelated; }
@@ -101,8 +102,10 @@ body #ui .uik .shop4 .taglines .tagline { font: 500 13px/18px var(--sp-face); co
 body #ui .uik .shop4 .taglines .tagline.pairon { font-weight: 900; color: var(--fg); }
 #ui .uik .shop4 .info .own, #ui .uik .shop4 .info .mode { font: 700 14px/18px var(--sp-face); color: var(--sub); margin: 0; }
 #ui .uik .shop4 .info .mode { color: var(--fg); padding: 1px 10px; border: 1px solid var(--sub); border-radius: 4px; }
+/* buying throws the held gun away */
+#ui .uik .shop4 .info .mode.warn { color: #fff; background: #c8432a; border: 2px solid #fff; font: 900 16px/24px var(--sp-face); }
 
-#ui .uik .shop4 .tk-foot { flex: none; height: 92px; margin-top: 10px; display: flex; align-items: center; justify-content: center; transform: translateX(-26px); }
+#ui .uik .shop4 .tk-foot { flex: none; height: 92px; margin-top: 4px; display: flex; align-items: center; justify-content: center; transform: translateX(-26px); }
 body #ui .uik .panel.shop4 button {
   box-sizing: border-box; min-width: 0; min-height: 0; margin: 0; display: flex; align-items: center; justify-content: center; gap: 12px;
   border: 0; border-image: none; filter: none; font-family: var(--sp-face); text-shadow: none; }
@@ -119,6 +122,7 @@ body #ui .uik .panel.shop4 .tk .sp-price .ic { margin: 0 -2px; transform: scale(
 body #ui .uik .panel.shop4 .tk .sp-price b.amt { font-size: 52px; line-height: 56px; }
 #ui .uik .shop4 .sp-sep { flex: none; width: 2px; height: 44%; background: currentColor; opacity: .25; }
 #ui .uik .shop4 .tk .sp-do { font: 900 24px/30px var(--sp-face); }
+#ui .uik .shop4 .tk button.lack .sp-do { font-size: 22px; white-space: nowrap; }
 #ui .uik .shop4 .done { width: 290px; height: 82px; display: flex; align-items: center; justify-content: center; border-radius: 14px; background: var(--sp-ink); color: var(--sp-mint); font: 900 28px/34px var(--sp-face); rotate: -4deg; }
 
 /* four posters at a market stop: everything a size smaller */
@@ -138,32 +142,40 @@ body #ui .uik .panel.shop4.n4 .tk .sp-price b.amt { font-size: 40px; }
 #ui .uik .shop4 .sp-wallet .have .ic { margin: 0 -4px; transform: scale(1.3); }
 #ui .uik .shop4 .sp-wallet .have b { font: 900 46px/52px var(--sp-face); color: var(--sp-mint); }
 #ui .uik .shop4 .sp-wallet .sp-odds { font: 500 13px/20px var(--sp-face); color: var(--sp-sub); }
+#ui .uik .shop4 .sp-wallet .gain { display: flex; align-items: baseline; justify-content: flex-end; gap: 10px; font: 700 16px/20px var(--sp-face); color: #c7ccdb; }
+#ui .uik .shop4 .sp-wallet .gain b { font: 900 24px/28px var(--sp-face); color: var(--sp-mint); }
 #ui .uik .shop4 .sp-msg { position: absolute; left: 50%; top: 40px; z-index: 3; transform: translateX(-50%); padding: 4px 18px; white-space: nowrap;
   background: var(--sp-floor); border: 1px solid var(--sp-mint); border-radius: 4px; font: 700 15px/24px var(--sp-face); }
 
 /* the floor: the train's seats, the tail car, then the two ways on */
-#ui .uik .shop4 .sp-floor { position: absolute; left: 0; right: 0; bottom: 0; height: 112px; box-sizing: border-box; display: flex; align-items: center; gap: 14px; padding: 0 20px;
+#ui .uik .shop4 .sp-floor { position: absolute; left: 0; right: 0; bottom: 0; height: 134px; box-sizing: border-box; display: flex; align-items: center; gap: 14px; padding: 0 20px;
   background: var(--sp-floor); border-top: 4px solid var(--sp-mint); }
-#ui .uik .shop4 .train { flex: 1; min-width: 0; display: flex; align-items: center; gap: 16px; }
+#ui .uik .shop4 .train { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; }
 #ui .uik .shop4 .train .s { font: 500 12px/18px var(--sp-face); color: var(--sp-sub); white-space: nowrap; }
 #ui .uik .shop4 .train .group { display: flex; flex-direction: column; gap: 4px; flex: none; }
-#ui .uik .shop4 .train .group.charms { flex: 0 1 auto; min-width: 0; max-width: 130px; overflow: hidden; cursor: help; }
+#ui .uik .shop4 .train .group.charms { flex: 0 1 auto; min-width: 0; max-width: 110px; overflow: hidden; cursor: help; }
 #ui .uik .shop4 .train .group.charms .s { overflow: hidden; text-overflow: ellipsis; }
-#ui .uik .shop4 .train .seats { display: flex; gap: 6px; }
-#ui .uik .shop4 .train .seat { box-sizing: border-box; width: 62px; height: 62px; display: flex; align-items: center; justify-content: center; position: relative; overflow: hidden;
+#ui .uik .shop4 .train .seats { display: flex; align-items: flex-start; gap: 5px; }
+/* every seat says what it holds, in the same short words as the gear cells of a fight; one size however full the train is */
+#ui .uik .shop4 .train .sp-col { flex: none; display: flex; flex-direction: column; align-items: center; gap: 3px; }
+#ui .uik .shop4 .train .sp-nm { font: 700 14px/18px var(--sp-face); color: #fff; white-space: nowrap; }
+#ui .uik .shop4 .train .sp-nm.none { color: #6b7187; font-weight: 500; }
+#ui .uik .shop4 .train .seat { box-sizing: border-box; width: 56px; height: 58px; display: flex; align-items: center; justify-content: center; position: relative; overflow: hidden;
   background: #1d2232; border: 2px solid #1d2232; border-radius: 9px; }
-#ui .uik .shop4 .train .seat .ic { max-width: 56px; max-height: 52px; }
-#ui .uik .shop4 .train .seat i.lv { position: absolute; right: 2px; bottom: 2px; font: 900 12px/16px var(--sp-face); font-style: normal; color: #fff; background: var(--sp-floor); border-radius: 3px; padding: 0 4px; }
+#ui .uik .shop4 .train .seat .ic { max-width: 52px; max-height: 50px; }
+#ui .uik .shop4 .train .seat i.lv { position: absolute; right: 1px; bottom: 1px; font: 900 12px/15px var(--sp-face); font-style: normal; color: #fff; background: var(--sp-floor); border-radius: 3px; padding: 0 3px; }
 #ui .uik .shop4 .train .seat.empty { background: none; border: 2px dashed #3a4260; }
-#ui .uik .shop4 .train .seats:not(#shopSlots) .seat { border-radius: 50%; }
+#ui .uik .shop4 .train .seat.empty.new { border-color: #ffd27a; background: rgba(255, 210, 122, .16); }
+#ui .uik .shop4 .train .seat.new b { font: 900 13px/16px var(--sp-face); color: #ffd27a; white-space: nowrap; }
+/* round seats: the face is cut round by itself, so the level badge under it is not clipped by the ring */
+#ui .uik .shop4 .train .seats:not(#shopSlots) .seat { border-radius: 50%; overflow: visible; }
+#ui .uik .shop4 .train .seats:not(#shopSlots) .seat > :first-child { border-radius: 50%; }
+#ui .uik .shop4 .train .seats:not(#shopSlots) .seat i.lv { right: auto; left: 50%; transform: translateX(-50%); bottom: -2px; }
 #ui .uik .shop4 .train .face { width: 48px; height: 48px; background-repeat: no-repeat; image-rendering: pixelated; }
 /* an empty companion seat shows the shape of a person, so it does not read as one more gear seat */
 #ui .uik .shop4 .train .seat.empty.who::after { content: ''; position: absolute; left: 50%; top: 50%; width: 36px; height: 36px; margin: -18px 0 0 -18px;
   background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' shape-rendering='crispEdges' fill='%234a5270'%3E%3Cpath d='M4 1h4v1h1v4H8v1H4V6H3V2h1zM3 8h6v1h1v1h1v2H1v-2h1V9h1z'/%3E%3C/svg%3E") center / 36px 36px no-repeat; }
-#ui .uik .shop4 .train.tight { gap: 10px; }
-#ui .uik .shop4 .train.tight .seats { gap: 4px; }
-#ui .uik .shop4 .train.tight .seat { width: 50px; height: 56px; }
-#ui .uik .shop4 .train .wallbox { margin-left: auto; display: flex; flex-direction: column; align-items: stretch; gap: 3px; width: 196px; flex: none; text-align: center; }
+#ui .uik .shop4 .train .wallbox { margin-left: auto; display: flex; flex-direction: column; align-items: stretch; gap: 3px; width: 184px; flex: none; text-align: center; }
 #ui .uik .shop4 .train .wallrow { display: flex; align-items: center; gap: 8px; }
 #ui .uik .shop4 .train .wallrow .meter { flex: 1 1 0; height: 8px; padding: 0; background: #2a2e3b; border-radius: 4px; overflow: hidden; }
 #ui .uik .shop4 .meter i { background: var(--sp-mint); }
@@ -174,9 +186,9 @@ body #ui .uik .panel.shop4 .wallbox .sp-price b.amt { font-size: 22px; line-heig
 #ui .uik .shop4 .train .wallbox .note { font-size: 11px; line-height: 14px; }
 
 /* one-fight supplies: two small buttons stacked between the tail car and the two ways on */
-#ui .uik .shop4 .supplybox { flex: none; display: flex; flex-direction: column; gap: 3px; width: 164px; text-align: center; }
+#ui .uik .shop4 .supplybox { flex: none; display: flex; flex-direction: column; gap: 3px; width: 176px; text-align: center; }
 #ui .uik .shop4 .supplybox > .s { font: 500 11px/14px var(--sp-face); color: var(--sp-sub); }
-body #ui .uik .panel.shop4 .supplybox button { width: 100%; height: 38px; padding: 0 8px; gap: 8px; border-radius: 6px; color: #fff; background: #1d2232; border: 2px solid #3a4260; font: 900 14px/18px var(--sp-face); white-space: nowrap; }
+body #ui .uik .panel.shop4 .supplybox button { width: 100%; height: 44px; padding: 0 8px; gap: 8px; border-radius: 6px; color: #fff; background: #1d2232; border: 2px solid #3a4260; font: 900 15px/18px var(--sp-face); white-space: nowrap; }
 body #ui .uik .panel.shop4 .supplybox .sp-price b.amt { font-size: 18px; line-height: 22px; color: var(--sp-mint); }
 body #ui .uik .panel.shop4 .supplybox button.lack .amt { color: var(--sp-warm); }
 body #ui .uik .panel.shop4 .supplybox button:disabled { color: #6b7187; cursor: default; }
@@ -186,13 +198,14 @@ body #ui .uik .panel.shop4 .supplybox button.on { color: var(--sp-ink); backgrou
 body #ui .uik .panel.shop4 .uik-foot button { height: 62px; border-radius: 6px; padding: 0 18px; white-space: nowrap; font-size: 20px; font-weight: 900; line-height: 26px; }
 body #ui .uik .panel.shop4 .uik-foot button[data-act="reroll"] { color: #fff; background: #1d2232; border: 2px solid var(--sp-mint); }
 body #ui .uik .panel.shop4 .uik-foot button[data-act="reroll"] .amt { color: var(--sp-mint); }
-body #ui .uik .panel.shop4 .uik-foot button[data-act="skip"] { color: var(--sp-ink); background: #fff; box-shadow: 0 5px 0 #7d859c; }
+/* leaving with nothing is the quiet way out */
+body #ui .uik .panel.shop4 .uik-foot button[data-act="skip"] { color: #c7ccdb; background: transparent; border: 2px solid #59617d; box-shadow: none; }
 body #ui .uik .panel.shop4 .uik-foot button[data-act="next"] { min-width: 230px; color: var(--sp-ink); background: var(--sp-mint); box-shadow: 0 5px 0 #2f7a58; }
 /* the seats keep their size and the day button gives way: with every seat filled it used to slide over the repair button */
-#ui .uik .shop4 .sp-floor:not(.withsup) .train { flex: 1 0 auto; }
-#ui .uik .shop4 .sp-floor:not(.withsup) .uik-foot { flex: 0 1 auto; min-width: 0; }
-body #ui .uik .panel.shop4 .sp-floor:not(.withsup) .uik-foot button[data-act="reroll"] { flex: none; }
-body #ui .uik .panel.shop4 .sp-floor:not(.withsup) .uik-foot button[data-act="next"] { flex: 0 1 380px; min-width: 150px; }
+#ui .uik .shop4:not(.phone) .sp-floor:not(.withsup) .train { flex: 1 0 auto; }
+#ui .uik .shop4:not(.phone) .sp-floor:not(.withsup) .uik-foot { flex: 0 1 auto; min-width: 0; }
+body #ui .uik .panel.shop4:not(.phone) .sp-floor:not(.withsup) .uik-foot button[data-act="reroll"] { flex: none; }
+body #ui .uik .panel.shop4:not(.phone) .sp-floor:not(.withsup) .uik-foot button[data-act="next"] { flex: 0 1 380px; min-width: 150px; }
 #ui .uik .shop4 .sp-floor.withsup .uik-foot { flex-direction: column; gap: 6px; width: 188px; }
 body #ui .uik .panel.shop4 .sp-floor.withsup .uik-foot button { height: 44px; min-width: 0; width: 100%; font-size: 17px; line-height: 22px; }
 body #ui .uik .panel.shop4 button:disabled, body #ui .uik .panel.shop4 .uik-foot button[data-act="reroll"]:disabled, body #ui .uik .panel.shop4 .wallbox button:disabled { cursor: default; }
@@ -200,6 +213,95 @@ body #ui .uik .panel.shop4 .wallbox button:disabled { color: #6b7187; }
 body #ui .uik .panel.shop4 .uik-foot button[data-act="reroll"]:disabled { color: #6b7187; border-color: #3a4260; }
 body #ui .uik .panel.shop4 .wallbox button.lack .amt, body #ui .uik .panel.shop4 .uik-foot button[data-act="reroll"].lack .amt { color: var(--sp-warm); }
 body #ui .uik .panel.shop4 .wallbox button:disabled:not(.lack) .amt, body #ui .uik .panel.shop4 .uik-foot button[data-act="reroll"]:disabled:not(.lack) .amt { color: #6b7187; }
+
+/* ---- a phone: the shop takes the whole width of the screen (--shop-w, game.js shopWide), the words are read at arm's length
+   (the picture is drawn at about half size there) and every button is one row a finger can hit */
+#ui .uik .panel.uik-screen.shop4.phone { width: var(--shop-w, 1280px); max-width: none; flex: none; }
+/* a window opened over the widened shop (바꾸기, pause, settings) dims and blocks the whole width, not only the 16:9 middle */
+#ui .ov.sp-over ~ .ov { left: calc((1280px - var(--shop-w, 1280px)) / 2); right: calc((1280px - var(--shop-w, 1280px)) / 2); }
+#ui .ov.sp-over ~ .ov.v5-replace { background: rgba(7, 9, 13, 0.92); }
+#ui .uik .shop4.phone .tk-row { bottom: 200px; }
+#ui .uik .shop4.phone .tk { padding: 98px 0 4px; clip-path: polygon(52px 0, 100% 0, calc(100% - 52px) 100%, 0 100%); }
+#ui .uik .shop4.phone .pic { width: 300px; }
+#ui .uik .shop4.phone .info { width: 400px; gap: 2px; transform: rotate(-2deg); }
+#ui .uik .shop4.phone .name { font-size: 40px; line-height: 46px; }
+#ui .uik .shop4.phone .about { gap: 2px 8px; }
+#ui .uik .shop4.phone .pill { font-size: 22px; line-height: 28px; }
+#ui .uik .shop4.phone .desc { font-size: 24px; line-height: 30px; }
+body #ui .uik .shop4.phone .taglines .tagline { font-size: 22px; line-height: 28px; }
+#ui .uik .shop4.phone .info .own, #ui .uik .shop4.phone .info .mode { font-size: 23px; line-height: 30px; }
+#ui .uik .shop4.phone .tk-foot { height: 90px; margin-top: 4px; transform: translateX(-12px); }
+body #ui .uik .panel.shop4.phone .tk button, #ui .uik .shop4.phone .done { width: 300px; height: 84px; gap: 14px; rotate: -2deg; }
+body #ui .uik .panel.shop4.phone .tk .sp-price b.amt { font-size: 48px; }
+#ui .uik .shop4.phone .tk .sp-do { font-size: 30px; line-height: 36px; }
+#ui .uik .shop4.phone .tk button.lack .sp-do { font-size: 28px; }
+#ui .uik .shop4.phone .done { font-size: 34px; }
+#ui .uik .shop4.phone .sp-none { font-size: 46px; }
+#ui .uik .shop4.phone .sp-title { font-size: 46px; line-height: 50px; padding: 6px 56px 8px 30px; }
+#ui .uik .shop4.phone .sp-title span { font-size: 23px; line-height: 28px; }
+#ui .uik .shop4.phone .sp-wallet .have, #ui .uik .shop4.phone .sp-wallet .gain { font-size: 24px; line-height: 30px; }
+#ui .uik .shop4.phone .sp-wallet .have b { font-size: 52px; line-height: 52px; }
+#ui .uik .shop4.phone .sp-wallet .gain b { font-size: 30px; line-height: 34px; }
+#ui .uik .shop4.phone .sp-wallet .sp-odds { font-size: 21px; line-height: 28px; }
+#ui .uik .shop4.phone .sp-msg { font-size: 24px; line-height: 36px; }
+/* the floor: the train on one line, the buttons on the next */
+#ui .uik .shop4.phone .sp-floor { height: 200px; flex-direction: column; align-items: stretch; justify-content: center; gap: 4px; padding: 0 22px; }
+#ui .uik .shop4.phone .train { flex: none; height: 100px; gap: 22px; }
+#ui .uik .shop4.phone .train .s { font-size: 22px; line-height: 26px; }
+#ui .uik .shop4.phone .train .group { flex-direction: row; align-items: center; gap: 8px; }
+#ui .uik .shop4.phone .train .group.charms { flex: 0 1 auto; flex-direction: column; align-items: flex-start; gap: 0; max-width: 330px; }
+#ui .uik .shop4.phone .train .group.charms .s:last-child { max-width: 100%; }
+#ui .uik .shop4.phone .train .seats { gap: 8px; }
+#ui .uik .shop4.phone .train .seat { width: 72px; height: 72px; }
+#ui .uik .shop4.phone .train .seat .ic { max-width: 66px; max-height: 62px; }
+#ui .uik .shop4.phone .train .seat i.lv { font-size: 20px; line-height: 24px; }
+#ui .uik .shop4.phone .train .seat.new b { font-size: 20px; line-height: 24px; }
+#ui .uik .shop4.phone .train .seats:not(#shopSlots) .seat:not(.empty) > :first-child { flex: none; transform: scale(1.375); }
+#ui .uik .shop4.phone .train .seats:not(#shopSlots) .seat i.lv { bottom: -3px; z-index: 1; }
+/* the wallet hangs over the card at the right end: its picture starts below it */
+#ui .uik .shop4.phone .tk:last-child:not(:first-child) { padding-top: 134px; }
+.shopnarrow #ui .uik .shop4.phone .train .seats:not(#shopSlots) .seat:not(.empty) > :first-child { transform: scale(1.2); }
+#ui .uik .shop4.phone .train .sp-nm { font-size: 23px; line-height: 27px; }
+#ui .uik .shop4.phone .train .wallrow { margin-left: auto; flex: none; width: 330px; gap: 14px; }
+#ui .uik .shop4.phone .train .wallrow .meter { height: 14px; border-radius: 7px; }
+#ui .uik .shop4.phone .sp-row { display: flex; gap: 14px; height: 84px; }
+#ui .uik .shop4.phone .sp-row .sup { flex: 1 1 0; min-width: 0; display: flex; }
+#ui .uik .shop4.phone .sp-row .uik-foot { flex: 2 1 0; flex-direction: row; width: auto; min-width: 0; gap: 14px; height: 84px; }
+body #ui .uik .panel.shop4.phone .sp-row button { flex: 1 1 0; width: 100%; height: 84px; min-width: 0; padding: 0 10px; gap: 12px; border-radius: 10px; font-size: 27px; font-weight: 900; line-height: 32px; white-space: nowrap; }
+body #ui .uik .panel.shop4.phone .sup button { color: #fff; background: #1d2232; border: 2px solid #3a4260; }
+body #ui .uik .panel.shop4.phone .sup button.on { color: var(--sp-ink); background: var(--sp-mint); border-color: var(--sp-mint); }
+body #ui .uik .panel.shop4.phone .sup button:disabled:not(.on) { color: #6b7187; }
+#ui .uik .shop4.phone .sup .sp-do small { display: block; font: 500 20px/24px var(--sp-face); color: #c7ccdb; }
+#ui .uik .shop4.phone .sup button.on .sp-do small { color: var(--sp-ink); }
+body #ui .uik .panel.shop4.phone .sp-row .sp-price b.amt { font-size: 30px; line-height: 34px; color: var(--sp-mint); }
+body #ui .uik .panel.shop4.phone .sp-row button.lack .amt { color: var(--sp-warm); }
+body #ui .uik .panel.shop4.phone .sup button:disabled:not(.lack) .amt { color: #6b7187; }
+#ui .uik .shop4.phone .sp-row .sp-price .ic { margin: -8px -4px; }
+body #ui .uik .panel.shop4.phone .uik-foot button { font-size: 29px; line-height: 34px; }
+/* four cards at a market stop */
+#ui .uik .shop4.phone.n4 .pic { width: 260px; }
+#ui .uik .shop4.phone.n4 .info { width: 340px; }
+#ui .uik .shop4.phone.n4 .name { font-size: 32px; line-height: 38px; }
+#ui .uik .shop4.phone.n4 .pill { font-size: 19px; line-height: 24px; }
+#ui .uik .shop4.phone.n4 .desc, #ui .uik .shop4.phone.n4 .info .own, #ui .uik .shop4.phone.n4 .info .mode { font-size: 20px; line-height: 26px; }
+body #ui .uik .shop4.phone.n4 .taglines .tagline { font-size: 19px; line-height: 24px; }
+body #ui .uik .panel.shop4.phone.n4 .tk button, #ui .uik .shop4.phone.n4 .done { width: 260px; }
+body #ui .uik .panel.shop4.phone.n4 .tk .sp-price b.amt { font-size: 40px; }
+/* a 16:9 phone has nothing to widen into: the floor's words step down, and so do four cards */
+.shopnarrow #ui .uik .shop4.phone .info { width: 360px; }
+.shopnarrow #ui .uik .shop4.phone.n4 .pic { width: 220px; }
+.shopnarrow #ui .uik .shop4.phone.n4 .info { width: 270px; }
+.shopnarrow #ui .uik .shop4.phone.n4 .name { font-size: 28px; line-height: 34px; }
+body .shopnarrow #ui .uik .panel.shop4.phone.n4 .tk button, .shopnarrow #ui .uik .shop4.phone.n4 .done { width: 220px; gap: 10px; }
+.shopnarrow #ui .uik .shop4.phone .train { gap: 12px; }
+.shopnarrow #ui .uik .shop4.phone .train .s { font-size: 18px; line-height: 22px; }
+.shopnarrow #ui .uik .shop4.phone .train .seats { gap: 5px; }
+.shopnarrow #ui .uik .shop4.phone .train .seat { width: 62px; height: 66px; }
+.shopnarrow #ui .uik .shop4.phone .train .sp-nm { font-size: 19px; line-height: 24px; }
+.shopnarrow #ui .uik .shop4.phone .train .group { gap: 5px; }
+.shopnarrow #ui .uik .shop4.phone .train .group.charms { max-width: 190px; }
+.shopnarrow #ui .uik .shop4.phone .train .wallrow { width: 240px; gap: 8px; }
+body .shopnarrow #ui .uik .panel.shop4.phone .sp-row button { gap: 8px; font-size: 23px; line-height: 28px; }
 #ui .uik .meter { height: 12px; background: #1d0f10; padding: 2px; }
 #ui .uik .meter i { display: block; height: 100%; background: #7fd38f; }
 #ui .uik .meter.mid i { background: #f0c95a; }
@@ -216,6 +318,7 @@ body #ui .uik .panel.shop4 .wallbox button:disabled:not(.lack) .amt, body #ui .u
 #ui .uik .st-card .body { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: 4px; }
 #ui .uik .st-card .mid { display: flex; align-items: center; justify-content: space-between; gap: 8px; height: 54px; }
 #ui .uik .st-card .spic { flex: none; width: 94px; height: 32px; margin: 0 48px; background-repeat: no-repeat; transform: scale(2); image-rendering: pixelated; }
+#ui .uik .st-card .mid .ic { flex: none; margin: 0 40px; transform: scale(2); image-rendering: pixelated; }
 #ui .uik .st-card .sroom { flex: none; width: 682px; height: 426px; background-size: 682px 426px; background-repeat: no-repeat; image-rendering: pixelated; }
 #ui .uik .st-card {
   box-sizing: border-box; min-height: 0; display: flex; flex-direction: column; gap: 6px; padding: 2px 12px;
@@ -256,6 +359,9 @@ body #ui .uik .panel.shop4 .wallbox button:disabled:not(.lack) .amt, body #ui .u
 #hud.uik .eq .eqfill i { display: block; width: 0; height: 100%; background: #7be3b0; }
 #hud.uik .eq.empty { border: 2px dashed #3a4260; background: rgba(17, 19, 26, 0.78); justify-content: center; }
 #hud.uik .eq.empty .eqnm { display: none; }
+/* a seat added on the way and not filled yet (feedback 20) */
+#hud.uik .eq.empty.new { border-color: #ffd27a; background: rgba(62, 48, 22, 0.94); align-items: center; }
+#hud.uik .eq .eqnew { font: 900 18px/24px 'Noto Sans KR', 'Galmuri11', sans-serif; color: #ffd27a; white-space: nowrap; }
 /* firing: a warm ring */
 #hud.uik .eq.flash { border-color: #ffd27a; box-shadow: 0 0 0 2px #ffd27a; }
 #hud.uik .eq.flash .eqseat { background: radial-gradient(ellipse at 50% 60%, #b89a58 0%, #4a4130 60%, transparent 100%); }
@@ -324,60 +430,62 @@ body #ui .uik .tmap .tiny { font-size: 20px; line-height: 24px; color: #dccdbd; 
 #ui .uik.vhub .vrail .tree { right: 0; top: 4px; height: 2px; background: #4f8a4a; }   /* the trees planted so far, from the far end */
 #ui .uik.vhub .vrail .vtrain { z-index: 2; }
 
-#ui .uik.vhub .vmini { left: 24px; top: 84px; display: flex; gap: 8px; pointer-events: none; }
-body #ui .uik.vhub .vmini button { pointer-events: auto; height: 38px; min-height: 38px; margin: 0; padding: 0 16px; border: 1px solid #3a4260; border-image: none; border-radius: 6px;
-  background: var(--st-panel); color: #e4e7f2; font: 700 15px/20px var(--st-face); filter: none; }
+/* 12-31 the vault station, layout 2: a thin bar on top (name, line, tickets, three buttons), six cars the whole width
+   at the bottom, the way on in the middle under the wheels. */
+#ui .uik.vhub .vtop { left: 0; top: 0; width: 100%; height: 66px; background: var(--st-panel); border-bottom: 1px solid var(--st-line); }
+#ui .uik.vhub .vmini { right: 12px; top: 9px; display: flex; gap: 8px; pointer-events: none; }
+body #ui .uik.vhub .vmini button { pointer-events: auto; display: flex; align-items: center; gap: 8px; height: 48px; min-height: 48px; margin: 0; padding: 0 12px; border: 1px solid #3a4260; border-image: none; border-radius: 4px;
+  background: var(--st-panel); color: #e4e7f2; font: 700 15px/20px var(--st-face); white-space: nowrap; filter: none; }
 body #ui .uik.vhub .vmini button:hover:not(:disabled), body #ui .uik.vhub .vmini button:focus-visible { background: var(--st-on); border-color: var(--st-mint); }
 
-/* the six cars: one dark bar, a thin rule between them */
-#ui .uik.vhub .vrow { left: 24px; bottom: 22px; height: 108px; display: flex; padding: 0; background: var(--st-panel); border: 1px solid var(--st-line); border-radius: 4px; }
+/* the six cars: one dark bar the whole width */
+#ui .uik.vhub .vrow { left: 0; bottom: 0; width: 100%; height: 110px; display: grid; grid-template-columns: repeat(6, 1fr); padding: 0; background: #0f121c; border-top: 1px solid var(--st-line); }
 body #ui .uik.vhub .vtile, body #ui .uik.vhub .vtile:disabled {
-  position: relative; flex: 0 0 162px; width: 162px; height: 106px; min-height: 0; margin: 0; padding: 6px 0 0; display: flex; flex-direction: column; align-items: center; gap: 2px;
+  position: relative; min-width: 0; height: 109px; min-height: 0; margin: 0; padding: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
   border: 0; border-image: none; border-radius: 0; background: none; color: #fff; filter: none; }
 body #ui .uik.vhub .vtile:hover:not(:disabled), body #ui .uik.vhub .vtile:active:not(:disabled) { border-image: none; background: none; color: #fff; filter: none; }
 body #ui .uik.vhub .vtile + .vtile { border-left: 1px solid var(--st-rule); }
 body #ui .uik.vhub .vtile:hover:not(:disabled), body #ui .uik.vhub .vtile:focus-visible, body #ui .uik.vhub .vtile.here:not(:disabled) { background: var(--st-on); }
 body #ui .uik.vhub .vtile:hover:not(:disabled), body #ui .uik.vhub .vtile.here:not(:disabled) { box-shadow: inset 0 -4px 0 var(--st-mint); }
 body #ui .uik.vhub .vtile:disabled { cursor: default; color: var(--st-sub); }
-#ui .uik.vhub .vwin { display: block; width: 56px; height: 46px; flex: none; }
-#ui .uik.vhub .vic { display: block; width: 56px; height: 40px; }
-#ui .uik.vhub .vic .ic { display: block; margin: 0; image-rendering: pixelated; transform: scale(1.5); transform-origin: 50% 25%; }
-#ui .uik.vhub .vname { display: block; font: 700 18px/24px var(--st-face); white-space: nowrap; }
-#ui .uik.vhub .vtile.bare .vic, #ui .uik.vhub .vtile:disabled .vic { filter: brightness(.6) saturate(.35); }   /* not built / shut: the picture is quiet */
-/* a car not built yet: ticket and number under the name */
-#ui .uik.vhub .vcost { display: flex; align-items: center; gap: 6px; height: 22px; font: 900 18px/22px var(--st-face); color: #ffd27a; }
+#ui .uik.vhub .vwin { position: relative; display: block; width: 72px; height: 48px; flex: none; }
+#ui .uik.vhub .vic { display: block; width: 72px; height: 48px; }
+#ui .uik.vhub .vic .ic { display: block; margin: 4px auto 0; image-rendering: pixelated; transform: scale(1.25); }
+#ui .uik.vhub .vname { display: block; font: 700 19px/24px var(--st-face); white-space: nowrap; }
+#ui .uik.vhub .vtile.bare .vic, #ui .uik.vhub .vtile:disabled .vic { filter: brightness(.45) saturate(.2); }   /* not built / shut: the picture is quiet */
+/* shut on the first day: a padlock on the picture, and when it opens under the name */
+#ui .uik.vhub .vlock { position: absolute; left: 24px; top: 12px; color: #e8ebf5; line-height: 0; }
+#ui .uik.vhub .vwhen { font: 700 13px/18px var(--st-face); color: var(--st-sub); }
+/* a car not built yet: 짓기, ticket and number under the name */
+#ui .uik.vhub .vcost { display: flex; align-items: center; gap: 4px; font: 900 16px/20px var(--st-face); color: #ffd27a; white-space: nowrap; }
 #ui .uik.vhub .vcost b { font: inherit; }
-#ui .uik.vhub .vcost .tk-ico { width: 28px; height: 20px; }
+#ui .uik.vhub .vcost .tk-ico { width: 24px; height: 17px; }
 #ui .uik.vhub .vcost.far { color: var(--st-sub); }   /* not enough tokens yet: the price is quiet */
 #ui .uik.vhub .vcost.far .tk-ico { filter: saturate(.3) brightness(.7); }
-/* something there can be paid for now: a short mint bar where a price would stand (a priced car says it with its own price) */
-#ui .uik.vhub .vsprout { display: block; width: 26px; height: 5px; margin-top: 8px; border-radius: 3px; background: var(--st-mint); }
-#ui .uik.vhub .vtile.bare .vsprout { display: none; }
-/* shut on the first day: a small padlock in the corner */
-#ui .uik.vhub .vlock { display: none; }
-#ui .uik.vhub .vtile:disabled .vlock { display: block; position: absolute; left: 14px; top: 16px; width: 12px; height: 9px; background: var(--st-off); border-radius: 2px; }
-#ui .uik.vhub .vtile:disabled .vlock::before { content: ''; position: absolute; left: 2px; bottom: 100%; width: 8px; height: 6px; box-sizing: border-box; border: 2px solid var(--st-off); border-bottom: 0; border-radius: 4px 4px 0 0; }
+/* how far a car is built, and a tag when something there can be paid for now */
+#ui .uik.vhub .vlv { position: absolute; left: 6px; top: 6px; padding: 0 6px; font: 700 12px/18px var(--st-face); font-style: normal; color: #c7ccdb; background: #0c0e16; border: 1px solid #3a4260; border-radius: 3px; }
+#ui .uik.vhub .vsprout { position: absolute; right: 6px; top: -10px; padding: 0 8px; font: 900 13px/20px var(--st-face); font-style: normal; color: var(--st-ink); background: var(--st-mint); border: 2px solid #0c0e16; border-radius: 3px; }
 
-/* one line about the buttons, under the route */
-#ui .uik.vhub .vnote { left: 50%; top: 86px; transform: translateX(-50%); width: max-content; max-width: 900px; padding: 6px 16px; font: 700 15px/22px var(--st-face); color: #c7ccdb; white-space: nowrap; background: var(--st-panel); border: 1px solid var(--st-line); border-radius: 18px; }
+/* one line about something that just happened, under the top bar */
+#ui .uik.vhub .vnote { left: 50%; top: 80px; transform: translateX(-50%); width: max-content; max-width: 900px; padding: 6px 16px; font: 700 15px/22px var(--st-face); color: #c7ccdb; white-space: nowrap; background: var(--st-panel); border: 1px solid var(--st-line); border-radius: 18px; }
 #ui .uik.vhub .vnote.on { color: var(--st-mint); border-color: #2f7a58; }
 #ui .uik.vhub .vnote:empty { display: none; }
 
-/* the way on */
-body #ui .uik.vhub .vgo { right: 24px; bottom: 22px; width: 230px; height: 108px; min-height: 0; margin: 0; padding: 0 10px; display: flex; align-items: center; justify-content: center;
+/* the way on: the middle, between the wheels and the bar */
+body #ui .uik.vhub .vgo { left: 470px; bottom: 126px; width: 340px; height: 88px; min-height: 0; margin: 0; padding: 0 10px; display: flex; align-items: center; justify-content: center;
   border: 0; border-image: none; border-radius: 6px; background: var(--st-mint); box-shadow: 0 6px 0 #2f7a58; color: var(--st-ink); white-space: nowrap; filter: none; }
 body #ui .uik.vhub .vgo:hover:not(:disabled), body #ui .uik.vhub .vgo:focus-visible { background: #95ecc3; }
 body #ui .uik.vhub .vgo:active:not(:disabled) { box-shadow: 0 2px 0 #2f7a58; }
-#ui .uik.vhub .vgo > span { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+#ui .uik.vhub .vgo > span { display: flex; flex-direction: column; align-items: center; gap: 2px; }
 #ui .uik.vhub .vgo b { font: 900 36px/42px var(--st-face); }
 #ui .uik.vhub .vgo .sub { font: 700 14px/20px var(--st-face); color: #1d4a35; }
-/* starting over steps back: a small dark button above */
-body #ui .uik.vhub .vnew { right: 24px; bottom: 140px; height: 40px; min-height: 40px; margin: 0; padding: 0 16px; border: 1px solid #3a4260; border-image: none; border-radius: 6px;
-  background: var(--st-panel); color: #e4e7f2; font: 700 15px/20px var(--st-face); filter: none; }
+/* starting over steps back: a small dark button beside */
+body #ui .uik.vhub .vnew { left: 828px; bottom: 148px; height: 44px; min-height: 44px; margin: 0; padding: 0 16px; border: 1px solid #3a4260; border-image: none; border-radius: 6px;
+  background: var(--st-panel); color: #e4e7f2; font: 700 15px/20px var(--st-face); white-space: nowrap; filter: none; }
 body #ui .uik.vhub .vnew:hover:not(:disabled), body #ui .uik.vhub .vnew:focus-visible { background: var(--st-on); border-color: var(--st-mint); }
-/* the first-day guide line lies under the screen: everything at the bottom moves up */
-.guidelow #ui .uik.vhub .vrow, .guidelow #ui .uik.vhub .vgo { bottom: 56px; }
-.guidelow #ui .uik.vhub .vnew { bottom: 174px; }
+/* the first-day guide line: here it sits under the top bar, the bottom of the screen belongs to the cars */
+#stage:has(#ui .vhub:not(.nstop)) #guide.on.low { top: 78px; bottom: auto; }
+.guidelow #ui .uik.vhub:not(.nstop) .vnote { top: 132px; }
 
 /* ---- 12-26 the stop, quiet-HUD look (the manager's pick: station sketch 3). Small dark panels in the corners, the action
    points as a large pill under the route, the car tiles as one bar bottom left and a big mint button bottom right.
@@ -407,7 +515,17 @@ body #ui .uik.nstop button, body #ui .uik.nwin button { font-family: var(--st-fa
 #ui .uik.vhub .vwallet b { min-width: 0; font: 900 27px/32px var(--st-face); color: var(--st-mint); }
 
 #ui .uik.vhub .vwallet .tk-ico { width: 36px; height: 25px; margin-right: 2px; }
-#ui .uik.vhub:not(.nstop) .vwallet { width: 190px; }
+/* layout 2: name, line and tickets sit inside the top bar */
+#ui .uik.vhub:not(.nstop) .vsign { left: 24px; top: 16px; width: auto; height: 32px; background: none; border: 0; font: 900 26px/32px var(--st-face); }
+#ui .uik.vhub:not(.nstop) .vline { left: 160px; top: 12px; width: 420px; height: 42px; flex-wrap: wrap; align-content: flex-start; justify-content: space-between; gap: 0; row-gap: 6px; padding: 0; background: none; border: 0; font: 700 14px/20px var(--st-face); }
+#ui .uik.vhub:not(.nstop) .vline .vrail { order: 3; flex: 0 0 100%; height: 14px; }
+#ui .uik.vhub:not(.nstop) .vrail::before { top: 6px; background: #3a4260; }
+#ui .uik.vhub:not(.nstop) .vrail .done { top: 6px; }
+#ui .uik.vhub:not(.nstop) .vrail .tree { top: 6px; }
+#ui .uik.vhub:not(.nstop) .vrail .stop { top: 4px; background: #5b6480; border-radius: 0; }
+#ui .uik.vhub:not(.nstop) .vrail .stop.past { background: var(--st-mint); }
+#ui .uik.vhub:not(.nstop) .vrail .vtrain { top: 2px; width: 10px; height: 10px; margin-left: -5px; }
+#ui .uik.vhub:not(.nstop) .vwallet { right: 372px; top: 9px; width: 180px; height: 48px; }
 /* what the run carries: four small boards under the day */
 #ui .uik.nstop .nchips, #ui .uik.nstop .ncards { pointer-events: none; }
 #ui .uik.nstop .nchips { left: 24px; top: 86px; display: flex; gap: 6px; }
@@ -550,26 +668,21 @@ body #ui .uik .npop .scrow .chips .chip.way { display: flex; flex-direction: col
 body #ui .uik .npop .scrow .chips .chip.way small { font: 700 12px/15px var(--st-face); color: var(--st-mint); }
 body #ui .uik .npop .scrow .chips .chip.way i { font: 500 12px/15px var(--st-face); font-style: normal; color: var(--st-warm); }
 body #ui .uik.nwin .npop .scrow .keyday small { display: block; font: 500 12px/16px var(--st-face); }
-/* tall: the yard places, and the whale town's swap. At most 130 high, so the top stays below the people's feet (y 450) */
-#ui .uik.nwin .npop.tall { bottom: 122px; padding-top: 6px; padding-bottom: 6px; }
-.guidelow #ui .uik.nwin > .npop.tall { bottom: 154px; }
-#ui .uik.nwin .yrows { flex: none; display: flex; flex-direction: column; gap: 4px; }
-#ui .uik.nwin .yrow { display: flex; align-items: center; gap: 6px; font: 500 14px/20px var(--st-face); color: #c7ccdb; }
-#ui .uik.nwin .yrow span { min-width: 64px; }
-body #ui .uik.nwin .yrow button, body #ui .uik.nwin .lf button, body #ui .uik.nwin .pick button {
+body #ui .uik.nwin .lf button, body #ui .uik.nwin .pick button {
   height: 36px; min-height: 36px; margin: 0; padding: 0 12px; font: 700 14px/20px var(--st-face); color: #fff; background: var(--st-card); border: 2px solid var(--st-line); border-image: none; border-radius: 4px; filter: none; }
-body #ui .uik.nwin .yrow button:hover:not(:disabled), body #ui .uik.nwin .lf button:hover:not(:disabled), body #ui .uik.nwin .yrow button:active:not(:disabled) {
+body #ui .uik.nwin .lf button:hover:not(:disabled) {
   color: #fff; background: var(--st-card); border-color: var(--st-line); border-image: none; filter: none; }
-body #ui .uik.nwin .yrow button:hover:not(:disabled), body #ui .uik.nwin .lf button:hover:not(:disabled) { background: var(--st-on); border-color: var(--st-mint); }
+body #ui .uik.nwin .lf button:hover:not(:disabled) { background: var(--st-on); border-color: var(--st-mint); }
 body #ui .uik.nwin .lf button { margin-top: 4px; }
-body #ui .uik.nwin .yrow button.sel, body #ui .uik.nwin .yrow button.sel:hover:not(:disabled) { color: var(--st-ink); background: var(--st-mint); border-color: var(--st-mint); }
-body #ui .uik.nwin .yrow button:disabled { color: #6b7187; background: #161925; }
-#ui .uik.nwin .yrow button.sel::before { content: '✓ '; }
 /* the stop's small card: name, the one thing it gives in big mint letters, a full-width button */
 #ui .uik.nwin > .npop.card { display: block; min-height: 0; padding: 14px 18px 18px; border: 2px solid var(--st-mint); }
 #ui .uik.nwin .card h3 { display: flex; align-items: center; gap: 10px; margin: 0 0 2px; font-size: 21px; line-height: 28px; }
 #ui .uik.nwin .card h3 > i, #ui .uik.nwin .card h3 > img, #ui .uik.nwin .card h3 > canvas { flex: none; }
 #ui .uik.nwin .card .sub { line-height: 19px; }
+#ui .uik.nwin .card .gunnow { display: flex; align-items: center; gap: 20px; margin: 6px 0 2px; padding: 8px 14px; background: var(--st-card); border-radius: 8px; }
+#ui .uik.nwin .card .gunnow .gunpic { flex: none; margin: 0 8px; transform: scale(1.3); }
+#ui .uik.nwin .card .gunnow .sub.gunname { font: 900 24px/30px var(--st-face); color: #fff; }
+#ui .uik.nwin .card .gunnow .sub.gunlife, #ui .uik.nwin .card .gunnow .sub.no { font: 700 20px/26px var(--st-face); }
 #ui .uik.nwin .card .nhp { display: block; position: relative; height: 20px; margin: 6px 0 2px; overflow: hidden; background: #262b3b; border-radius: 4px; }
 #ui .uik.nwin .card .nhp > i { background: #3f8f6b; box-shadow: none; }
 #ui .uik.nwin .card .nhp > s { font: 700 13px/20px var(--st-face); text-shadow: none; }
@@ -896,7 +1009,7 @@ body #ui .uik .kits .kit .tagline:not(.have):not(.fill):not(.pairon) { color: #b
 #ui .uik .p5-hero:hover { filter: brightness(1.14); }
 #ui .uik .p5-hero.sel { background: var(--st-mint); filter: none; }
 #ui .uik .p5-hero > div { position: absolute; left: 0; right: 0; }
-#ui .uik .p5-stand { top: 0; height: calc(388px - var(--lift)); overflow: hidden; box-sizing: border-box; border-bottom: 2px solid #0c0e16; }
+#ui .uik .p5-stand { top: 0; height: calc(372px - var(--lift)); overflow: hidden; box-sizing: border-box; border-bottom: 2px solid #0c0e16; }
 /* Equal heads; the extra thigh pixels end behind the card's rule above the name. */
 #ui .uik .p5-stand img { position: absolute; display: block; left: 50%; top: calc(104px - var(--head-top) * var(--head-scale)); transform: translateX(-50%);
   width: calc(var(--stand-w) * var(--head-scale)); height: calc(var(--stand-h) * var(--head-scale)); max-width: none; image-rendering: auto; }
@@ -905,44 +1018,54 @@ body #ui .uik .kits .kit .tagline:not(.have):not(.fill):not(.pairon) { color: #b
 #ui img.swayed { visibility: hidden; }
 #ui .ghost img.swayed { visibility: visible; }
 #ui .ghost canvas.sway { display: none; }
-#ui .uik .p5-name { top: calc(388px - var(--lift)); font: 900 32px/40px var(--st-face); letter-spacing: -1px; transform: rotate(-3deg); }
-#ui .uik .p5-gun { top: calc(434px - var(--lift)); font: 700 15px/20px var(--st-face); color: var(--st-sub); }
-#ui .uik .p5-hero > .p5-gear { top: calc(462px - var(--lift)); left: 52px; right: auto; width: 188px; height: 46px; display: flex; align-items: center; justify-content: center; gap: 8px; background: #0c0e16; border-radius: 10px; font: 700 15px/20px var(--st-face); white-space: nowrap; }
+#ui .uik .p5-name { top: calc(372px - var(--lift)); font: 900 32px/40px var(--st-face); letter-spacing: -1px; transform: rotate(-3deg); }
+#ui .uik .p5-gun { top: calc(415px - var(--lift)); font: 700 15px/20px var(--st-face); color: var(--st-sub); }
+#ui .uik .p5-hero > .p5-gear { top: calc(440px - var(--lift)); left: 52px; right: auto; width: 188px; height: 46px; display: flex; align-items: center; justify-content: center; gap: 8px; background: #0c0e16; border-radius: 10px; font: 700 15px/20px var(--st-face); white-space: nowrap; }
 #ui .uik .p5-gear .gearpic { display: flex; align-items: center; }
 #ui .uik .p5-gear .gearpic > i { display: block; margin: 0; background-repeat: no-repeat; background-size: 100% 100%; image-rendering: pixelated; }
 #ui .uik .p5-hero.sel .p5-name { color: var(--st-ink); }
 #ui .uik .p5-hero.sel .p5-gun { color: #1f4a39; }
 #ui .uik .p5-hero.locked .p5-stand img, #ui .uik .p5-hero.locked .p5-stand canvas { filter: grayscale(1) brightness(.55); }
 #ui .uik .p5-hero.locked .p5-name { color: #6b7187; }
-#ui .uik .p5-hero.locked .p5-gear { opacity: .55; }
-#ui .uik .p5-pay { top: calc(516px - var(--lift)); height: 40px; display: flex; justify-content: center; }
-#ui .uik .p5-pay > span { display: flex; align-items: center; gap: 8px; width: 176px; justify-content: center; background: #fff; color: var(--st-ink); border-radius: 8px; transform: rotate(-3deg); font: 700 14px/20px var(--st-face); }
-#ui .uik .p5-pay b { font: 900 18px/22px var(--st-face); }
+#ui .uik .p5-hero.locked .p5-gear { opacity: .4; }
+#ui .uik .p5-pay { top: calc(498px - var(--lift)); height: 58px; display: flex; justify-content: center; align-items: center; }
 #ui .uik .p5-pay .tk-ico { width: 26px; height: 18px; }
+body #ui .uik .prep5 .p5-btn { box-sizing: border-box; width: 196px; height: 50px; min-width: 0; min-height: 0; margin: 0; padding: 0; display: flex; align-items: center; justify-content: center; gap: 8px; border: 0; border-image: none; border-radius: 8px; outline: 0; filter: none; font: 900 20px/26px var(--st-face); white-space: nowrap; }
+body #ui .uik .prep5 .p5-btn.p5-me { background: #0c0e16; color: #fff; font-size: 18px; }
+body #ui .uik .prep5 .p5-btn.p5-with { background: #0c0e16; color: var(--st-mint); border: 3px solid var(--st-mint); box-shadow: 0 5px 0 #2f7a58; cursor: pointer; }
+body #ui .uik .prep5 .p5-btn.p5-with:hover { background: #171c2b; }
+body #ui .uik .prep5 .p5-btn.p5-ask { background: #fff; color: var(--st-ink); box-shadow: 0 5px 0 #8b91a5; cursor: pointer; }
+body #ui .uik .prep5 .p5-btn.p5-ask:hover { background: #e4e7f2; }
+body #ui .uik .prep5 button.p5-btn:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+body #ui .uik .prep5 .p5-btn.p5-lock { width: 212px; height: 54px; flex-direction: column; gap: 1px; background: rgba(12, 14, 22, .85); color: #c7ccdb; border: 2px dashed #5b6480; font: 700 14px/19px var(--st-face); }
+#ui .uik .p5-lock span { display: flex; align-items: center; gap: 6px; }
+#ui .uik .p5-lock b { font: 900 18px/20px var(--st-face); color: #ffd27a; }
 
 #ui .uik .p5-foot { position: absolute; left: 0; right: 0; bottom: var(--lift); height: 154px; box-sizing: border-box; border-top: 4px solid var(--st-mint); background: #0c0e16; }
-#ui .uik .p5-boxes { position: absolute; left: 30px; top: 12px; width: 340px; }
-#ui .uik .p5-cap { font: 700 15px/22px var(--st-face); color: var(--st-sub); }
-#ui .uik .p5-row { display: flex; gap: 10px; margin-top: 4px; }
-body #ui .uik .prep5 button.p5-box { width: 94px; height: 58px; min-height: 0; margin: 0; padding: 0; display: flex; align-items: center; justify-content: center; gap: 6px; border: 2px solid #3a4260; border-image: none; border-radius: 10px; background: var(--st-card); color: #fff; outline: 0; filter: none; font: 900 24px/30px var(--st-face); }
-body #ui .uik .prep5 button.p5-box:hover:not(:disabled), body #ui .uik .prep5 button.p5-box:focus-visible { border-color: var(--st-mint); }
-body #ui .uik .prep5 button.p5-box.sel { border-color: var(--st-mint); background: var(--st-mint); color: var(--st-ink); }
-body #ui .uik .prep5 button.p5-box.shut { border-style: dashed; background: none; color: var(--st-sub); cursor: default; flex-direction: column; gap: 1px; }
-#ui .uik .p5-box .ic { margin: 0; image-rendering: pixelated; }   /* its size and place on the sheet are written on the element itself */
-#ui .uik .p5-box.shut .ic { opacity: .4; zoom: .5; }
-#ui .uik .p5-box.shut span { font: 700 13px/18px var(--st-face); white-space: nowrap; }
-#ui .uik .p5-stat { margin-top: 8px; font: 500 13px/18px var(--st-face); color: var(--st-sub); white-space: nowrap; }
-#ui .uik .p5-money { position: absolute; left: 220px; top: 0; font: 700 14px/22px var(--st-face); color: var(--st-sub); }
-#ui .uik .p5-money b { color: #ffd27a; }
+#ui .uik .p5-boxes { position: absolute; left: 24px; top: 8px; width: 352px; }
+#ui .uik .p5-cap { display: flex; justify-content: space-between; font: 700 15px/20px var(--st-face); color: var(--st-sub); }
+#ui .uik .p5-cap b { color: #ffd27a; }
+#ui .uik .p5-row { display: flex; gap: 8px; margin-top: 3px; }
+body #ui .uik .prep5 button.p5-lv { box-sizing: border-box; width: 112px; height: 56px; min-width: 0; min-height: 0; margin: 0; padding: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; border: 2px solid #3a4260; border-image: none; border-radius: 8px; background: var(--st-card); color: #fff; outline: 0; filter: none; font: 900 24px/28px var(--st-face); }
+body #ui .uik .prep5 button.p5-lv:hover:not(:disabled), body #ui .uik .prep5 button.p5-lv:focus-visible { border-color: var(--st-mint); }
+body #ui .uik .prep5 button.p5-lv.sel { border-color: var(--st-mint); background: var(--st-mint); color: var(--st-ink); }
+body #ui .uik .prep5 button.p5-lv.sel:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+body #ui .uik .prep5 button.p5-lv.shut { border-style: dashed; background: none; color: var(--st-sub); cursor: default; font-size: 18px; line-height: 22px; }
+#ui .uik .p5-lv small { display: flex; align-items: center; gap: 3px; font: 700 11px/16px var(--st-face); white-space: nowrap; }
+#ui .uik .p5-stat { display: grid; grid-template-columns: repeat(4, 1fr); margin-top: 8px; border: 1px solid #2a3049; border-radius: 6px; }
+#ui .uik .p5-stat div { text-align: center; padding: 1px 0 2px; font: 500 12px/16px var(--st-face); color: var(--st-sub); }
+#ui .uik .p5-stat div + div { border-left: 1px solid #2a3049; }
+#ui .uik .p5-stat b { display: block; font: 900 18px/22px var(--st-face); color: #fff; }
+#ui .uik .p5-stat b.up { color: #ff9d8a; }
 #ui .uik .p5-info { position: absolute; left: 390px; top: 18px; width: 436px; height: 114px; box-sizing: border-box; padding: 6px 14px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; background: var(--st-card); border-radius: 10px; text-align: center; }
 #ui .uik .p5-desc { font: 500 15px/21px var(--st-face); color: #e4e7f2; }
 #ui .uik .p5-desc b { font: 900 18px/21px var(--st-face); color: #fff; }
 #ui .uik .p5-info .taglines { margin: 0; }
 body #ui .uik .p5-info .taglines .tagline { font: 500 14px/20px var(--st-face); color: var(--st-mint); background: none; border: 0; padding: 0; }
 #ui .uik .p5-info .msg { margin: 0; min-height: 0; font: 700 14px/20px var(--st-face); color: var(--st-warm); }
-#ui .uik .p5-crew { display: flex; gap: 6px; margin-top: 2px; }
-body #ui .uik .prep5 .p5-crew button { height: 28px; min-height: 0; margin: 0; padding: 0 10px; border: 1px solid #3a4260; border-image: none; border-radius: 14px; background: #0c0e16; color: #e4e7f2; outline: 0; filter: none; font: 700 13px/18px var(--st-face); }
-body #ui .uik .prep5 .p5-crew button.sel { background: var(--st-mint); border-color: var(--st-mint); color: var(--st-ink); }
+#ui .uik .p5-mate { font: 900 17px/24px var(--st-face); color: var(--st-mint); }
+#ui .uik .p5-mate b { font: inherit; }
+#ui .uik .p5-mate small { font: 500 13px/18px var(--st-face); color: var(--st-sub); margin-left: 8px; }
 body #ui .uik .prep5 button.p5-back, body #ui .uik .prep5 button.p5-go { position: absolute; margin: 0; padding: 0; min-height: 0; border: 0; border-image: none; border-radius: 8px; outline: 0; filter: none; color: var(--st-ink); white-space: nowrap; }
 body #ui .uik .prep5 button.p5-back { left: 852px; top: 36px; width: 150px; height: 68px; background: #fff; box-shadow: 0 5px 0 #8b91a5; font: 900 20px/28px var(--st-face); }
 body #ui .uik .prep5 button.p5-go { right: 26px; top: 28px; width: 228px; height: 82px; background: var(--st-mint); box-shadow: 0 6px 0 #2f7a58; font: 900 30px/38px var(--st-face); }
@@ -1061,25 +1184,18 @@ body #ui .ov.title-ov.t4 button.t4-go:hover::before, body #ui .ov.title-ov.t4 bu
   flex-direction: column; justify-content: center; align-items: center; font-size: 15px; line-height: 18px; }
 #ui .t4 .t4-go .stub b { font-weight: 900; }
 #ui .t4 .t4-go .stub i { font-style: normal; font-size: 11px; line-height: 12px; color: var(--s-shade); }
-#ui .t4 .t4-set { position: absolute; left: 1148px; top: 640px; }
-body #ui .ov.title-ov.t4 .t4-set button { height: 40px; margin: 0; padding: 0 12px; border: 0; border-image: none; background: none; box-shadow: none; filter: none;
-  color: #ffe7c4; font-size: 20px; font-weight: 700; text-decoration: underline; text-decoration-color: #ffe7c466; text-underline-offset: 8px; text-shadow: var(--s-glow); }
-body #ui .ov.title-ov.t4 .t4-set button:hover, body #ui .ov.title-ov.t4 .t4-set button:focus-visible { color: #fff; text-decoration-color: #fff; }
+#ui .t4 .t4-set { position: absolute; right: 32px; top: 634px; }
+body #ui .ov.title-ov.t4 .t4-set button { display: flex; align-items: center; gap: 10px; height: 52px; margin: 0; padding: 0 18px; border: 2px solid #ffe7c466; border-radius: 8px; border-image: none; background: #0b0d16b3; box-shadow: none; filter: none;
+  color: #ffe7c4; font-size: 20px; font-weight: 700; }
+body #ui .ov.title-ov.t4 .t4-set button:hover, body #ui .ov.title-ov.t4 .t4-set button:focus-visible { color: #fff; border-color: #fff; }
+#ui .t4 .t4-set .gear-ico { flex: none; width: 22px; height: 22px; }
 body #ui .title-ov.art.t4 .msg { top: 548px; }
 
 /* lost: the train has stopped in the rain */
 body #ui .ov.lose4 { background: rgba(24,38,78,.34); -webkit-backdrop-filter: grayscale(.72) brightness(.46) contrast(1.12); backdrop-filter: grayscale(.72) brightness(.46) contrast(1.12); }
-#ui .lose4 .l4-smoke, #ui .lose4 .l4-glow, #ui .lose4 .l4-fire, #ui .lose4 .l4-debris, #ui .lose4 .l4-route i, #ui .lose4 .l4-top, #ui .lose4 .l4-bottom, #ui .lose4 .l4-rain { position: absolute; font-style: normal; pointer-events: none; }
-#ui .lose4 .l4-rain { inset: 0; background: repeating-linear-gradient(104deg, transparent 0 31px, rgba(190,212,255,.13) 31px 32px, transparent 32px 74px); }
-#ui .lose4 .l4-smoke { border-radius: 50%; background: radial-gradient(circle, rgba(22,20,30,.8) 0, rgba(22,20,30,0) 70%); }
-#ui .lose4 .l4-smoke.s1 { left: 180px; top: 280px; width: 240px; height: 240px; }
-#ui .lose4 .l4-smoke.s2 { left: 90px; top: 150px; width: 280px; height: 280px; opacity: .75; }
-#ui .lose4 .l4-smoke.s3 { left: 0; top: 30px; width: 280px; height: 280px; opacity: .55; }
-#ui .lose4 .l4-glow { left: 330px; top: 330px; width: 320px; height: 240px; background: radial-gradient(closest-side, rgba(255,140,60,.34), rgba(255,140,60,0)); }
-#ui .lose4 .l4-fire { width: 160px; height: 128px; background: url(../assets/fx/explosion.png) -480px 0 / 1280px 128px; image-rendering: pixelated; }
-#ui .lose4 .l4-fire.f1 { left: 396px; top: 372px; }
-#ui .lose4 .l4-fire.f2 { left: 200px; top: 330px; transform: scale(1.2); transform-origin: 0 0; background-position: -640px 0; filter: brightness(.75); }
-#ui .lose4 .l4-fire.f3 { left: 486px; top: 438px; transform: scale(.6); transform-origin: 0 0; background-position: -320px 0; }
+#ui .lose4 .l4-glow, #ui .lose4 .l4-debris, #ui .lose4 .l4-fx, #ui .lose4 .l4-route i, #ui .lose4 .l4-top, #ui .lose4 .l4-bottom { position: absolute; font-style: normal; pointer-events: none; }
+#ui .lose4 .l4-fx { left: 0; top: 0; width: 1280px; height: 720px; image-rendering: pixelated; }   /* fire, smoke, rain: fxlose.js */
+#ui .lose4 .l4-glow { left: 108px; top: 330px; width: 320px; height: 240px; background: radial-gradient(closest-side, rgba(255,140,60,.34), rgba(255,140,60,0)); }
 #ui .lose4 .l4-debris { left: 520px; top: 440px; width: 80px; height: 48px; background: url(../assets/fx/collapse.png) -80px 0 / 320px 48px; image-rendering: pixelated; transform: scale(1.3); transform-origin: 0 0; }
 #ui .lose4 .l4-top { left: 0; right: 0; top: 0; height: 76px; background: #05060a; }
 #ui .lose4 .l4-bottom { left: 0; right: 0; bottom: 0; height: 116px; background: #05060a; }
@@ -1216,7 +1332,7 @@ body #ui .uik .panel.m4.rooms { width: 720px; }
 #ui .m4.rooms .m4-ic .ic { margin: 0; image-rendering: pixelated; }
 #ui .m4.rooms .m4-name { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; }
 #ui .m4.rooms .m4-name b { font-size: 24px; line-height: 32px; font-weight: 900; }
-#ui .m4.rooms .m4-name small { font-size: 14px; line-height: 20px; color: #8b91a5; }
+#ui .m4.rooms .m4-name small { font-size: 14px; line-height: 20px; color: #8b91a5; word-break: keep-all; text-wrap: balance; }
 #ui .m4.rooms .m4-pips { flex: none; width: 58px; display: flex; gap: 6px; }
 #ui .m4.rooms .m4-pips i { width: 26px; height: 18px; box-sizing: border-box; border: 2px solid #4a5270; border-radius: 4px; }
 #ui .m4.rooms .m4-pips i.on { border-color: #7be3b0; background: #7be3b0; }
@@ -1305,6 +1421,9 @@ body #ui .uik .panel.m4.stats.one { width: 1040px; }
 #ui .uik .m4.stats .st-card .name { font-weight: 900; font-size: 22px; color: #fff; }
 #ui .uik .m4.stats .st-card .s { font-size: 14px; line-height: 20px; color: #8b91a5; }
 #ui .uik .m4.stats .st-card .s.plus { color: #7be3b0; }
+/* 12-31: the extra effect of step 5 reads at body size on its own plate */
+#ui .uik .m4.stats .st-card .s.bonus { font-size: 20px; line-height: 26px; color: #e6e9f2; font-weight: 700; padding: 4px 10px; background: #262b3f; border-radius: 6px; word-break: keep-all; }
+#ui .uik .m4.stats .st-card .s.bonus.plus { color: #7be3b0; }
 #ui .uik .m4.stats .st-card .val { font-weight: 900; font-size: 40px; line-height: 48px; color: #fff; }
 #ui .uik .m4.stats .st-card .val em { color: #7be3b0; }
 #ui .uik .m4.stats .st-card .val small { font-size: 20px; color: #8b91a5; }
@@ -1389,12 +1508,17 @@ body #ui .uik.v5 .panel .line .minus { font: 900 26px/30px var(--st-face); color
 #ui .uik.v5 .v5-rows.tight .lico .ic, #ui .uik.v5 .v5-rows.tight .line .amtw .ic { zoom: .5; }
 body #ui .uik.v5 .panel .v5-rows.tight .line .plus, body #ui .uik.v5 .panel .v5-rows.tight .line .minus { font-size: 20px; line-height: 22px; }
 body #ui .uik.v5 .panel .total {
-  flex: none; display: flex; align-items: center; justify-content: space-between; height: 80px; margin: 10px -4px 0; padding: 0 20px; border: 0; min-height: 0;
+  flex: none; display: flex; flex-direction: column; justify-content: center; height: 104px; margin: 8px -4px 0; padding: 0 20px; border: 0; min-height: 0;
   background: var(--st-card); border-radius: 10px; font: 800 24px/30px var(--st-face); color: #fff;
 }
+#ui .uik.v5 .total .gain, #ui .uik.v5 .total .have { display: flex; align-items: center; justify-content: space-between; }
+#ui .uik.v5 .total .gain { height: 38px; border-bottom: 1px solid var(--st-line); font: 700 20px/26px var(--st-face); color: var(--st-sub); }
+body #ui .uik.v5 .panel .total .gain b { font: 900 26px/30px var(--st-face); color: var(--st-mint); }
+body #ui .uik.v5 .panel .total .gain b.minus { color: var(--st-warm); }
+#ui .uik.v5 .total .have { height: 60px; }
 #ui .uik.v5 .total .amtw { gap: 14px; }
 #ui .uik.v5 .total .amtw .ic { zoom: 1.2; }
-body #ui .uik.v5 .panel .total .money { font: 900 50px/56px var(--st-face); color: var(--st-mint); }
+body #ui .uik.v5 .panel .total .money { font: 900 48px/54px var(--st-face); color: var(--st-mint); }
 body #ui .uik.v5 .panel .line.v5-wall { height: 44px; border: 0; padding: 0 16px; font-size: 18px; }
 #ui .uik.v5 .v5-seg { display: flex; gap: 4px; }
 #ui .uik.v5 .v5-seg i { width: 16px; height: 14px; background: #2b3148; }
@@ -1423,6 +1547,19 @@ body #ui .uik.v5 .panel .line.v5-wall { height: 44px; border: 0; padding: 0 16px
 #ui .uik.v5 .next .foes:has(.foe:nth-child(5)) .pic i { zoom: .55; }
 #ui .uik.v5 .next .foes:has(.foe:nth-child(5)) .foe > span { font-size: 14px; line-height: 18px; margin-top: 2px; }
 #ui .uik.v5 .next .foes:has(.foe:nth-child(5)) .foe > span.n { font-size: 12px; line-height: 16px; margin-top: 0; }
+/* 12-31 (feedback 20): a gear seat was added: a wide mint band under the result, the added seat arrives bright */
+#ui .uik.v5 .v5-slots { position: absolute; left: 330px; top: 604px; width: 556px; height: 104px; box-sizing: border-box; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 0 14px; background: var(--st-mint); border-radius: 10px; word-break: keep-all; }
+#ui .uik.v5.nonext .v5-slots { left: 362px; }
+#ui .uik.v5 .v5-slots .say { flex: 0 1 176px; display: flex; flex-direction: column; gap: 2px; color: #0d1a14; }
+#ui .uik.v5 .v5-slots .say b { font: 900 24px/29px var(--st-face); white-space: nowrap; }
+#ui .uik.v5 .v5-slots .say span { font: 800 20px/26px var(--st-face); white-space: nowrap; }
+#ui .uik.v5 .v5-slots .sts { flex: none; display: flex; gap: 4px; }
+#ui .uik.v5 .v5-slots .st { box-sizing: border-box; width: 50px; height: 62px; display: flex; align-items: center; justify-content: center; overflow: hidden; background: #1d2232; border-radius: 8px; font: 900 13px/16px var(--st-face); font-style: normal; color: #fff; }
+#ui .uik.v5 .v5-slots .st .ic { flex: none; image-rendering: pixelated; }
+#ui .uik.v5 .v5-slots .st.empty { background: none; border: 2px dashed rgba(13, 26, 20, .45); }
+#ui .uik.v5 .v5-slots .st.new { background: #fff; border: 3px solid #ffd27a; animation: slotIn .5s .25s both ease-out; }
+#ui .uik.v5 .v5-slots .st.new b { font: 900 15px/18px var(--st-face); color: #0d1a14; white-space: nowrap; }
+@keyframes slotIn { from { transform: scale(1.9); opacity: 0; } to { transform: scale(1); opacity: 1; } }
 #ui .uik.v5 .v5-go { position: absolute; right: 24px; top: 620px; }
 body #ui .uik.v5 .panel .v5-go button { width: 280px; height: 72px; font-size: 26px; }
 #ui .uik.v5 .v5-go button::after { content: '  \25B8'; white-space: pre; font-size: 18px; }
@@ -1470,7 +1607,8 @@ body #ui .uik.v5 .panel .v5-floor button { width: 204px; height: 56px; }
 #ui .uik.v5 .charmcard .chpic { flex: none; height: 200px; display: flex; align-items: center; justify-content: center; }
 #ui .uik.v5 .charmcard .chpic .ic { zoom: 3; rotate: -8deg; }
 #ui .uik.v5 .charmcard .name { font: 900 32px/42px var(--st-face); }
-#ui .uik.v5 .charmcard .desc { margin-top: 6px; font: 700 17px/24px var(--st-face); color: var(--st-sub); }
+#ui .uik.v5 .charmcard .desc { margin-top: 6px; font: 700 20px/28px var(--st-face); color: var(--st-sub); word-break: keep-all; text-wrap: balance; }
+#ui .uik.v5 .v5-one { position: absolute; left: 50%; top: 152px; transform: translateX(-50%); padding: 4px 22px; white-space: nowrap; background: var(--st-ink); border-radius: 10px; font: 800 20px/28px var(--st-face); color: var(--st-mint); }
 body #ui .uik.v5 .panel .charmcard button { margin-top: auto; flex: none; width: 220px; height: 58px; font-size: 22px; background: var(--st-mint); box-shadow: 0 6px 0 #2f7a58; }
 #ui .uik.v5 .charmcard:hover { background: var(--st-mint); color: var(--st-ink); }
 #ui .uik.v5 .charmcard:hover .desc { color: #1f4a39; }
@@ -1526,15 +1664,6 @@ body #ui .uik.v5 .panel.final .havel { height: 36px; min-height: 0; margin: 0 0 
 body #ui .uik.v5 .panel.final .havel .money { font: 900 30px/36px var(--st-face); color: var(--st-mint); }
 body #ui .uik.v5 .panel.final .tmap { flex: none; background: var(--st-card); border: 0; border-image: none; border-radius: 10px; padding: 8px 14px; }
 body #ui .uik.v5 .panel.final .tmap, body #ui .uik.v5 .panel.final .tmap .tiny, body #ui .uik.v5 .panel.final .tmap .small { font-family: var(--st-face); color: #e6e9f2; }
-body #ui .uik.v5 .panel.final .candolab { margin: 6px 0 5px; }
-#ui .uik.v5 .candos { display: flex; gap: 18px; }
-body #ui .uik.v5 .panel.final .cando {
-  flex: 1 1 0; min-width: 0; height: 52px; box-sizing: border-box; display: flex; flex-direction: row; align-items: center; justify-content: space-between; padding: 0 18px;
-  border: 2px solid var(--st-rule); border-image: none; border-radius: 8px; background: none;
-}
-body #ui .uik.v5 .panel.final .cando b { font: 800 19px/24px var(--st-face); color: #fff; }
-body #ui .uik.v5 .panel.final .cando .small { display: flex; align-items: center; gap: 6px; }
-body #ui .uik.v5 .panel.final .cando .money { font: 900 22px/26px var(--st-face); color: var(--st-gold); }
 body #ui .uik.v5 .panel.final > .row.finfoot { flex: none; display: flex; justify-content: space-between; align-items: center; margin: auto 0 0; }
 body #ui .uik.v5 .panel.final .finfoot button { width: 260px; height: 62px; font-size: 24px; }
 #ui .uik.v5 .finfoot button::after { content: '  \25B8'; white-space: pre; font-size: 17px; }

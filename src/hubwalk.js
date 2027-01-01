@@ -111,23 +111,23 @@ export function frontChain(g, x0, x1, floor, h = 26) {
   for (let x = a + 3; x < b - 3; x += 4) {
     const t = (x - a) / (b - a), y = top + 3 + Math.round(16 * t * (1 - t));
     g.fillStyle = '#15171d'; g.fillRect(x, y - 1, 3, 4);
-    g.fillStyle = '#7d8494'; g.fillRect(x, y, 3, 2);
+    g.fillStyle = '#858288'; g.fillRect(x, y, 3, 2);
   }
   for (const x of [a, b - 4]) {
     g.fillStyle = '#15171d'; g.fillRect(x - 1, top - 1, 6, h + 2);
-    g.fillStyle = '#4b5364'; g.fillRect(x, top, 4, h);
-    g.fillStyle = '#7d8494'; g.fillRect(x, top, 4, 2);
+    g.fillStyle = '#555152'; g.fillRect(x, top, 4, h);
+    g.fillStyle = '#858288'; g.fillRect(x, top, 4, 2);
   }
 }
 export function frontRail(g, posts, floor, h = 22) {
   if (posts.length < 2) return;
   const x0 = Math.round(posts[0]), x1 = Math.round(posts[posts.length - 1]), top = Math.round(floor - h);
   g.fillStyle = '#15171d'; g.fillRect(x0, top + 1, x1 - x0, 4);
-  g.fillStyle = '#525a6b'; g.fillRect(x0, top + 2, x1 - x0, 2);
+  g.fillStyle = '#5c5859'; g.fillRect(x0, top + 2, x1 - x0, 2);
   for (const p of posts) {
     const x = Math.round(p);
     g.fillStyle = '#15171d'; g.fillRect(x - 3, top - 1, 7, h + 2);
-    g.fillStyle = '#4b5364'; g.fillRect(x - 2, top, 5, h);
-    g.fillStyle = '#7d8494'; g.fillRect(x - 2, top, 5, 2);
+    g.fillStyle = '#555152'; g.fillRect(x - 2, top, 5, h);
+    g.fillStyle = '#858288'; g.fillRect(x - 2, top, 5, 2);
   }
 }

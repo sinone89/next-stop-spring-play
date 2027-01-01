@@ -61,9 +61,79 @@
     }
     c.restore();
   }
+  const FALL = { size: 1.5, grow: 0.12, rim: '#fff0a8', danger: '#ff5a48', edge: '#0a080c', glow: 'rgba(255,240,168,0.22)' };
+  const cuts = new Map();   // the falling picture's own shape in one flat colour, made once
+  function shape(t, color) {
+    if (typeof document === 'undefined') return null;
+    const id = t.key + color;
+    let cv = cuts.get(id);
+    if (!cv) {
+      cv = document.createElement('canvas'); cv.width = t.sw; cv.height = t.sh;
+      const g = cv.getContext('2d');
+      g.drawImage(t.img, t.sx, t.sy, t.sw, t.sh, 0, 0, t.sw, t.sh);
+      g.globalCompositeOperation = 'source-in'; g.fillStyle = color; g.fillRect(0, 0, t.sw, t.sh);
+      cuts.set(id, cv);
+    }
+    return cv;
+  }
+  function drawFalling(c, x, y, spin, size, t) {
+    c.save(); c.translate(x, y);
+    c.fillStyle = FALL.glow; c.beginPath(); c.arc(0, 0, 26 * size, 0, TAU); c.fill();
+    c.rotate(spin); c.scale(size, size);
+    if (t) {
+      for (const rim of [[FALL.edge, 5], [FALL.rim, 3]]) {
+        const cv = shape(t, rim[0]), off = rim[1] / size;
+        if (cv) for (let i = 0; i < 8; i++) c.drawImage(cv, t.dx + Math.cos(i * TAU / 8) * off, t.dy + Math.sin(i * TAU / 8) * off, t.dw, t.dh);
+      }
+      c.drawImage(t.img, t.sx, t.sy, t.sw, t.sh, t.dx, t.dy, t.dw, t.dh);
+    } else {
+      c.fillStyle = FALL.rim; c.fillRect(-18, -15, 36, 30);
+      c.fillStyle = '#4b4f5a'; c.fillRect(-16, -13, 32, 26);
+      c.fillStyle = '#d9a72c'; c.fillRect(-16, -2, 32, 7);
+    }
+    c.restore();
+  }
+  function drawTrail(c, x, ys, color) {
+    c.save(); c.fillStyle = color;
+    for (let i = 1; i < ys.length; i++) {
+      const h = Math.round(ys[i - 1] - ys[i]), w = 18 - i * 2;
+      if (h < 1) break;
+      c.globalAlpha = 0.7 - i * 0.11;
+      c.fillRect(Math.round(x - w / 2), Math.round(ys[i]), w, h);
+    }
+    c.restore();
+  }
+  function drawLanding(c, x, y, rx, k, color) {
+    const ry = Math.max(9, rx * 0.2), q = clamp(k, 0, 1);
+    c.save();
+    c.fillStyle = color; c.globalAlpha = 0.14 + 0.18 * q;
+    c.beginPath(); c.ellipse(x, y, rx * q, ry * q, 0, 0, TAU); c.fill();
+    c.globalAlpha = 1;
+    c.beginPath(); c.ellipse(x, y, rx, ry, 0, 0, TAU);
+    c.strokeStyle = DARK; c.lineWidth = 7; c.stroke();
+    c.strokeStyle = color; c.lineWidth = 3.5; c.stroke();
+    c.restore();
+  }
+  function drawFalls(c, b) {
+    const G = 1200, ground = D.FIELD.groundY;   // 1200 = the pull battle.js (updateFalls) brings it down with
+    for (const f of b.falls || []) {
+      if (f.done) continue;
+      const tau = f.vy / G, rest = (Math.sqrt(f.vy * f.vy + 2 * G * Math.max(0, ground - f.y)) - f.vy) / G;
+      drawLanding(c, f.x, ground, f.r, tau / Math.max(1e-6, tau + rest), FALL.rim);
+      const ys = [];
+      for (let i = 0; i <= 5; i++) { const s = Math.min(tau, i * 0.04); ys.push(f.y - f.vy * s + G * s * s / 2); }
+      drawTrail(c, f.x, ys.map(function (y) { return y - 46; }), FALL.rim);   // 46: 꼬리와 테가 몸 그림을 덮지 않게
+      circle(c, f.x, f.y, 46, DARK, 6); circle(c, f.x, f.y, 46, FALL.rim, 3);
+    }
+  }
   function drawScraps(c, b, img, o) {
-    const drone = o && o.art && o.art('flyer_mark'), load = o && o.art && o.art('flyer_load');
+    const drone = o && o.art && o.art('flyer_mark'), load = o && o.art && o.art('flyer_load'), keg = o && o.barrel;
     for (const e of b.enemies) {
+      const q = e.pat;
+      if (!e.dead && q && (q.state === 'lift' || q.state === 'toss') && keg && keg.naturalWidth) {   // 강한 트럭이 던지는 통
+        const off = C.crowdOffset(e), w = keg.naturalWidth, h = keg.naturalHeight, k = 92 / h;
+        drawFalling(c, e.x + off.dx + q.bx, e.y + off.dy + q.by, q.spin, 1, { key: 'barrel', img: keg, sx: 0, sy: 0, sw: w, sh: h, dx: -w * k / 2, dy: -h * k / 2, dw: w * k, dh: h * k });
+      }
       if (e.dead || !e.pat || (e.pat.state !== 'hold' && e.pat.state !== 'run') || (drone && e.type === 'flyer')) continue;
       c.strokeStyle = DARK; c.lineWidth = 2;
       c.beginPath(); c.moveTo(e.x - 8, e.y + 4); c.lineTo(e.x, e.y + 22); c.lineTo(e.x + 8, e.y + 4); c.stroke();
@@ -71,18 +141,25 @@
     }
     for (const d of b.drops) {
       if (d.dead) continue;
-      if (!d.mine) {   // 빨간 점선은 우리에게 떨어지는 것만
+      const k = clamp(d.t / d.dur, 0, 1), deck = d.y1 + (d.mine ? 20 : 14);   // mine lands on the ground, the other on the car roof
+      const color = d.mine ? FALL.rim : FALL.danger, reach = d.mine ? D.MARK[d.who].bounceR : D.MARK[d.who].stunR;
+      drawLanding(c, d.x, deck, reach, k, color);
+      if (!d.mine && d.y + 40 < deck) {   // 빨간 점선은 우리에게 떨어지는 것만
         c.save(); c.setLineDash([6, 7]);
         c.strokeStyle = 'rgba(255,59,48,0.65)'; c.lineWidth = 2.5;
-        c.beginPath(); c.moveTo(d.x, d.y + 24); c.lineTo(d.x, d.y1 + 14); c.stroke();
+        c.beginPath(); c.moveTo(d.x, d.y + 40); c.lineTo(d.x, deck); c.stroke();
         c.restore();
       }
+      const ys = [];
+      for (let i = 0; i <= 5; i++) { const q = Math.max(0, k - i * 0.07); ys.push(d.y0 + (d.y1 - d.y0) * q * q); }
+      drawTrail(c, d.x, ys, color);
+      const size = 1 + (FALL.size - 1) * Math.min(1, d.t / FALL.grow);   // it leaves the claws at the size it was held in
       if (load && d.who === 'drone') {
-        c.save(); c.translate(d.x, d.y); c.rotate((d.y - d.y0) * 0.012);
-        o.sheet(c, load, 0, 0, 0, null);
-        c.restore();
-      } else drawScrap(c, d.x, d.y, (d.y - d.y0) * 0.045, img);
+        const n = load.d || 1;
+        drawFalling(c, d.x, d.y, (d.y - d.y0) * 0.012, size, { key: 'load', img: load.img, sx: 0, sy: 0, sw: load.cw, sh: load.ch, dx: -load.ax / n, dy: -load.ay / n, dw: load.cw / n, dh: load.ch / n });
+      } else drawFalling(c, d.x, d.y, (d.y - d.y0) * 0.045, size, img ? { key: 'scrap', img: img, sx: 0, sy: 36, sw: 66, sh: 62, dx: -19, dy: -18, dw: 38, dh: 36 } : null);
     }
+    drawFalls(c, b);
   }
   function sparkle(c, x, y, arm) {
     const u = 2, L = arm * u;
@@ -122,6 +199,8 @@
     if (p.state === 'ride') return p.after > 0 ? 'shot' : 'aim';
     if (p.state === 'hold' || p.state === 'run') return 'approach';
     if (p.state === 'back') return p.mine ? 'hit' : 'release';
+    if (p.state === 'paw') return 'wind';      // 큰곰: 일어서서 발 구르기
+    if (p.state === 'bounce') return 'slam';   // 들이받고 튕겨 물러나기
     return p.state;
   }
   function slamFrame(p, meta, fps) {
@@ -132,12 +211,20 @@
     }
     if (p.state === 'wind') return once(acts.wind, meta.windup_loop, p.mark ? p.mark.dur - p.mark.t : 0);
     if (p.state === 'slam') return acts.slam[0] + (1 - p.t / 0.18 < 0.55 ? 0 : 1);
+    if (p.state === 'dive' || p.state === 'tunnel') return once(acts.wind, meta.windup_loop, p.state === 'dive' ? p.t : rule.dive + p.t);
+    if (p.state === 'stab') return acts.slam[0] + (p.t < rule.hit * 0.6 ? 0 : 1);
     if (p.state === 'rest') return acts.slam[0] + (rule.rest - p.t < 0.08 ? 1 : 2);
     return once(acts.down, meta.down_loop, p.dur - p.t);
   }
   function markSheet(e, art, time) {
-    const p = e.pat, it = p ? art(e.type + '_mark') : null;
-    if (it && it.meta.acts && it.meta.acts.slam && D.MARK[p.kind] && D.MARK[p.kind].rule === 'bear') {
+    const rise = e.intro > 0 ? D.ELITE.introSec - D.ELITE.introIn : 0;
+    const p = e.pat || (e.intro > 0 && e.intro <= rise ? { state: 'wind', kind: e.type, mark: { dur: rise, t: e.intro } } : null), it = p ? art(e.type + '_mark') : null;
+    if (it && (p.state === 'lift' || p.state === 'toss')) {   // 통 던지기: 크레인을 들어 올렸다가 휘두른다
+      const a = it.meta.acts, w = a.wind, i = Math.floor(p.t * it.fps);
+      const fr = p.state === 'toss' ? (p.t < 0.25 ? a.slam[0] : w[0]) : i < w[1] ? w[0] + i : it.meta.windup_loop[0] + (i - w[1]) % it.meta.windup_loop[1];
+      return { it: it, fr: fr, scale: 0 };
+    }
+    if (it && it.meta.acts && it.meta.acts.slam && D.MARK[p.kind] && (D.MARK[p.kind].rule === 'bear' || D.MARK[p.kind].rule === 'burrow' || p.state === 'down')) {
       return { it: it, fr: slamFrame(p, it.meta, it.fps), scale: 0 };
     }
     let act = it && it.meta.acts && (it.meta.acts[actName(p)] || it.meta.acts.charge);
@@ -151,7 +238,10 @@
     const fr = since >= 0 ? Math.min(act[1] - 1, Math.floor(since * it.fps)) : Math.floor(time * it.fps) % act[1];
     return { it: it, fr: act[0] + fr, scale: BIG[e.type] ? 1 : 0 };
   }
-  const EYES = { shield: { charge: [[-37, -116]], open: [[48, -134]] }, patrol: { aim: [[-28, -49]] }, flyer: { approach: [[-28, 1]] },
+  const EYES = { cart: { charge: [[-43, -71]] }, ant: { charge: [[-28, -17]] }, bike: { aim: [[-23, -83]] },
+    bear: { wind: [[-33, -193]], slam: [[-100, -120]], rest: [[-100, -120]], down: [[115, -101]] },
+    scorpion: { wind: [[-24, -72]], slam: [[-41, -71]], rest: [[-41, -71]], down: [[-26, -61]] },
+    shield: { charge: [[-37, -116]], open: [[48, -134]] }, patrol: { aim: [[-28, -49]] }, flyer: { approach: [[-28, 1]] },
     gate: { wind: [[-55, -219], [9, -221]], slam: [[-72, -217], [-5, -222]], rest: [[-73, -218], [-6, -222]], down: [[-61, -222], [6, -225]] } };
   function eyes(e) {
     const set = e.pat && EYES[e.type];
@@ -421,7 +511,7 @@
     const s = b && !b.practice && b.skill;
     if (!s) return null;
     const since = b.time - readyAt;
-    return { name: s.name, icon: ICON[s.hero], frac: s.max > 0 ? clamp(1 - s.cd / s.max, 0, 1) : 1, flash: since >= 0 && since < 0.6, since: since };
+    return { left: Math.max(0, s.cd), name: s.name, icon: ICON[s.hero], frac: s.max > 0 ? clamp(1 - s.cd / s.max, 0, 1) : 1, flash: since >= 0 && since < 0.6, since: since, cut: s.cut || 0 };
   }
   function drawSlot(c, s, x, y, w, h, o) {
     const full = s.frac >= 1;
@@ -445,8 +535,19 @@
     o.icon(s.icon, x + w / 2 - 31, y + 9, 44);
     c.restore();
     o.text(s.name, x + w / 2, y + 68, 13, full ? '#fff' : '#8b91a5');
-    o.text(o.key, x + w / 2, y + 83, 11, '#8b91a5');
+    if (full) {   // ready: a filled gold tag that says so, with how to use it
+      o.box(x + 7, y + 72, w - 14, 16, 5, '#ffd27a');
+      o.text(o.ready + ' · ' + o.key, x + w / 2, y + 84, 12, '#14161f');
+    } else {      // filling: the seconds left, large, over the dimmed picture
+      o.text(o.secs(Math.ceil(s.left)), x + w / 2, y + 40, 24, '#ffffff');
+      o.text(o.key, x + w / 2, y + 83, 11, '#8b91a5');
+    }
+    if (s.cut > 0) {   // 충전칸: a yellow frame round the slot with its short name on the top edge
+      o.box(x - 3, y - 3, w + 6, h + 6, 14, null, '#ffd23f', 2);
+      o.box(x + w / 2 - 19, y - 12, 38, 17, 8, '#ffd23f');
+      o.text(o.charged, x + w / 2, y + 1, 12, '#161925');
+    }
   }
 
-  root.I4MARKVIEW = { drawField: drawField, drawAmber: drawAmber, markSheet: markSheet, eyes: eyes, pose: pose, hot: hot,slot: slot, drawSlot: drawSlot, ready: ready, ICON: ICON };
+  root.I4MARKVIEW = { drawField: drawField, drawScraps: drawScraps, drawFalls: drawFalls, drawAmber: drawAmber,markSheet: markSheet, eyes: eyes, pose: pose, hot: hot,slot: slot, drawSlot: drawSlot, ready: ready, ICON: ICON };
 })(typeof window !== 'undefined' ? window : globalThis);

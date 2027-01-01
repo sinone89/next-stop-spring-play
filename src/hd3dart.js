@@ -1119,7 +1119,12 @@ export function gorgeFloor() {
   const P = sheet(256, 256), r = seeded(211), base = [86, 58, 56];
   P.rect(0, 0, 256, 256, rgb(base));
   const tile = (x, y, fn) => { for (const ox of [-256, 0, 256]) for (const oy of [-256, 0, 256]) fn(x + ox, y + oy); };
-  for (let i = 0; i < 70; i++) { const x = r() * 256, y = r() * 256, w = 8 + r() * 40, h = 3 + r() * 10, k = [0.82, 0.9, 1.1][i % 3]; tile(x, y, (a, b) => { P.rect(a, b, w, h, rgb(base, k)); P.rect(a + 3, b + h, w * 0.7, 2, rgb(base, k)); }); }
+  for (let i = 0; i < 70; i++) {   // washes with ragged, rounded outlines (12-31: plain rectangles showed as square rocks)
+    const x = r() * 256, y = r() * 256, w = 8 + r() * 40, h = 3 + r() * 10, k = [0.82, 0.9, 1.1][i % 3];
+    const rows = [];
+    for (let j = 0; j < h; j++) { const half = w * 0.5 * Math.sqrt(Math.max(0.05, 1 - ((j + 0.5) / h * 2 - 1) ** 2)); rows.push([w * 0.5 - half + (r() - 0.5) * 5, half * 2]); }
+    tile(x, y, (a, b) => rows.forEach(([dx, len], j) => P.rect(a + dx, b + j, len, 1, rgb(base, k))));
+  }
   for (let i = 0; i < 5; i++) { let x = r() * 256, y = r() * 256; for (let j = 0; j < 40; j++) { const a = x, b = y; tile(a, b, (u, v) => P.rect(u, v, 5, 2, rgb(base, 0.66))); x += 4; y += (r() - 0.5) * 6; } }
   for (let i = 0; i < 520; i++) { const x = r() * 256, y = r() * 256, s = 1 + Math.floor(r() * 3); tile(x, y, (a, b) => { P.rect(a, b, s + 1, s, rgb(base, 1.24)); P.rect(a, b + s, s + 1, 1, rgb(base, 0.68)); }); }
   return P.c;
@@ -1174,23 +1179,39 @@ export function roadFace(W, H) {
   const base = cliff({ W, H, seed: 171, shape: 'face', lit: [148, 98, 76], mid: [102, 68, 60], dark: [58, 38, 44], haze: [70, 58, 70], fade: 0.7 });
   const G = base.getContext('2d'), r = seeded(911);
   const R = (x, y, w, h, c) => { G.fillStyle = c; G.fillRect(x, y, w, h); if (x + w > W) G.fillRect(x - W, y, w, h); if (x < 0) G.fillRect(x + W, y, w, h); };
-  for (let y = 16, n = 0; y < H; n++) {
-    const th = 13 + Math.floor(r() * 15), p1 = r() * 6.28, p2 = r() * 6.28, k1 = 2 + Math.floor(r() * 3), k2 = 9 + Math.floor(r() * 8);
-    const at = (x) => y + 2 * Math.round(Math.sin(x / W * 6.283 * k1 + p1) * 2.2 + Math.sin(x / W * 6.283 * k2 + p2));
-    for (let x = 0; x < W; x += 2) {
-      const top = at(x);
-      R(x, top, 2, th, n % 2 ? 'rgba(232,166,112,0.2)' : 'rgba(40,16,32,0.2)');
-      R(x, top - 3, 2, 3 + (hash(x >> 3, n + 5) < 0.3 ? 2 : 0), 'rgba(22,8,18,0.62)');
-      if (hash(x >> 4, n) < 0.78) R(x, top + (hash(x >> 3, n + 5) < 0.3 ? 2 : 0), 2, 2, 'rgba(255,196,148,0.55)');
+  {
+    const nx = Math.round(W / 40), cw = W / nx, ch = 25, ny = Math.ceil(H / ch) + 2, pts = [];
+    for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) pts.push({ x: (i + (j % 2) * 0.5 + 0.1 + r() * 0.8) * cw, y: (j - 0.5 + 0.05 + r() * 0.9) * ch, k: 0.7 + r() * 0.75, t: r() });
+    const cols = W >> 1, rows = H >> 1, own = new Int16Array(cols * rows), edge = new Uint8Array(cols * rows);
+    for (let v = 0; v < rows; v++) for (let u = 0; u < cols; u++) {
+      const x = u * 2 + (hash(u >> 2, v >> 1) - 0.5) * 6, y = v * 2 + (hash(u >> 1, (v >> 2) + 71) - 0.5) * 5;   // rough outlines
+      const gj = Math.floor(y / ch + 0.5), gi = Math.floor(x / cw);
+      let a = -1, da = 1e9, b = -1, db = 1e9;
+      for (let j = gj - 2; j <= gj + 2; j++) {
+        if (j < 0 || j >= ny) continue;
+        for (let i = gi - 2; i <= gi + 2; i++) {
+          const id = j * nx + ((i % nx) + nx) % nx, p = pts[id];
+          let dx = x - p.x; if (dx > W / 2) dx -= W; else if (dx < -W / 2) dx += W;
+          const d = Math.hypot(dx * 0.62, y - p.y) * p.k;
+          if (d < da) { b = a; db = da; a = id; da = d; } else if (d < db) { b = id; db = d; }
+        }
+      }
+      own[v * cols + u] = a;
+      if (b >= 0 && db - da < 1.9 && hash(Math.min(a, b), Math.max(a, b)) > 0.24) edge[v * cols + u] = 1;
     }
-    for (let i = 0, m = Math.round(W / 22); i < m; i++) {
-      const x = 2 * Math.floor(r() * W / 2), w = 6 + 2 * Math.floor(r() * 10), gy = at(x) + 5 + Math.floor(r() * Math.max(1, th - 8));
-      R(x, gy, w, 1, 'rgba(26,10,20,0.5)'); R(x + 2, gy + 1, w - 4, 1, 'rgba(240,180,135,0.32)');
+    const at = (u, v) => (v < 0 || v >= rows ? 0 : edge[v * cols + (u + cols) % cols]);
+    for (let v = 0; v < rows; v++) for (let u = 0; u < cols; u++) {
+      const i = v * cols + u, p = pts[own[i]], x = u * 2, y = v * 2;
+      if (edge[i]) { R(x, y, 2, 2, 'rgba(24,9,20,0.66)'); continue; }
+      R(x, y, 2, 2, p.t < 0.34 ? 'rgba(40,16,32,0.24)' : p.t < 0.7 ? 'rgba(232,166,112,0.16)' : 'rgba(150,90,96,0.1)');
+      if (at(u, v - 1) || at(u, v - 2)) R(x, y, 2, 2, 'rgba(255,196,148,0.42)');   // lit rim under a crack
+      else if (at(u - 1, v)) R(x, y, 2, 2, 'rgba(255,196,148,0.2)');
+      else if (at(u, v + 1) || at(u, v + 2) || at(u, v + 3)) R(x, y, 2, 2, 'rgba(30,12,28,0.34)');   // the belly in shade
+      else if (hash(u, v + 5) < 0.04) R(x, y, 2, 2, hash(v, u) < 0.5 ? 'rgba(28,10,22,0.45)' : 'rgba(255,200,150,0.35)');   // pitting
     }
-    y += th;
   }
-  for (let n = 0, m = Math.round(W / 270); n < m; n++) {
-    const x = 2 * Math.floor((n + r() * 0.7) * W / m / 2), y = 26 + Math.floor(r() * 46), w = 70 + 2 * Math.floor(r() * 40), h = 9 + Math.floor(r() * 7);
+  for (let n = 0, m = Math.round(W / 430); n < m; n++) {
+    const x = 2 * Math.floor((n + r() * 0.8) * W / m / 2), y = 24 + Math.floor(r() * 58), w = 46 + 2 * Math.floor(r() * 62), h = 7 + Math.floor(r() * 13);
     for (let i = 0; i < w; i += 2) {
       const d = Math.max(2, Math.round(h * Math.sqrt(Math.sin(Math.PI * (i + 1) / w)) + hash(i >> 2, n + 31) * 4 - 2)), top = y + Math.floor(hash(i >> 3, n + 2) * 3);
       R(x + i, top, 2, d, '#80564a'); R(x + i, top, 2, 2, '#d0a080'); R(x + i, top + 2, 2, 2, '#a6765c');

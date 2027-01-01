@@ -12,33 +12,37 @@ const LOOKS = {
   home: { dust: 'rgba(206,190,168,0.3)', body: '#2c2426', face: '#43362f', lit: '#80695a', stones: 4 },
 };
 const SPAN = 1680;
-const TAIL = [[0, 0.45, 0.35], [0.45, 0.8, 0.65], [0.8, 1, 1]];   // [from, to, strength] of a dash that flies to the right
+const TAIL = [[0, 0.42, 0.3, 2], [0.36, 0.74, 0.6, 0], [0.68, 1, 0.9, -2]];   // [from, to, strength, rise] of a wisp that flies to the right
 
 function rush(c, zid, camX, moving) {
   const L = LOOKS[zid];
   if (!L) return;
   const off = camX * 1.55;
   c.save();
-  for (let i = 0; i < L.stones; i++) {   // low mounds of stone on the very edge of the screen
-    const x = Math.round(wrap(i * (SPAN / L.stones) + hash(i + 3) * 150 + off, SPAN) - 200);
-    const w = 22 + Math.round(hash(i + 11) * 17) * 2, h = 10 + Math.round(hash(i + 23) * 8) * 2;
-    for (const [dx, sw, sh] of [[0, 1, 1], [w * (0.65 + hash(i + 29) * 0.8), 0.35 + hash(i + 31) * 0.3, 0.4 + hash(i + 33) * 0.3]]) {
-      const hw = w * sw * 0.75, hh = h * sh;
-      for (let k = 0; k < hh; k += 4) {
-        const half = Math.round((hw * Math.sqrt(Math.max(0.04, 1 - (k / hh) ** 2)) + (hash(i * 31 + k + dx) - 0.5) * 8) / 2) * 2;
-        const cx = Math.round((x + dx + (hash(i + k * 7) - 0.5) * 6) / 2) * 2, y = H - k - 4 - Math.floor(hash(i + 35) * 7) * 2;
-        c.fillStyle = L.body; c.fillRect(cx - half, y, half * 2, 4);
-        c.fillStyle = L.face; c.fillRect(cx - half, y, Math.round(half * (1.3 - 0.4 * (k / hh))), 4);   // the face toward the light
-        c.fillStyle = L.lit; c.fillRect(cx - half, y, Math.round(half * (k > hh * 0.5 ? 1.2 : 0.35)), 2);
+  for (let i = 0; i < L.stones; i++) {
+    const x = Math.round((wrap(i * (SPAN / L.stones) + hash(i + 3) * 150 + off, SPAN) - 200) / 2) * 2;
+    const base = H - Math.floor(hash(i + 35) * 5) * 2;
+    let dx = 0;
+    for (let n = 0; n < 3; n++) {
+      const s = i * 17 + n * 5;
+      const w = Math.round((n ? 8 + hash(s + 11) * 12 : 20 + hash(s + 11) * 18) / 2) * 2, h = n ? 4 + hash(s + 23) * 5 : 8 + hash(s + 23) * 8;
+      const peak = 0.3 + hash(s + 29) * 0.3;
+      for (let k = 0; k < w; k += 2) {
+        const u = (k + 1) / w, q = u < peak ? (peak - u) / peak : (u - peak) / (1 - peak);
+        const hh = Math.max(2, Math.round((h * Math.sqrt(Math.max(0, 1 - q * q * 0.92)) + (hash(s + k * 3) - 0.5) * 2) / 2) * 2);
+        c.fillStyle = L.body; c.fillRect(x + dx + k, base - hh, 2, hh);
+        if (u < peak + 0.25 && hh >= 4) { c.fillStyle = L.face; c.fillRect(x + dx + k, base - hh, 2, Math.ceil(hh / 4) * 2); }
+        if (u > peak * 0.4 && u < peak + 0.12) { c.fillStyle = L.lit; c.fillRect(x + dx + k, base - hh, 2, 2); }
       }
+      dx += w + Math.round(hash(s + 31) * 9) * 2 - (n ? 0 : 4);
     }
   }
   if (moving > 0) {   // grit streaming by, thrown back to the right
     c.fillStyle = L.dust;
-    for (let i = 0; i < 18; i++) {
-      const y = FLOOR_TOP + Math.round(hash(i + 41) * (H - FLOOR_TOP - 4) / 2) * 2, len = Math.round((48 + hash(i + 83) * 94) * Math.min(1, moving) / 2) * 2;
+    for (let i = 0; i < 14; i++) {
+      const y = FLOOR_TOP + 4 + Math.round(hash(i + 41) * (H - FLOOR_TOP - 10) / 2) * 2, len = Math.round((48 + hash(i + 83) * 94) * Math.min(1, moving) / 2) * 2;
       const x = Math.round(wrap(hash(i + 57) * SPAN + camX * (1.55 + hash(i + 71) * 0.35), SPAN) - 200);
-      for (const [from, to, a] of TAIL) { c.globalAlpha = a * (0.6 + hash(i + 93) * 0.4); c.fillRect(Math.round((x + len * from) / 2) * 2, y, Math.max(2, Math.round(len * (to - from) / 2) * 2), 2); }
+      for (const [from, to, a, dy] of TAIL) { c.globalAlpha = a * (0.45 + hash(i + 93) * 0.4); c.fillRect(Math.round((x + len * from) / 2) * 2, y + dy, Math.max(2, Math.round(len * (to - from) / 2) * 2), 2); }
     }
   }
   c.restore();

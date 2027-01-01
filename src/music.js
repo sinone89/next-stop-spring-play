@@ -67,8 +67,9 @@
     return Math.max(up, Math.min(prev, keep));
   }
 
+  const bossOf = (b) => b.bossPending || (b.boss && b.boss.type) || null;
   function pick(D, v) {
-    const M = D.MUSIC, out = { song: null, zone: v.zone || 'home', count: 0, duck: v.talk ? M.duck.talk : v.overlay === 'pause' ? M.duck.pause : 1 };
+    const M = D.MUSIC, out = { song: null, zone: v.zone || 'home', boss: null, count: 0, duck: v.talk ? M.duck.talk : v.overlay === 'pause' ? M.duck.pause : 1 };
     if (v.speed > 1) return out;   // fast forward is silent, like the sound effects
     const sc = v.scene, b = v.battle;
     if (v.overlay === 'lose') return out;
@@ -80,7 +81,9 @@
     else if (sc === 'final') out.song = v.final === 'arrive' ? 'spring' : 'vault';
     else if (sc === 'battle' && b && b.result === 'win') out.song = b.day >= D.DAYS_TOTAL ? 'spring' : 'stop';   // the train stands: the resting song comes
     else if (sc === 'battle' && b && !b.result && !(b.trip && b.trip.arrived)) {   // (arrived: nothing, while the train slows down)
-      out.song = b.boss && !b.boss.dead ? 'boss' : 'battle';
+      const boss = !!(b.boss && !b.boss.dead);
+      out.song = boss || eliteUp(b) ? 'boss' : 'battle';   // 강한 적도 보스 곡 (전용 곡 없는 적의 곡)
+      if (boss) out.boss = bossOf(b);
       for (const e of b.enemies || []) if (!e.dead && e.x > -20 && e.x < M.screenW + 20) out.count++;
     }
     return out;
@@ -204,16 +207,21 @@
     return { song: song, schedule: schedule, fadeOut: fadeOut, play: play, vol: vol, duck: duck, voices: voices };
   }
 
-  function fileOf(D, song, zone) {
+  function fileOf(D, song, zone, boss) {
     const F = D.MUSIC.files;
     if (!F || !song) return null;
-    return (song === 'battle' ? F.zone[zone] || F.zone.home : F.song[song]) || null;
+    return (song === 'battle' ? F.zone[zone] || F.zone.home : (song === 'boss' && F.boss[boss]) || F.song[song]) || null;
   }
   function nextOf(D, v, name) {
     const F = D.MUSIC.files;
     const b = v.scene === 'battle' ? v.battle : null;
-    if (b && b.bossPending) return F.song.boss;
-    if (b && name === F.song.boss) return F.zone[v.zone] || F.zone.home;   // the land's song comes back when the big one falls
+    if (b && b.kind === 'elite' && !b.result) {
+      const land = F.zone[v.zone] || F.zone.home;
+      if (name === F.song.boss) return land;
+      if (name === land) return F.song.boss;
+    }
+    if (b && b.bossPending) return fileOf(D, 'boss', v.zone, bossOf(b));
+    if (b && b.boss && name === fileOf(D, 'boss', v.zone, bossOf(b))) return F.zone[v.zone] || F.zone.home;   // the land's song comes back when the big one falls
     if (b && !b.result && b.day >= D.DAYS_TOTAL) return F.song.spring;
     if (name === F.song.title) return F.song.vault;
     if (name === F.song.spring) return F.song.title;
@@ -289,8 +297,8 @@
     const F = D.MUSIC.files, row = F.list[name], ctx = live.ctx, now = ctx.currentTime, r = live.resume;
     const back = !!r && r.name === name && now - r.at <= F.resume;
     live.resume = null;
-    drop(D.MUSIC.fade);
-    const src = ctx.createBufferSource(), g = ctx.createGain(), offset = back ? r.pos : 0;
+    drop(row.fadeIn || D.MUSIC.fade);
+    const src = ctx.createBufferSource(), g = ctx.createGain(), offset = back ? r.pos : row.skipIn ? row.loopStart : 0;
     src.buffer = entry(name).buf;
     if (!row.once) { src.loop = true; src.loopStart = row.loopStart; src.loopEnd = row.loopEnd; }
     g.gain.setValueAtTime(back ? 0 : row.gain, now);
@@ -309,10 +317,12 @@
     live.jing = { s: s, at: live.holdUntil + 1.5 };
   }
 
+  function eliteUp(b) { return (b.enemies || []).some(function (e) { return !e.dead && e.introTo != null; }); }
+
   function watch(D, v) {
     const b = v.scene === 'battle' ? v.battle : null;
     if (!b) { live.seen = null; return null; }
-    const boss = !!(b.boss && !b.boss.dead), arrived = !!(b.trip && b.trip.arrived), was = live.seen;
+    const boss = !!(b.boss && !b.boss.dead) || eliteUp(b), arrived = !!(b.trip && b.trip.arrived), was = live.seen;
     live.seen = { b: b, boss: boss, arrived: arrived, result: b.result || null };
     if (!was || was.b !== b) return 'start';
     if (b.result && !was.result) return b.result === 'lose' ? 'loss' : 'win';
@@ -356,7 +366,7 @@
       if (moment) mark(D, moment);
       live.layer = st.song === 'battle' ? layerLevel(D, live.layer, st.count) : 0;
       const zone = st.song && M.songs[st.song].zoned ? st.zone : 'home';
-      const files = canFiles(D), name = files ? fileOf(D, st.song, st.zone) : null;
+      const files = canFiles(D), name = files ? fileOf(D, st.song, st.zone, st.boss) : null;
       const file = name && !entry(name).failed ? name : null;   // no file, or one that cannot be read: the code song
       const want = file ? 'f:' + file : st.song ? st.song + ':' + zone : '';
       if (want !== live.want) { live.want = want; live.since = now; }

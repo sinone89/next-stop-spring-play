@@ -61,15 +61,97 @@
   }
   const puffs = (ctx, list, pal) => root.I4DIGGERVIEW.puffs(ctx, list, pal);
 
-  function chimney(ctx, x, y, t, seed, amount) {
-    const balls = [];
-    for (let i = 0; i < 20; i++) {
-      const u = (t * 0.9 + i / 20 + seed * 0.13) % 1;
-      const px = x + u * 330 + Math.sin(i * 7 + seed) * 7, py = y - 70 * Math.sqrt(u) - Math.sin(i * 3 + u * 6) * 5;
-      if (px > 1250 || py < 30) continue;
-      balls.push([px, py, (11 + 17 * Math.sqrt(u)) * (0.75 + 0.25 * amount), u < 0.55 ? 0 : (u - 0.55) * 1.3, i + seed, u]);
+  const STEP = 0.07, LIFE = 1.5;   // 덩어리 사이 시간, 한 덩어리가 보이는 시간(초)
+  const PIPES = [{ dy: 16, size: 0.8, beat: 0.62, rise: 44, reach: 0.82 }, { dy: 18, size: 1, beat: 0.47, rise: 72, reach: 1 }];
+  const SMOKE = { x: 816, y: 4, w: 464, h: 176 };   // 연기를 칠하는 네모 (게임 좌표)
+  const KEYS = [[34, 22, 22], [52, 34, 30], [70, 48, 42], [88, 64, 52], [110, 82, 66], [134, 104, 86], [156, 128, 112]];
+  const TONES = Array.from({ length: 49 }, (_, i) => {
+    const at = i / 8, k = Math.min(KEYS.length - 2, Math.floor(at));
+    return KEYS[k].map((v, j) => Math.round(v + (KEYS[k + 1][j] - v) * (at - k)));
+  });
+  const luck = (n, k) => { const s = Math.sin(n * 127.1 + k * 311.7) * 43758.5453; return s - Math.floor(s); };
+  /** 지금 보이는 덩어리들 [x, y, r, 나이 0..1, 밝은 배가 있는지] 를 out 에 더한다 */
+  function chimneyBalls(out, x, y, t, seed) {
+    const P = PIPES[seed];
+    for (let n = Math.ceil((t - LIFE) / STEP); n <= Math.floor(t / STEP); n++) {
+      const born = n * STEP, u = (t - born) / LIFE, m = n * 2 + seed;
+      if (!(u >= 0 && u < 1)) continue;
+      const beat = born / P.beat + seed * 0.37, k = Math.floor(beat), at = beat - k, own = luck(k, seed + 20);
+      const chuff = at < 0.5 ? Math.sin(at * 2 * Math.PI) : 0;
+      const swell = Math.min(1, 0.2 + u * 5);   // 갓 나온 연기는 가늘고, 올라가면서 부푼다
+      const r = (7.5 + 15 * Math.pow(u, 0.65)) * (0.77 + chuff * (0.22 + 0.42 * own) * swell + 0.22 * luck(m, 2)) * P.size;
+      const bx = x + 290 * P.reach * Math.pow(u, 1.45) + (luck(m, 3) - 0.5) * 24 * u;
+      const sway = own + (luck(k + 1, seed + 20) - own) * at * at * (3 - 2 * at);
+      const by = y - r * 0.55 - (1 - Math.pow(1 - u, 1.9)) * P.rise + ((luck(m, 4) - 0.5) * 12 + (sway - 0.5) * 32) * Math.min(1, u * 1.6);
+      const gone = Math.max(0, (u - 0.68) / 0.32) * (luck(m, 5) < 0.4 ? 1.35 : 1);
+      if (gone < 1) out.push([bx, by, r * Math.pow(1 - gone, 1.3), u, chuff > 0.8 && m % 3 === 0]);
+      if (gone > 0) {
+        for (let j = 0; j < 2 && gone < 1.3; j++) {
+          const way = luck(m, 7 + j) * Math.PI * 2, far = r * (0.4 + 0.5 * gone), small = r * (0.44 - 0.1 * j) * (1 - gone / 1.45);
+          const fx = bx + Math.cos(way) * far * 1.3, fy = by + Math.sin(way) * far * 0.55;
+          out.push([fx, fy, small, u, false]);
+          for (let q = 1; q <= 2; q++) {   // 조각도 동그라미 하나가 아니라 울퉁불퉁한 작은 뭉치
+            const turn = luck(m, 11 + j * 2 + q) * Math.PI * 2;
+            out.push([fx + Math.cos(turn) * small * 0.95, fy + Math.sin(turn) * small * 0.6, small * (0.75 - 0.15 * q), u, false]);
+          }
+        }
+      } else if (u > 0.07 && (r > 15 || luck(m, 6) < 0.34)) {   // 줄기 위아래로 불룩 나온 배. 큰 덩어리는 늘 붙여 동그랗지 않게
+        const way = Math.PI * (luck(m, 8) < 0.68 ? -0.5 : 0.5) + (luck(m, 9) - 0.6) * (r > 15 ? 2.2 : 1.1);
+        const out_ = r > 15 ? 0.92 : 0.82, size = r * (r > 15 ? 0.32 + 0.22 * luck(m, 10) : 0.44 + 0.26 * luck(m, 10));
+        out.push([bx + Math.cos(way) * r * out_, by + Math.sin(way) * r * out_, size, u + 0.001, true]);
+      }
     }
-    puffs(ctx, balls.sort((a, b) => b[5] - a[5]), 'RS');
+  }
+  let smoke = null;
+  function disc(lv, al, x, y, r, level, alpha) {
+    const W = SMOKE.w, H = SMOKE.h;
+    for (let j = Math.max(0, Math.ceil(y - r)); j <= Math.min(H - 1, Math.floor(y + r)); j++) {
+      const half = Math.sqrt(Math.max(0, r * r - (j - y) * (j - y)));
+      const a = Math.max(0, Math.round(x - half)), b = Math.min(W, Math.round(x + half));
+      if (b <= a) continue;
+      lv.fill(level, j * W + a, j * W + b);
+      if (alpha) al.fill(alpha, j * W + a, j * W + b);
+    }
+  }
+  function chimneys(ctx, dx, bob, t, top) {   // top: the first row that shows (a phone cuts the rows above it)
+    if (typeof document === 'undefined' || !meta.smoke) return;
+    const W = SMOKE.w, H = SMOKE.h;
+    if (!smoke) {
+      const c = document.createElement('canvas'); c.width = W; c.height = H;
+      const g = c.getContext('2d'), img = g.createImageData(W, H);
+      smoke = { c, g, img, px: new Uint32Array(img.data.buffer), lv: new Uint8Array(W * H), al: new Uint8Array(W * H) };
+    }
+    const { lv, al, px } = smoke, balls = [];
+    al.fill(0);
+    for (let i = 0; i < 2; i++) chimneyBalls(balls, meta.smoke[i][0] - SMOKE.x, meta.smoke[i][1] + PIPES[i].dy + bob - SMOKE.y, t, i);
+    if (top) for (const p of balls) {
+      p[2] = Math.min(p[2], 22);
+      p[1] = Math.max(p[1], top - SMOKE.y + p[2] * 0.7 + p[3] * 10 + Math.sin(p[3] * 14 - t * 3) * 4);
+    }
+    balls.sort((a, b) => b[3] - a[3]);   // 새 연기가 위
+    for (const [x, y, r, u, lit] of balls) {
+      if (r < 2.5) continue;
+      const level = 7 + Math.round(Math.min(1, u / 0.8) * 30);                         // 뒤로 갈수록 밝고
+      const alpha = 255 - Math.round(Math.max(0, Math.min(1, (u - 0.4) / 0.5)) * 12) * 8;   // 옅어진다
+      disc(lv, al, x, y, r, level, alpha);
+      if (lit && r > 6) {   // 앞으로 나온 덩어리: 왼쪽 위에 초승달 모양 빛
+        disc(lv, al, x - r * 0.1, y - r * 0.13, r * 0.8, level + 5, 0);
+        disc(lv, al, x + r * 0.05, y + r * 0.09, r * 0.74, level, 0);
+      }
+    }
+    px.fill(0);
+    for (let y = 0, i = 0; y < H; y++) for (let x = 0; x < W; x++, i++) {
+      const a = al[i];
+      if (!a) continue;
+      let v = lv[i];
+      if (x < 2 || y < 3 || !al[i - 3 * W - 2]) v += 12;                 // 위 테두리
+      else if (x < 4 || y < 7 || !al[i - 7 * W - 4]) v += 6;
+      else if (y + 6 >= H || !al[i + 6 * W + 2]) v -= 7;                 // 아래 그늘
+      const c = TONES[v < 0 ? 0 : v > 48 ? 48 : v];
+      px[i] = ((a << 24) | (c[2] << 16) | (c[1] << 8) | c[0]) >>> 0;
+    }
+    smoke.g.putImageData(smoke.img, 0, 0);
+    ctx.drawImage(smoke.c, SMOKE.x + dx, SMOKE.y);
   }
   function wheelDust(ctx, t, dx) {
     const list = meta.wheel_dust_x, balls = [];
@@ -89,7 +171,7 @@
     }
   }
 
-  const FAR = { dx: 30, dy: -9, top: 392, tint: 'rgba(10,4,8,0.34)' };
+  const FAR = { dx: 30, dy: -17, top: 400, tint: 'rgba(10,4,8,0.34)' };   // dy: 바퀴 바닥이 옆 선로의 뒤 레일(437)에 닿는 높이
   const UNDER = { end: [1262, 1508], howitzer: [1068, 1256], missile: [924, 1052], engine: [650, 888] };   // 바퀴가 놓인 폭
   let farArt = {};   // darkened wheel frames, made once per name
   function farWheel(name) {
@@ -222,8 +304,7 @@
       for (let i = 0; i < 4 - a.shot; i++) put(ctx, 'glow68_' + lv + '_tube' + i, dx, bob[2]);
     }
     if (gp.charge) put(ctx, 'charge44_' + gp.charge, dx + gp.gx, bob[1]);
-    chimney(ctx, meta.smoke[0][0] + dx, meta.smoke[0][1] + bob[3], t, 0, 0.7);
-    chimney(ctx, meta.smoke[1][0] + dx, meta.smoke[1][1] + bob[3], t, 1, 1);
+    chimneys(ctx, dx, bob[3], t, b.viewTop || 0);
     for (const key of ['turret', 'missile', 'gun']) {   // 부서진 자리에서 새는 연기
       const p = o.parts[key];
       if (p.dead) puffs(ctx, [0, 1, 2, 3].map((i) => { const u = (t * 0.8 + i / 4) % 1; return [p.x + u * 90, p.y - 10 - u * 56, 7 + u * 12, u * 0.8, i]; }), 'DK');
@@ -351,14 +432,27 @@
     for (let n = 0; n < a.shot; n++) {
       const s = a.t - (a.sec + n * 0.25), z = c.muzzle[n], x = z[0] + o.parts.turret.x - G().parts.turret.x, y = z[1];
       if (s < 0.15) at(ctx, 'muzzle_turret_' + Math.min(2, Math.floor(s * 20)), x, y);
-      const u = s / c.fly;
-      if (u >= 1) continue;
+      const u = s / c.fly, late = s - c.fly;
+      if (late >= 0.1) continue;
       const lane = a.sweep === 1 ? 2 - n : a.sweep === 2 ? [1, 0, 2][n] : n;
-      const tx = c.hit.x + (lane - 1) * 34, ty = c.hit.y + lane * c.hit.dy, v = Math.max(0, u - 0.35);
-      for (const line of [['#ff9a1e', 4], ['#fff8d6', 2]]) {
-        ctx.strokeStyle = line[0]; ctx.lineWidth = line[1];
-        ctx.beginPath(); ctx.moveTo(x + (tx - x) * v, y + (ty - y) * v); ctx.lineTo(x + (tx - x) * u, y + (ty - y) * u); ctx.stroke();
+      const tx = c.hit.x + (lane - 1) * 34, ty = c.hit.y + lane * c.hit.dy;
+      const head = Math.min(1, u), tail = Math.max(0, Math.min(1, u - 0.2));
+      const px = (w) => x + (tx - x) * w, py = (w) => y + (ty - y) * w;
+      ctx.save(); ctx.lineCap = 'round';
+      const seen = late > 0 ? 0.55 * (1 - late / 0.1) : 1;
+      for (let k = 1; k <= 6; k++) {
+        const f = k / 6, from = tail + (head - tail) * (k - 1) / 6, to = tail + (head - tail) * f;
+        ctx.globalAlpha = seen * (0.1 + 0.75 * f * f);
+        for (const line of [['#3a0a04', 10], ['#ff4a22', 6.5], ['#ffc2a0', 2]]) {
+          ctx.strokeStyle = line[0]; ctx.lineWidth = line[1] * (0.2 + 0.8 * f);
+          ctx.beginPath(); ctx.moveTo(px(from), py(from)); ctx.lineTo(px(to), py(to)); ctx.stroke();
+        }
       }
+      ctx.globalAlpha = seen;
+      if (late <= 0) for (const dot of [['#3a0a04', 10], ['#ff4a22', 7.5], ['#ffe2c8', 3.5]]) {
+        ctx.fillStyle = dot[0]; ctx.beginPath(); ctx.arc(px(head), py(head), dot[1], 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.restore();
     }
   }
   function gunFx(ctx, b, o, k) {
@@ -492,9 +586,12 @@
       root.I4MARKVIEW.drawAmber(ctx, x, y, r, b.time, false);
       ctx.restore();
     }
+    ctx.save(); ctx.globalAlpha *= 0.45;
     if (a && a.id === 'missile' && a.canceled == null && a.t >= 1.2 && a.t < c.shots[0]) marks(ctx, b, [landing(c.land[0][0], c.land[0][1], 18, c.shots[0] - a.t, c.shots[0] - 1.2, -3)], opt.flashK);
+    marks(ctx, b, o.marks.filter((m) => m.active !== false && m.kind === 'missile'), opt.flashK);
+    ctx.restore();
     visibleMarks.length = 0;
-    for (const m of o.marks) if (m.active !== false) visibleMarks.push(m);
+    for (const m of o.marks) if (m.active !== false && m.kind !== 'missile') visibleMarks.push(m);
     marks(ctx, b, visibleMarks, opt.flashK);
     missiles(ctx, o);   // 솟은 미사일은 작아서 표식 위에 그려야 보인다(고리는 그대로 두른다)
     ctx.restore();

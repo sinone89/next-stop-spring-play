@@ -1,5 +1,5 @@
-import { pieces } from './hd3dstpaint.js?v=0.18';
-import { loadPic } from './load.js?v=0.18';
+import { pieces } from './hd3dstpaint.js?v=0.19';
+import { loadPic } from './load.js?v=0.19';
 const DIR = 'assets/station3d/';
 const abc = (n) => ['a', 'b', 'c'].map((v) => n + '_' + v), ab = (n) => ['a', 'b'].map((v) => n + '_' + v);
 const NAMES = [].concat(

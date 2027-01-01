@@ -1,20 +1,23 @@
 import { Pane } from '../vendor/tweakpane/tweakpane-4.0.5.min.js';
-import { A, loadArt, frameOf, frameCopy, drawSheet, drawSingle, drawTip, drawArm } from './art.js?v=0.18';
+import { frostSheet, drawChillAir, drawStars } from './fxstatus.js?v=0.19';
+import { A, loadArt, frameOf, frameCopy, drawSheet, drawSingle, drawTip, drawArm } from './art.js?v=0.19';
+import { SHOT_SCALE, ringedPic, shotStreak } from './shotlook.js?v=0.19';
 import { markDots, dotsOf, widthOf, heightOf, put, putPart, cssPic } from './dots.js';   // pictures with more than one dot a screen point (D.ART.dense)
-import { attackPose, stepAt, seqLen } from './foeanim.js?v=0.18';   // dev-brief-5: attack / death timing of the new enemy art
-import * as FXF from './fx-foe.js?v=0.18';   // quality pass A: how enemies look when hit, packed, against the car, dying
-import { drawDustCloud, dustSize } from './dustpic.js?v=0.18';
-import { createGearFx, GEAR_PARTS } from './gearfx.js?v=0.18';   // v0.10: how the gear looks and moves on the car (looks only)
-import * as BG from './bg25d.js?v=0.18';   // v0.7.3: the 2.5D ground (looks only; ?bg=flat = the v0.7.2 flat background)
-import * as HD from './hd3d.js?v=0.18';
-import { drawStationGuest, stationDress, drawStationPerson, seenFor } from './stationguest.js?v=0.18';
-import { loadSmall, person, hasGun, geo, upperDy, walkFrame, gazeStep, reloadFrame, kickOffset, poseFor, glide, muzzleAt, draw as drawSmall, inkRound } from './small.js?v=0.18';   // the new layered small sprites (assets/small)
-import { loadSeats, drawSeats } from './titleseats.js?v=0.18';   // the first screen's resting poses
-import * as UI from './ui.js?v=0.18';   // dev/ui: the pixel frames and the labels of the reworked screens (ui.css)
-import { createBossFx, BOSSFX } from './bossfx.js?v=0.18';   // boss entrance / death / elite tag (looks only)
+import { attackPose, stepAt, seqLen } from './foeanim.js?v=0.19';   // dev-brief-5: attack / death timing of the new enemy art
+import * as FXF from './fx-foe.js?v=0.19';   // quality pass A: how enemies look when hit, packed, against the car, dying
+import { drawDustCloud, dustSize } from './dustpic.js?v=0.19';
+import { createGearFx, GEAR_PARTS } from './gearfx.js?v=0.19';   // v0.10: how the gear looks and moves on the car (looks only)
+import * as BG from './bg25d.js?v=0.19';   // v0.7.3: the 2.5D ground (looks only; ?bg=flat = the v0.7.2 flat background)
+import * as HD from './hd3d.js?v=0.19';
+import { drawStationGuest, stationDress, drawStationPerson, seenFor } from './stationguest.js?v=0.19';
+import { loadSmall, person, hasGun, geo, upperDy, walkFrame, gazeStep, reloadFrame, kickOffset, poseFor, glide, muzzleAt, draw as drawSmall, inkRound } from './small.js?v=0.19';   // the new layered small sprites (assets/small)
+import { loadSeats, drawSeats, loadCab, drawCab } from './titleseats.js?v=0.19';   // the first screen's resting poses and the driver
+import * as UI from './ui.js?v=0.19';   // dev/ui: the pixel frames and the labels of the reworked screens (ui.css)
+import { createBossFx, BOSSFX } from './bossfx.js?v=0.19';   // boss entrance / death / elite tag (looks only)
 import * as HW from './hubwalk.js';   // the hub's people: walking, foot shadows, the light of the place
-import { sheetFront } from './hd3dhub.js?v=0.18';
-import { createPresent, createPace } from './present.js?v=0.18';   // the one shrink onto the screen, sharper than the browser's
+import { sheetFront } from './hd3dhub.js?v=0.19';
+import { createPresent, createPace } from './present.js?v=0.19';   // the one shrink onto the screen, sharper than the browser's
+import { stepLose } from './fxlose.js?v=0.19';   // the defeat screen's fire, smoke and rain (looks only)
 
 const D = window.I4DATA;
 const C = window.I4CORE;
@@ -43,18 +46,27 @@ const SV = window.I4SKILLVIEW || null;   // 이그네아 · 나탄스 스킬의 
 const ui = document.getElementById('ui');
 const tuneBox = document.getElementById('tune');
 let pixelK = 1;
-const present = createPresent(cv, document.getElementById('cvOut'));
+const present = createPresent(cv, document.getElementById('cvOut'), () => fit(), () => reloadBlank());
+function reloadBlank() {
+  try {
+    const now = Date.now(), last = +window.sessionStorage.getItem('i4.redraw') || 0;
+    if (now - last < 60000) return;
+    window.sessionStorage.setItem('i4.redraw', String(now));
+    window.location.reload();
+  } catch (e) { /* no storage, so no way to tell it has already tried: leave it to the player */ }
+}
 
 let exactK = false;
 const asPhone = /[?&]phone=([01])/.exec(window.location.search);
 const PHONE = asPhone ? asPhone[1] === '1' : !!window.matchMedia && window.matchMedia('(pointer: coarse)').matches === true;
-let paceK = 0, fullK = 0, pace = null;
+let paceK = 0, fullK = 0, pace = null, paceRetried = false;
 function paceStep(ms) {
   if (QS.get('pace') === '0' || (PHONE ? fullK <= 1 : fullK < 2)) return;
   if (!pace) pace = PHONE ? createPace(fullK, Object.assign({ steps: D.PHONE.steps }, D.PHONE.pace)) : createPace(fullK);
   const k = pace.push(ms);
   if (k) { paceK = k >= fullK ? 0 : k; fit(); }
 }
+function paceRetry() { if (paceK && !paceRetried) { paceRetried = true; paceK = 0; pace = null; fit(); } }
 let fitDpr = 0;   // the ratio the last fit used: it can change without a resize event
 const fill = { on: false, wide: false, top: 0, k: 1, left: 0, right: W, bottom: H, stickRight: 0, pauseLeft: W };
 let pad = null, padView = null, padShown = false, padTap = false, safeNow = null, wasTall = false, eqLeft = '';
@@ -78,7 +90,15 @@ function fit() {
   stage.style.transform = 'scale(' + v.s / dpr + ')';
   cssK = v.s / dpr;
   present.size(v.w, v.h, QS.get('q') === 'low');
-  if (PHONE) phoneFit(dpr, drawn, v, !!wide);
+  if (PHONE) { phoneFit(dpr, drawn, v, !!wide); shopWide(); }
+}
+let shopSafe = null;
+function shopWide() {
+  if (!shopSafe && window.I4TOUCH) shopSafe = window.I4TOUCH.safeArea(document);
+  const s = shopSafe ? shopSafe() : { l: 0, r: 0 };
+  const w = Math.round(clamp((window.innerWidth - 2 * Math.max(s.l, s.r)) / cssK, W, 1600));
+  stage.style.setProperty('--shop-w', w + 'px');
+  stage.classList.toggle('shopnarrow', w < 1450);   // a 16:9 phone: nothing to widen into, so the shop's words step down a size
 }
 function phoneFit(dpr, v, at, wide) {
   fill.on = phoneFight(); fill.wide = wide;
@@ -88,7 +108,8 @@ function phoneFit(dpr, v, at, wide) {
   if (fill.on && window.I4TOUCH) {
     if (!pad) {
       pad = window.I4TOUCH.newPad();
-      padView = window.I4TOUCH.createView(document, { move: T('pad.move'), fire: T('pad.fire'), load: T('pad.load'), pause: T('pad.pause') });
+      padView = window.I4TOUCH.createView(document, { move: T('pad.move'), fire: T('pad.fire'), load: T('pad.load'), pause: T('pad.pause'), charged: T('battle.charged'),
+        ready: T('battle.skillReady'), secs: function (n) { return T('battle.sec').replace('{n}', n); } });
       safeNow = window.I4TOUCH.safeArea(document);
     }
     const L = window.I4TOUCH.layout({ left: at.x / dpr, top: at.y / dpr, width: at.w / dpr, height: at.h / dpr },
@@ -132,7 +153,6 @@ let startOpts = null;       // { hero, comp, boxes } chosen in the departure-pre
 let tweakSel = { card: 'grenade', lv: 1, loadout: D.HERO_DEFAULT, treeDays: 0, boxes: 1, station: 'tank' };   // tweak panel pickers
 let facPanel = null;        // facility id of the open night / eve panel
 let roomsBack = false;      // 12-24: the open room panel came from the 시설 list, so closing it goes back there
-let yardDraft = null;       // yard slot editor: array of 'barricade' | 'turret' | null
 let routeView = null;       // 0.10n: the route map while it is open (overlay 'route'): { run, from: 'night' | 'eve', m, sel, painter, sheets, warming }
 const ROUTE_PICS = typeof Image === 'undefined' ? [] : ['z_home', 'z_sand', 'z_star', 'z_storm', 'b_worm', 'b_loco'].map(function (n) {
   return picTries(new Image(), 'assets/route/' + n + '.png');
@@ -406,6 +426,7 @@ function startDay() {
   snapshot = C.daySnapshot(run);
   C.saveRun(store(), run, 'day');
   if (C.markRoad(village, run)) C.saveVillage(store(), village);
+  paceRetry();
   smallRulePoints(); battle = B.createBattle(run, tune);
   if (practiceDue()) { startPractice(); return; }
   scene = 'battle';
@@ -413,18 +434,17 @@ function startDay() {
   pendingReplace = null;
   faceReset();
   const parts = [];
-  if (run.day === 1) parts.push(run.day + T('hud.day') + ' / ' + D.DAYS_TOTAL);
+  if (run.day === 1) parts.push(run.day + T('hud.day') + ' / ' + D.DAYS_TOTAL + T('hud.ofDays'));
   const zoneNew = (run.day - 1) % D.SEG_DAYS === 0 ? C.zoneOf(run, run.day) : '';
   const kind = C.dayKind(run.day);
   if (kind === 'elite') parts.push(T('hud.eliteDay'));
   if (kind === 'boss') parts.push(T('hud.bossDay'));
-  bannerText = run.day === 1 ? run.runNo + T('run.migration') : run.day + T('hud.day') + ' / ' + D.DAYS_TOTAL;
+  bannerText = run.day === 1 ? run.runNo + T('run.migration') : run.day + T('hud.day') + ' / ' + D.DAYS_TOTAL + T('hud.ofDays');
   bannerSub = parts.join(' · ');
   bannerTop = '';
   if (zoneNew) { bannerTop = [bannerText].concat(parts).join(' · '); bannerText = Tk('zone', zoneNew); bannerSub = zoneLine(zoneNew); }
   bannerKind = 'day'; bannerDest = nextStopName(run.day);
   bannerT = bannerMax = D.CUTIN.inT + (zoneNew ? DAYBAND.zoneStay : D.CUTIN.stay) + D.CUTIN.outT;
-  if (run.day === 1) showStory('story.depart');   // 12-23: the departure announcement, after the day band
   const heard = I4RADIO.start(D, { day: run.day, runNo: run.runNo, zone: C.zoneOf(run, run.day), heroId: run.heroId, comps: (run.comps || []).map((c) => c.type), boxes: run.boxes, station: bannerDest, seen: village.seenTalk });   // 12-24: one radio line a day, under the band
   if (heard && heard.why) { village.seenTalk.push('why_' + heard.why); C.saveVillage(store(), village); }   // the reason is told once per land
   if (heard && heard.story) { village.seenTalk.push(heard.story); C.saveVillage(store(), village); }
@@ -432,6 +452,7 @@ function startDay() {
   resetInput();
   resetFx();
   renderUI();
+  if (run.day === 1) talkOnce('depart', null);   // the fight stands still until it is read or skipped
 }
 function finishWin() {
   const sum = B.summary(battle);
@@ -469,7 +490,18 @@ function finishWin() {
   scene = 'settle';
   overlay = null;
   renderUI();
+  if (lastSettle.slotGain) sfx('build');   // a gear seat was added
   if (day === 15) talkOnce('boss15b', null);   // the digger is gone
+}
+function cancelSaved(state) {
+  const counted = state.record.daysWon > 0;
+  run = null; battle = null; snapshot = null; lastSettle = null; villageBefore = null;
+  finalResult = C.cancelRun(store(), village, state);
+  finalResult.cancelled = true; finalResult.whoLine = 'final_fail_1';
+  if (counted) { C.guideEnd(village, false); C.saveVillage(store(), village); }   // no day won: the tutorial lines stay for the next run
+  scene = 'final'; overlay = null;
+  resetInput(); resetFx();
+  renderUI();
 }
 function doEnd(outcome) {
   villageBefore = C.clone(village);
@@ -494,7 +526,7 @@ function enterNightScene() {
   battle = null;
   scene = 'night'; overlay = null;
   hubSnap();
-  nightMsg = ''; nightOk = false; yardDraft = null; facPanel = null;
+  nightMsg = ''; nightOk = false; facPanel = null;
   I4NOTE.clear();
   resetInput(); resetFx();
   renderUI();
@@ -528,6 +560,7 @@ async function loadTitleArt() {
   }
   if (TITA.ui) document.body.classList.add('art-title-ui');
   TITA.seats = await loadSeats(D.TITLE.seats, function (url) { return hubImgP(url).then(function (im) { return im && markDots(D, url.replace(/^assets\/|\.png$/g, ''), im); }); });
+  TITA.cab = await loadCab(D.TITLE.cab, hubImgP);
 }
 let titleT = 0;   // v0.7.7: seconds on the title screen (slow zoom, smoke, dust motes)
 const titleFx = { smoke: [], motes: [] };
@@ -607,6 +640,14 @@ function titleSeats(t) {   // everyone met so far rests on the tail car: drawn a
   const p = titlePt(TH.tailX, top);
   drawSeats(ctx, D.TITLE.seats, TITA.seats, { met: D.HERO_ORDER.filter((id) => C.heroOpen(village, id)), x: m.a * p[0] + m.e, y: m.d * p[1] + m.f, d: m.a * TH.scale, t: t, make: blankCanvas, sharpen: D.TITLE.seats.sharpen });
 }
+function titleCab(t, cut) {   // the driver at the engine's controls, on the back wall of the cab (cut: the engine stands in 3D behind this board)
+  if (!TITA.cab) return;
+  const T = D.TITLE.cab, TH = D.TITLE.hd, m = ctx.getTransform(), c = titleCars().cars[0], snap = (v) => Math.round(v * pixelK) / pixelK;
+  let [x, y] = titlePt(c.x, c.y), f = 1;
+  if (cut) { const g = HD.geo(hd.hz); x = snap(x); y = snap(y); f = g.s(g.zNear + T.deep * TH.scale) / g.s(g.zNear); }
+  y -= snap(titleBob(t, 0) * TH.scale);   // rides with the engine (car 0)
+  drawCab(ctx, T, TITA.cab, { x: m.a * x + m.e, y: m.d * y + m.f, d: m.a * TH.scale, f: f, cx: m.a * W / 2 + m.e, cy: m.d * hd.hz + m.f, t: t, make: blankCanvas, sharpen: D.TITLE.seats.sharpen });
+}
 function titlePeople(t) {   // only without the seat pictures: the last person picked stands at the back of the tail car with up to two friends
   if (TITA.seats) return;
   const TH = D.TITLE.hd, hero = C.heroPickable(village, village.lastHero) ? village.lastHero : D.HERO_DEFAULT;
@@ -621,7 +662,10 @@ function titleCars() {   // left to right: loco, the cars in running order, the 
   const TH = D.TITLE.hd, tb = A.it['train/tail_body'], loco = S3ART.rooms.loco, HA = D.HUB.art;
   const oyT = Math.round(GEO.deckY - tb.meta.deck_y), wcy = oyT + tb.meta.wheel_centre_y;
   const cars = [{ kind: 'loco', x: 0, y: wcy - HA.wheelCentreDy - loco.anchorY, img: loco.img, w: loco.w, h: loco.h, meta: { bogie_centres_x: loco.bogieX, wheel_centres_x: loco.bogieX.reduce((a, x) => a.concat(x - HA.wheelDx, x + HA.wheelDx), []) } }];
-  TH.cars.forEach((key, i) => { const it = A.it[key]; cars.push({ kind: 'front', spec: i % 2, x: TH.carX[i], y: oyT + tb.meta.beam_bottom - it.meta.beam_bottom, img: it.img, meta: it.meta.wheel_centres_x ? it.meta : tb.meta }); });
+  TH.cars.forEach((key, i) => {
+    const it = A.it[key], seed = i === 0 && A.img[TH.seedArt];   // the glass seed car has the scrap car's measures
+    cars.push({ kind: 'front', spec: seed ? 'seed' : i % 2, x: TH.carX[i], y: oyT + tb.meta.beam_bottom - it.meta.beam_bottom, img: seed || it.img, meta: it.meta.wheel_centres_x ? it.meta : tb.meta });
+  });
   cars.push({ kind: 'tail', x: TH.tailX, y: oyT, img: tb.img, meta: tb.meta });
   return { cars, oyT, wcy };
 }
@@ -693,6 +737,7 @@ function drawHDTitle() {
     const art = titleTrain(t, t3), s = TH.scale, wb = titleWheelBottom();
     for (const x of TH.sparkAt) { const p = titlePt(x, wb); const gr = ctx.createRadialGradient(p[0], p[1], 2, p[0], p[1], 74); gr.addColorStop(0, 'rgba(24,12,10,0.42)'); gr.addColorStop(1, 'rgba(24,12,10,0)'); ctx.save(); ctx.translate(p[0], p[1]); ctx.scale(1, 0.16); ctx.translate(-p[0], -p[1]); ctx.fillStyle = gr; ctx.fillRect(p[0] - 80, p[1] - 80, 160, 160); ctx.restore(); }
     titleTrainDown(art, TH.left - TH.artPad * s, TH.railY - (wb - TH.artTop) * s, s);
+    titleCab(t, t3);
     titleSeats(t);
   });
   const flame = Math.sin(titleHD.t * 7.3) + 0.6 * Math.sin(titleHD.t * 19.1), lamp = titlePt(TH.tailX + TH.lamp[0], Math.round(GEO.deckY - A.it['train/tail_body'].meta.deck_y) + TH.lamp[1]), head = titlePt(TH.headlight[0], TH.headlight[1]);
@@ -834,16 +879,19 @@ function doSupply(id) {
   else { shopMsg = r.reason === 'noMoney' ? T('shop.noMoney') : Tk('reason', r.reason); sfx('deny'); }
   renderUI();
 }
-function supplyHtml() {
+function supplyHtml(phone) {
   if (!C.supplyOpen(run)) return '';
-  let h = '<div class="supplybox"><span class="s">' + esc(T('supply.title')) + '</span>';
+  const over = phone ? T('supply.next') : '';
+  let h = phone ? '' : '<div class="supplybox"><span class="s">' + esc(T('supply.title')) + '</span>';
   D.SUPPLY.order.forEach(function (id) {
     const price = C.supplyPrice(run, id), on = C.supplyOn(run, id), lack = !on && run.money < price;
-    h += '<div class="sup"' + tipAttr(Tk('supply', id + '.desc')) + '>' + (on
-      ? btn('supply', Tk('supply', id) + ' · ' + T('supply.on'), 'on', id, true)
-      : shopBtn('supply', id, Tk('supply', id), price, lack ? 'lack' : '', lack, true)) + '</div>';
+    const loaded = Tk('supply', id) + ' · ' + T('supply.on');
+    h += '<div class="sup"' + tipAttr(Tk('supply', id + '.desc')) + '>' + (!on
+      ? shopBtn('supply', id, Tk('supply', id), price, lack ? 'lack' : '', lack, true, over)
+      : phone ? '<button data-act="supply" data-arg="' + esc(id) + '" class="on" disabled><span class="sp-do"><small>' + esc(over) + '</small>' + esc(loaded) + '</span></button>'
+        : btn('supply', loaded, 'on', id, true)) + '</div>';
   });
-  return h + '</div>';
+  return phone ? h : h + '</div>';
 }
 function doRepair() {
   if (!run) return;
@@ -1053,6 +1101,7 @@ function interact(id) {
     facPanel = id; overlay = 'build'; renderUI();
   }
 }
+function stopHas(id) { return id === 'dock' ? !!run.night.guest : id === 'station' ? !!C.stationNow(run) : facBuilt(id); }
 function openStop(id) {
   nightMsg = '';
   if (id === 'dock') { if (run.night.guest) { facPanel = null; overlay = 'guest'; renderUI(); } return; }
@@ -1060,7 +1109,6 @@ function openStop(id) {
   if (!D.FACILITIES[id]) return;
   if (!facBuilt(id)) { nightOk = false; nightMsg = Tk('fac', id) + ' — ' + T('reason.notBuilt'); sfx('deny'); renderUI(); return; }
   facPanel = id;
-  if (id === 'yard' && !yardDraft) yardDraft = ['barricade', 'turret', 'barricade'].slice(0, C.yardSlots(run));
   overlay = 'fac';
   renderUI();
 }
@@ -1077,17 +1125,18 @@ function hubCarAt(x) {   // the car she stands in (between two cars: the closer 
   return best && best.id;
 }
 function hubGo(id) {
-  const here = hubCarAt(street.x) === id;
+  const to = standX(id);
+  const here = (hubCarAt(street.x) === id && street.x <= hubLay().total) || Math.abs(to - street.x) < 1;
   if (overlay) { overlay = null; facPanel = null; roomsBack = false; renderUI(); }
-  eveMsg = '';
-  street.x = standX(id); street.target = null; street.targetId = null; street.fast = false; hubHalt();
-  if (here) { interact(id); return; }   // already in that car: the window opens straight away
-  hubPend = { id: id, t: 0, from: hubCam };
+  eveMsg = ''; nightMsg = '';
+  street.x = to; street.target = null; street.targetId = null; street.fast = false; hubHalt();
+  if (here) { interact(id); return; }   // the window opens straight away
+  hubPend = { id: id, t: 0, from: hubCam, scene: scene };
 }
 function hubGoStep(dt) {   // true = still on the way (or just arrived): nothing else moves this frame
   const g = hubPend;
   if (!g) return false;
-  if (scene !== 'eve' || overlay || talk || keys.left || keys.right || street.target !== null) { hubPend = null; return false; }   // she was told something else
+  if (scene !== g.scene || overlay || talk || keys.left || keys.right || street.target !== null) { hubPend = null; return false; }   // she was told something else
   g.t += dt;
   const k = Math.min(1, g.t / HUB_GO.pan), e = k * k * (3 - 2 * k);
   hubCam = g.from + (I4S3.camTarget(street.x, W, hubWorldW()) - g.from) * e;
@@ -1209,7 +1258,7 @@ function talkLines(id) {
   const eun = (land.charCodeAt(land.length - 1) - 0xac00) % 28 ? '은' : '는';
   return (D.TALK[id] || []).map((l) => {
     const who = l.hero ? me : l.who;
-    const text = (l.hero && me !== 'hordea' ? l.plain : l.text).replace('{zone}', land).replace('{eun}', eun);
+    const text = (l.hero ? I4S3.lineFor(l, me) : l.text).replace('{zone}', land).replace('{eun}', eun);
     return who === l.who && text === l.text ? l : Object.assign({}, l, { who: who, text: text });
   });
 }
@@ -1276,16 +1325,6 @@ function updateTalk(dt) {
   const s = talk.s;
   if (s.exprChangeT >= 0) { s.exprChangeT += dt; if (s.exprChangeT > D.TALKFX.jiggleT) s.exprChangeT = -1; }
 }
-function wrapKo(str, maxW, size, bold, face) {   // wrap by characters (Korean has no spaces to break at); face = a ready ctx.font
-  ctx.font = face || font(size, bold);
-  const out = []; let cur = '';
-  for (const ch of str) {
-    if (ch === '\n') { out.push(cur); cur = ''; continue; }
-    if (ctx.measureText(cur + ch).width > maxW && cur) { out.push(cur); cur = ch.trim() === '' ? '' : ch; } else cur += ch;
-  }
-  if (cur) out.push(cur);
-  return out;
-}
 function bustTop() { const F = D.TALKFX, y = H - F.boxBottom - F.boxH + F.bustSink - I4S3.BUST.cell * F.bustK; return fill.on ? Math.max(y, fill.top) : y; }   // screen y of a bust cell's top edge (a phone's fight: never above the cut)
 function drawBust(b, x, drop, dim, k, jig, flip) {   // the whole above-chest picture; drop = how far the listener sinks
   const F = D.TALKFX, C0 = I4S3.BUST.cell, S = F.bustK, sl = F.slideIn * (1 - k);
@@ -1296,6 +1335,10 @@ function drawBust(b, x, drop, dim, k, jig, flip) {   // the whole above-chest pi
   if (flip) { ctx.translate(C0, 0); ctx.scale(-1, 1); }
   ctx.drawImage(b.img, b.sx, b.sy, C0, C0, 0, 0, C0, C0);
   ctx.restore();
+}
+function portraitTop(who, imgH, bottomY) {   // screen y of the portrait file's top row, for a picture standing on bottomY
+  const F = D.TALKFX, low = D.PORTRAIT_LOW[who];
+  return low ? bottomY - F.boxBottom - F.boxH + F.bustSink - low * F.portraitK : bottomY - imgH * F.portraitK;
 }
 function drawPortraitOf(who, expr, x, bottomY, dim, k, jig, flip) {   // draws a portrait standing on bottomY; k = 0..1 slide-in; flip = mirrored left to right
   const b = bustOf(who, expr);
@@ -1310,7 +1353,7 @@ function drawPortraitOf(who, expr, x, bottomY, dim, k, jig, flip) {   // draws a
     text(Tk('who', who), x + w / 2 - sl * (x < W / 2 ? 1 : -1), bottomY - h / 2, 24, '#ffffff', 'center', true);
     ctx.restore(); return;
   }
-  const S = D.TALKFX.portraitK, iw = p.img.width * S, ih = p.img.height * S, dx = x - sl * (x < W / 2 ? 1 : -1), dy = bottomY - ih + jig;
+  const S = D.TALKFX.portraitK, iw = p.img.width * S, dx = x - sl * (x < W / 2 ? 1 : -1), dy = portraitTop(who, p.img.height, bottomY) + jig;
   ctx.save(); ctx.globalAlpha = k;
   ctx.beginPath(); ctx.rect(0, 0, W, H - D.TALKFX.boxBottom); ctx.clip();   // v0.7.7: feet stop at the bottom edge of the dialogue box
   if (dim) ctx.filter = 'brightness(' + D.TALKFX.listenerBright + ')';
@@ -1358,7 +1401,7 @@ function drawTalk() {
     const eyeY = function (who) {
       const b = bustOf(who); if (b) return bustTop() + b.face[1] * F.bustK;
       const p = whoPortrait(who), f = whoFace(who), z = mixed ? F.portraitK : 1;
-      return p.ok && f ? H - (p.img.height - f[1]) * z : null;
+      return !p.ok || !f ? null : D.PORTRAIT_LOW[who] ? portraitTop(who, p.img.height, H) + f[1] * F.portraitK : H - (p.img.height - f[1]) * z;
     };
     const aside = I4S3.talkSide(li, sp, me) === 'left' ? -PPL().ASIDE : PPL().ASIDE;
     drawPortraitOf(li, PPL().listenFace(ln, talk.t - talk.heardAt), place(li, sp) + aside, H, true, enterK(li), PPL().listenDrop(eyeY(sp), eyeY(li), F.listenerDropPx), flipOf(li, sp));
@@ -1372,8 +1415,16 @@ function drawTalk() {
   const nw = Math.round(Math.max(140, stWidth(nm, 22, 900) + 48)), nh = 42, nx = left ? bx + 32 : bx + bw - 32 - nw, ny = by - 22;
   stBox(nx, ny, nw, nh, 8, V5C.mint);
   stText(nm, nx + nw / 2, ny + 29, 22, V5C.ink, 'center', 900);
-  const lines = wrapKo(I4S3.talkShown(s), bw - 80, 24, false, stFont(24, 700));
-  for (let i = 0; i < lines.length && i < 4; i++) stText(lines[i], bx + 40, by + 58 + i * 34, 24, '#ffffff', 'left', 700);
+  ctx.font = stFont(F.textSize, 700);
+  const full = bw + ' ' + ctx.measureText(ln.text).width;
+  if (talk.wrapped !== ln || talk.wrapFull !== full) {
+    talk.wrapped = ln; talk.wrapFull = full;
+    talk.rows = I4S3.talkWrap(ln.text, bw - 100, function (str) { return ctx.measureText(str).width; });
+  }
+  const typed = I4S3.talkShown(s).length;
+  talk.rows.forEach(function (r, i) {
+    if (typed > r[0]) stText(ln.text.slice(r[0], Math.min(r[1], typed)), bx + 40, by + 58 + i * F.textStep, F.textSize, '#ffffff', 'left', 700);
+  });
   if (s.done) {
     const bob = Math.round(Math.sin(talk.t * 5) * F.markBob);
     stText('▼', bx + bw - 40, by + bh - 20 + bob, 20, V5C.mint, 'center', 900);
@@ -1391,7 +1442,7 @@ function faceReset() {
   I4S3.limiterReset(faceL); faceCut = null; faceClock = 0; faceHist = []; faceBossSeen = false; faceKills = []; faceArrivePending = false; storyT = 0;
   I4RADIO.clear();
 }
-function faceBlocked() { return bannerT > 0 && (bannerKind === 'boss' || bannerKind === 'arrive'); }
+function faceBlocked() { return bannerT > 0 && (bannerKind === 'boss' || bannerKind === 'arrive' || bannerKind === 'elite'); }
 function drivenWho() { return (run && run.heroId) || D.HERO_DEFAULT; }
 function faceOffer(type, line, onceKey) {   // line = D.CUTLINE key (defaults to the type)
   if (!TALK_ON || practicing()) return false;
@@ -1399,7 +1450,8 @@ function faceOffer(type, line, onceKey) {   // line = D.CUTLINE key (defaults to
   const c = D.CUTLINE[line || type];
   if (!c) return false;
   const own = ['surprise', 'worry', 'gritted', 'arrive'].indexOf(line || type) >= 0;   // v0.8c: these four are the driven person's lines
-  faceCut = { type: type, who: own ? drivenWho() : c.who, expr: c.expr, text: String(c.text).slice(0, D.FACE.maxChars), t: 0 };
+  const who = own ? drivenWho() : c.who;
+  faceCut = { type: type, who: who, expr: c.expr, text: String(own ? I4S3.lineFor(c, who) : c.text).slice(0, D.FACE.maxChars), t: 0 };
   return true;
 }
 function faceDepart() {   // the driven person answers the radio line at once (skips the 6 s gap on purpose)
@@ -1588,11 +1640,14 @@ function act(name, arg) {
   if (talk) { talk = null; ui.classList.remove('talking'); }   // any panel action (scripted or not) ends a scene that is still open
   const inBattle = scene === 'battle' && battle && !battle.result && !winT && !loseT;
   switch (name) {
-    case 'new':   // 새로 떠나기 in the confirm window of the vault station; the unfinished run is dropped only when the new one really starts
+    case 'new': {   // 취소하고 새로 시작 in the confirm window of the vault station: settle the unfinished run and show its result
       overlay = null;
+      const s = scene === 'eve' ? C.loadRun(store()) : null;
+      if (s) { cancelSaved(s.state); break; }
       pendingSeed = typedSeed();
       openStartOrBegin();
       break;
+    }
     case 'continue': {
       const s = C.loadRun(store());
       if (!s) { renderUI(); break; }
@@ -1701,19 +1756,13 @@ function act(name, arg) {
       doNightAct(p.fac, p.act, p.arg);
       break;
     }
-    case 'yardSet': {
-      if (!yardDraft) break;
-      const p = String(arg || '').split('|');
-      const i = Number(p[0]);
-      if (i >= 0 && i < yardDraft.length) { yardDraft[i] = D.YARD.kinds.indexOf(p[1]) >= 0 ? p[1] : null; renderUI(); }
-      break;
-    }
-    case 'yardGo': if (scene === 'night' && yardDraft) doNightAct('yard', 'place', yardDraft.slice()); break;
     case 'guest': if (scene === 'night') doGuest(arg); break;
     case 'nstop': {
       if (scene !== 'night') break;
       const same = arg === 'guest' ? overlay === 'guest' : overlay === 'fac' && facPanel === arg;
-      if (same) act('closeOv'); else openStop(arg === 'guest' ? 'dock' : arg);
+      if (same) { act('closeOv'); break; }
+      const id = arg === 'guest' ? 'dock' : arg;
+      if (stopHas(id)) hubGo(id); else openStop(id);   // nothing to walk to (not built, nobody waiting): openStop says so
       break;
     }
     case 'depart':
@@ -2131,8 +2180,12 @@ function keepPlace(el, was) {
 }
 function fitShopPics() {
   ui.querySelectorAll('.tk .pic > .ic[style], .v5p .v5-gear .pic > .ic[style], .v5p .v5-new .pic > .ic[style]').forEach(function (i) {
-    const p = i.parentNode, fit = Math.min((p.clientWidth - 40) / i.offsetWidth, (p.clientHeight - 24) / i.offsetHeight);
-    const k = fit >= 1.5 && fit < 2 ? 1.5 : Math.max(1, Math.min(4, Math.floor(fit)));
+    const p = i.parentNode, phone = PHONE && !!p.closest('.shop4.phone');
+    const tilt = phone && !i.classList.contains('gunpic') ? Math.abs(parseFloat(getComputedStyle(i).rotate) || 0) * Math.PI / 180 : 0;
+    const tall = i.offsetWidth * Math.sin(tilt) + i.offsetHeight * Math.cos(tilt);
+    const fit = Math.min((p.clientWidth - (phone ? 12 : 40)) / i.offsetWidth, (p.clientHeight - (phone ? 4 : 24)) / tall);
+    const k = phone ? Math.max(1, Math.min(4, Math.floor(fit * 2) / 2))
+      : fit >= 1.5 && fit < 2 ? 1.5 : Math.max(1, Math.min(4, Math.floor(fit)));
     i.style.transform = 'scale(' + k + ')';
   });
 }
@@ -2149,7 +2202,7 @@ function viewTitle() {   // 12-26: the name stands in the sky, the start button 
     '<div class="t4-name">' + titleNameHTML(T('title.name')) + '</div>' +
     '<button class="main t4-go" data-act="enter"><span class="go">' + esc(T('title.enter')) + ' \u25b8</span>' +
     '<span class="stub"><b>' + esc(T('title.village')) + '</b><i>\u25bc</i><b>' + esc(T('title.to')) + '</b></span></button>' +
-    '<div class="t4-set">' + btn('settings', T('pause.settings')) + '</div>' +
+    '<div class="t4-set"><button data-act="settings">' + GEAR_ICO + '<span>' + esc(T('pause.settings')) + '</span></button></div>' +
     '<div class="msg ok">' + esc(titleMsg) + '</div>' +
     '<div class="title-ver tiny">' + esc(D.VERSION) + '</div>' +
     '</div>';
@@ -2162,17 +2215,18 @@ function viewWipe() {
 }
 
 function boxPickerHtml() {
-  const td = C.treeDaysOf(village), mx = C.maxBoxes(td);
-  let h = '<div class="p5-cap"' + tipAttr(T('eve.boxHint')) + '>' + esc(T('eve.boxTitle')) + '</div><div class="p5-row">';
+  const td = C.treeDaysOf(village), mx = C.maxBoxes(td), farm = (village.fac.farm || 0) >= 1 ? D.FACILITIES.farm.startMoney : 0;
+  let h = '<div class="p5-cap"><span' + tipAttr(T('eve.boxHint')) + '>' + esc(T('eve.diff')) + '</span>' +
+    (farm ? '<span' + tipAttr(T('loadout.startMoney') + ' ' + farm) + '>' + esc(T('loadout.startMoney.short')) + ' <b>' + farm + '</b></span>' : '') + '</div><div class="p5-row">';
   for (let n = 1; n <= D.BOX.max; n++) {
-    if (n <= mx) h += '<button class="p5-box' + (startOpts.boxes === n ? ' sel' : '') + '" data-act="pickBoxes" data-arg="' + n + '">' + iconHtml('misc', 'seedbox') + '<b>' + n + '</b></button>';
-    else {
-      const at = D.TREE_UNLOCK.box[n];
-      h += '<button class="p5-box shut" disabled' + tipAttr(T('eve.boxLocked').replace('{n}', at)) + '>' + iconHtml('misc', 'seedbox') + '<span>' + esc(T('eve.boxLocked.short').replace('{n}', at)) + '</span></button>';
-    }
+    const name = esc(T('eve.diff' + n));
+    if (n <= mx) h += '<button class="p5-lv' + (startOpts.boxes === n ? ' sel' : '') + '" data-act="pickBoxes" data-arg="' + n + '">' + name + '</button>';
+    else h += '<button class="p5-lv shut" disabled>' + name + '<small>' + hubGlyph('lock', 12) + esc(T('eve.diffShut').replace('{n}', D.TREE_UNLOCK.box[n])) + '</small></button>';
   }
   const m = C.boxMul(startOpts.boxes);
-  h += '</div><div class="p5-stat"' + tipAttr(T('eve.boxHint')) + '>' + esc(T('eve.boxStat').replace('{hp}', m.hp).replace('{count}', m.count).replace('{token}', m.token).replace('{tree}', D.TREE.perBox * startOpts.boxes)) + '</div>';
+  const cell = function (key, val, up) { return '<div>' + esc(T(key)) + '<b' + (up ? ' class="up"' : '') + '>' + esc(val) + '</b></div>'; };
+  h += '</div><div class="p5-stat"' + tipAttr(T('eve.boxHint')) + '>' + cell('eve.statHp', '\u00d7' + m.hp, m.hp > 1) + cell('eve.statCount', '\u00d7' + m.count, m.count > 1) +
+    cell('eve.statToken', '\u00d7' + m.token) + cell('eve.statTree', T('eve.statPlaces').replace('{n}', D.TREE.perBox * startOpts.boxes)) + '</div>';
   return h;
 }
 function faceThumb(who, size, crop) {   // the face box of a portrait as a square picture (departure cards); crop {k, down}: fixed zoom, centre moved down
@@ -2229,6 +2283,15 @@ function standStyle(id) {
   const a = STAND_ART[id];
   return '--stand-w:' + a[0] + 'px;--stand-h:' + a[1] + 'px;--head-top:' + a[2] + 'px;--head-scale:' + (100 / a[3]);
 }
+function prepPayHtml(id, open) {
+  if (!open) return '<div class="p5-btn p5-lock"' + tipAttr(T('start.heroLocked').replace('{n}', C.heroPrice(village))) + '><span>' + hubGlyph('lock', 16) + esc(T('eve.hireAt')) +
+    '</span><span>' + TICKET_ICO + '<b>' + C.heroPrice(village) + '</b></span></div>';
+  if (startOpts.hero === id) return '<div class="p5-btn p5-me">' + hubGlyph('check', 18) + esc(T('eve.iGo')) + '</div>';
+  if ((village.fac.fire || 0) < 2) return '';
+  const comp = D.HEROES[id].comp;
+  if (startOpts.comp === comp) return '<button class="p5-btn p5-with" data-act="startComp" data-arg="">' + hubGlyph('check', 20) + esc(T('eve.compOn')) + '</button>';
+  return '<button class="p5-btn p5-ask" data-act="startComp" data-arg="' + comp + '">' + esc(T('eve.compGo')) + '</button>';
+}
 function viewStart() {
   const f = village.fac;
   let h = '<div class="ov solid uik" id="prepWin"><div class="prep5"><div class="p5-heroes">';
@@ -2242,20 +2305,17 @@ function viewStart() {
       '<div class="p5-name">' + esc(who.name) + '</div>' +
       '<div class="p5-gun">' + esc(D.GUNS[who.gun].name) + '</div>' +
       '<div class="p5-gear"' + tipAttr(gear ? cardDesc(gear, 1) : '') + '>' + prepGearHtml(who.card) + '<span>' + esc(Tk('card', who.card)) + '</span></div>' +
-      '<div class="p5-pay">' + (open ? '' : '<span' + tipAttr(T('start.heroLocked').replace('{n}', C.heroPrice(village))) + '>' + esc(Tk('eve.tile', 'fire')) + TICKET_ICO + '<b>' + C.heroPrice(village) + '</b></span>') + '</div></div>';
+      '<div class="p5-pay">' + prepPayHtml(id, open) + '</div></div>';
   }
   h += '</div><h2' + tipAttr(T('loadout.title') + '\n' + T('loadout.sub')) + '><span>' + esc(T('loadout.title.short')) + '</span></h2>';
-  h += '<div class="p5-foot"><div class="p5-boxes">' + boxPickerHtml();
-  if ((f.farm || 0) >= 1) h += '<div class="p5-money"' + tipAttr(T('loadout.startMoney') + ' ' + D.FACILITIES.farm.startMoney) + '>' + esc(T('loadout.startMoney.short')) + ' <b>' + D.FACILITIES.farm.startMoney + '</b></div>';
-  h += '</div>';
+  h += '<div class="p5-foot"><div class="p5-boxes">' + boxPickerHtml() + '</div>';
   const seen = D.HEROES[lockedSeen || startOpts.hero];
   h += '<div class="p5-info"><div class="p5-desc"><b>' + esc(seen.name) + '</b> · ' + esc(seen.desc) + '</div>' +
     (lockedSeen ? '<div class="msg">' + esc(T('start.heroLockedHint').replace('{name}', seen.name).replace('{n}', C.heroPrice(village))) + '</div>'
       : heroPairLine(seen));
-  if ((f.fire || 0) >= 2) {
-    h += '<div class="p5-crew"' + tipAttr(T('eve.startComp')) + '>';
-    for (const c of C.crewFor(village, startOpts.hero)) h += btn('startComp', D.COMPANIONS[c].name, startOpts.comp === c ? 'sel' : '', c);
-    h += btn('startComp', T('eve.noComp'), startOpts.comp ? '' : 'sel', '') + '</div>';
+  if ((f.fire || 0) >= 2) {   // one companion at most: who it is, in words
+    const mate = startOpts.comp ? T('eve.compWith').replace('{name}', D.COMPANIONS[startOpts.comp].name) : T('eve.noComp');
+    h += '<div class="p5-mate"><b>' + esc(mate) + '</b><small>' + esc(T('eve.oneComp')) + '</small></div>';
   }
   h += '</div>' + btn('startCancel', T('ui.back'), 'p5-back') + btn('startGo', T('start.go'), 'p5-go') + '</div>';
   return h + '</div></div>';
@@ -2274,6 +2334,7 @@ function canPause() {
   if (overlay !== null && overlay !== 'pause') return false;   // another window is open: Esc closes that one first
   return scene === 'battle' ? !!battle && !battle.result : PAUSE_SCENES.indexOf(scene) >= 0;
 }
+const GEAR_ICO = '<svg class="gear-ico" viewBox="0 0 11 11" shape-rendering="crispEdges" aria-hidden="true"><path fill="currentColor" d="M4 0h3v1H4zM1 1h2v1H1zM4 1h3v1H4zM8 1h2v1H8zM1 2h9v1H1zM2 3h3v1H2zM6 3h3v1H6zM0 4h4v1H0zM7 4h4v1H7zM0 5h3v1H0zM8 5h3v1H8zM0 6h4v1H0zM7 6h4v1H7zM2 7h3v1H2zM6 7h3v1H6zM1 8h9v1H1zM1 9h2v1H1zM4 9h3v1H4zM8 9h2v1H8zM4 10h3v1H4z"/></svg>';
 const TICKET_ICO = '<svg class="tk-ico" viewBox="0 0 40 28" aria-hidden="true"><path d="M2 3h36v7a4 4 0 0 0 0 8v7H2v-7a4 4 0 0 0 0-8z" fill="#ffd27a" stroke="#6b4715" stroke-width="2"/>' +
   '<path d="M27 6v16" stroke="#6b4715" stroke-width="2" stroke-dasharray="3 3"/><path d="M9 14h11" stroke="#6b4715" stroke-width="3"/></svg>';
 function winHtml(cls, title, body, right, tip) {
@@ -2322,9 +2383,7 @@ function viewLose() {   // 12-26: the train stopped in the rain; the line to the
     esc(T('lose.next.short').replace('{name}', tipCard.name)) + '</b>' : '';
   const n = D.DAYS_TOTAL, x0 = 340, x1 = 940, xs = Math.round(x0 + (x1 - x0) * Math.min(run.day, n) / n);
   return '<div class="ov uik lose4">' +
-    '<div class="l4-rain"></div>' +
-    '<i class="l4-smoke s1"></i><i class="l4-smoke s2"></i><i class="l4-smoke s3"></i><i class="l4-glow"></i>' +
-    '<i class="l4-fire f1"></i><i class="l4-fire f2"></i><i class="l4-fire f3"></i><i class="l4-debris"></i>' +
+    '<i class="l4-glow"></i><canvas class="l4-fx" width="1280" height="720"></canvas><i class="l4-debris"></i>' +
     '<div class="l4-top"></div><div class="l4-bottom"></div>' +
     '<h1>' + esc(T('lose.title')) + '</h1>' +
     '<div class="l4-route">' +
@@ -2346,7 +2405,7 @@ function settleLineHtml(l) {
   if (!l.amount && l.key !== 'settle.gunBroke' && !(l.key === 'settle.repair' && l.healed)) return '';   // v0.9c: a line worth nothing is not shown
   let label = T(l.key), short = D.TEXT[l.key + '.short'] || T(l.key), note = '';
   if (l.key === 'settle.kills') { const nm = D.ENEMIES[l.type] ? D.ENEMIES[l.type].name : l.type; label += ' — ' + nm + ' ×' + l.count; short = nm + ' ×' + l.count; }
-  if ((l.key === 'settle.eliteKills' || l.key === 'settle.pearlKill' || l.key === 'settle.swarmKills' || l.key === 'settle.fellAway' || l.key === 'settle.folk') && l.count) { label += ' ×' + l.count; short += ' ×' + l.count; }
+  if ((l.key === 'settle.eliteKills' || l.key === 'settle.swarmKills' || l.key === 'settle.fellAway' || l.key === 'settle.folk') && l.count) { label += ' ×' + l.count; short += ' ×' + l.count; }   // not the sack: its count is every kill and reads as that many sacks
   if (l.key === 'settle.killShare') { label += ' — ' + l.count + T('settle.count') + ' (' + l.pct + '%)'; short += ' ' + l.count + T('settle.count'); }
   if (l.key === 'settle.gunBroke') { label = D.GUNS[l.gun].name + ' — ' + label; short = D.GUNS[l.gun].name + ' · ' + short; }
   if (l.key === 'settle.bossKill' && l.boss) label += ' — ' + Tk('boss', l.boss);
@@ -2418,30 +2477,44 @@ function lineIcon(name) { return '<span class="lico">' + (name ? iconHtml('misc'
 
 const SETTLE_RANK = { 'settle.win': 0, 'settle.killShare': 0.5, 'settle.gunBroke': 12, 'settle.swarmKills': 1, 'settle.kills': 2, 'settle.eliteKills': 3, 'settle.bossKill': 4, 'settle.fellAway': 5,
   'settle.eliteDay': 6, 'settle.bossDay': 7, 'settle.pearlKill': 8, 'settle.noDamage': 9, 'settle.zone': 10, 'settle.treeRoad': 10.5, 'settle.folk': 10.7, 'settle.repair': 11 };
+function slotBandHtml(s) {
+  let seats = '';
+  for (let i = 0; i < s.slotCount; i++) {
+    const e = run.equip[i];
+    if (e) { const c = C.cardById(e.id); seats += '<i class="st">' + (iconHtml('card', e.id) || esc((c ? c.name : e.id).slice(0, 2))) + '</i>'; }
+    else if (i === s.slotCount - 1) seats += '<i class="st new"><b>' + esc(T('equip.newSeat')) + '</b></i>';
+    else seats += '<i class="st empty"></i>';
+  }
+  return '<div class="v5-slots" id="slotGainBand"><div class="say"><b>' + esc(T('settle.slot.short')) + ' +1</b><span>' + (s.slotCount - 1) + ' → ' + s.slotCount + '</span></div><div class="sts">' + seats + '</div></div>';
+}
+function newSeat(i) { return i >= D.EQUIP.slotStart; }
 function v5Head(title, sub, chip, tip) {
   return '<div class="v5-band"></div><h1 class="v5-title"' + tipAttr(tip || '') + '>' + esc(title) + (sub ? '<small>' + esc(sub) + '</small>' : '') + '</h1>' +
     (chip ? '<div class="v5-chip">' + chip + '</div>' : '');
 }
+function signed(n) { return (n < 0 ? '−' : '+') + Math.abs(n); }
+function gainOf(s) { return s.lines.reduce(function (n, l) { return n + (l.amount || 0); }, 0); }
 function viewSettle() {
   const s = lastSettle;
   const id = run.heroId, who = D.HEROES[id];   // a hero id is a portrait's name
-  const won = s.lines.reduce(function (n, l) { return n + (l.amount || 0); }, 0);
+  const won = gainOf(s);
   const coin = iconHtml('misc', 'scrap');
   const ordered = s.lines.map(function (l, i) { return { l: l, i: i }; });
   ordered.sort(function (a, b) { const ra = SETTLE_RANK[a.l.key] != null ? SETTLE_RANK[a.l.key] : 99, rb = SETTLE_RANK[b.l.key] != null ? SETTLE_RANK[b.l.key] : 99; return ra - rb || a.i - b.i; });
   const rows = ordered.map(function (o) { return settleLineHtml(o.l); }).filter(Boolean);
-  if (s.slotGain) rows.push('<div class="line" id="slotGainLine"' + tipAttr(T('equip.slotAdded')) + '><span>' + lineIcon('') + esc(T('settle.slot.short')) + '</span><span class="amtw"><span class="plus">' + (s.slotCount - 1) + ' → ' + s.slotCount + '</span></span></div>');
-  const rowH = Math.min(56, Math.floor(258 / Math.max(1, rows.length)));
+  const rowH = Math.min(56, Math.floor(232 / Math.max(1, rows.length)));
   const max = C.wallMax(run, tune), lit = Math.max(run.wall.hp > 0 ? 1 : 0, Math.round(14 * clamp(run.wall.hp / max, 0, 1)));
   let segs = '';
   for (let i = 0; i < 14; i++) segs += i < lit ? '<i class="on"></i>' : '<i></i>';
   let h = '<div class="ov uik v5 v5-settle' + (s.next === 'shop' ? '' : ' nonext') + '"><div class="panel uik-screen v5p">' +
-    v5Head(s.day + T('hud.day'), '/ ' + D.DAYS_TOTAL, '<span>' + esc(T('settle.gain.short')) + '</span>' + coin + '<b class="' + (won < 0 ? 'minus' : '') + '">' + (won < 0 ? '−' : '+') + Math.abs(won) + '</b>', s.day + T('settle.title')) +
+    v5Head(s.day + T('hud.day'), '/ ' + D.DAYS_TOTAL + T('hud.ofDays'), '', s.day + T('settle.title')) +
     (who ? '<div class="v5-hero" style="' + standStyle(id) + '"><img src="assets/stand/' + id + '.png" alt="" onerror="this.style.display=\'none\'"></div>' : '') +
     '<div class="v5-rows' + (rowH < 40 ? ' tight' : '') + '" style="--row:' + rowH + 'px">' + rows.join('');
-  h += '<div class="total"><span>' + esc(T('settle.total')) + '</span><span class="amtw">' + coin + '<span class="money">' + run.money + '</span></span></div>';
+  h += '<div class="total"><div class="gain"><span>' + esc(T('settle.gain.short')) + '</span><b class="' + (won < 0 ? 'minus' : '') + '">' + signed(won) + '</b></div>' +
+    '<div class="have"><span>' + esc(T('settle.total')) + '</span><span class="amtw">' + coin + '<span class="money">' + run.money + '</span></span></div></div>';
   h += '<div class="line v5-wall"' + tipAttr(T('settle.wall')) + '><span>' + esc(T('settle.wall.short')) + '</span><span class="v5-seg">' + segs + '</span><span class="hp">' + run.wall.hp + ' / ' + max + '</span></div>';
   h += '</div>';
+  if (s.slotGain) h += slotBandHtml(s);
   if (s.next === 'shop') h += nextDayPreviewHtml();
   const label = s.next === 'shop' ? T('settle.toShop') : s.next === 'charm' ? T('settle.toCharm') : T('settle.toFinal');
   h += '<div class="v5-go">' + btn('afterSettle', label, 'main') + '</div>';
@@ -2486,25 +2559,26 @@ function gunPicHtml(gun) {
   return '<i class="ic gunpic" style="width:96px;height:40px;background-image:' + cssPic(D, nm) + ';background-position:' + (icon ? '50%' : '0') + ' 50%"></i>';
 }
 function nb(t) { return String(t).replace(/ /g, '\u00a0'); }
-function gunCardHtml(card) {
+function gunCardHtml(card, oneLine) {   // oneLine: a phone's wide card, where the life fits after the damage and saves a row
   const lv = gunCardLv(card);
   const next = Object.assign({}, run.hero, { gun: card.gun, guns: [card.gun], lv: lv });
   const a = C.heroGun(run, tune);
   const b = C.heroGun(Object.assign({}, run, { hero: next }), tune);
   const dmg = function (g) { return Math.round(g.dmg) + (g.pellets > 1 ? '×' + g.pellets : ''); };
   let line = nb(T('shop.gunDmg') + ' ' + dmg(a) + ' → ' + dmg(b));
-  if (a.pierce !== b.pierce) line += ' · ' + nb(T('shop.gunPierce') + ' ' + a.pierce + ' → ' + b.pierce);
-  return '<div class="own">' + esc(line) + '</div>' +
-    '<div class="own"' + tipAttr(T('shop.gunLife').replace('{n}', C.gunDays(run))) + '>' + esc(T('shop.gunLifeShort').replace('{n}', C.gunDays(run))) + '</div>';
+  const pierce = a.pierce !== b.pierce ? nb(T('shop.gunPierce') + ' ' + a.pierce + ' → ' + b.pierce) : '';
+  const tip = tipAttr(T('shop.gunLife').replace('{n}', C.gunDays(run))), life = T('shop.gunLifeShort').replace('{n}', C.gunDays(run));
+  const rows = pierce ? [line, pierce + ' · ' + nb(life)] : oneLine ? [line + ' · ' + nb(life)] : [line, life];
+  return rows.map(function (t, i) { return '<div class="own"' + (i === rows.length - 1 ? tip : '') + '>' + esc(t) + '</div>'; }).join('');
 }
 
 function priceBtn(actName, arg, lead, price, tail, cls, disabled) {
   return '<button data-act="' + actName + '"' + (arg !== undefined ? ' data-arg="' + esc(arg) + '"' : '') +
     (cls ? ' class="' + cls + '"' : '') + (disabled ? ' disabled' : '') + '>' + esc(lead) + ' <b class="amt">' + price + '</b>' + (tail ? ' · ' + esc(tail) : '') + '</button>';
 }
-function shopBtn(actName, arg, label, price, cls, disabled, labelFirst) {
+function shopBtn(actName, arg, label, price, cls, disabled, labelFirst, over) {   // over: a small line above the label
   const parts = ['<span class="sp-price">' + (iconHtml('misc', 'scrap') || '<span>' + esc(UI.U('price')) + '</span>') + '<b class="amt">' + price + '</b></span>',
-    '<span class="sp-do">' + esc(label) + '</span>'];
+    '<span class="sp-do">' + (over ? '<small>' + esc(over) + '</small>' : '') + esc(label) + '</span>'];
   if (labelFirst) parts.reverse();
   return '<button data-act="' + actName + '"' + (arg !== undefined ? ' data-arg="' + esc(arg) + '"' : '') +
     (cls ? ' class="' + cls + '"' : '') + (disabled ? ' disabled' : '') + '>' + parts.join('<i class="sp-sep"></i>') + '</button>';
@@ -2529,7 +2603,7 @@ function shopPicHtml(c) {
   const small = iconHtml('card', c.id);
   return small ? '<span class="x2">' + small + '</span>' : '';
 }
-function shopCardHtml(shop, id, place, lit) {
+function shopCardHtml(shop, id, place, oneLine) {
   const c = C.cardById(id);
   const col = D.RARITY[c.rarity].color;
   const sold = C.shopSold(run, id);
@@ -2539,34 +2613,48 @@ function shopCardHtml(shop, id, place, lit) {
   const can = !sold && (run.money >= price || C.buyMode(run, c) === 'replace');
   const short = !sold && !can;
   const mode = sold ? shopNotes[id] : cardModeText(c);
-  return '<div class="tk k-' + c.kind + (sold ? ' sold' : '') + (lit ? ' lit' : '') + '" data-card="' + id + '" style="' + place + '">' +
+  const warn = !sold && c.kind === 'gun' && mode === T('shop.gunSwap');
+  return '<div class="tk k-' + c.kind + (sold ? ' sold' : '') + '" data-card="' + id + '" style="' + place + '">' +
     '<div class="pic">' + shopPicHtml(c) + '</div>' +
     '<div class="info"><div class="name">' + esc(c.name) + '</div>' +
     '<div class="about"><i class="pill" style="background:' + col + '">' + esc(D.RARITY[c.rarity].name) + ' · ' + esc(T('equip.lv')) + lvShown + '</i>' +
     '<span class="desc"' + tipAttr(cardDesc(c, lvShown)) + '>' + esc(cardDesc(c, lvShown, D.TEXT['card.' + id + '.short'])) + '</span></div>' +
     pairLineHtml(id, run, true) + partLineHtml(c) +
-    (c.kind === 'gun' && !sold ? gunCardHtml(c) : '') +
+    (c.kind === 'gun' && !sold ? gunCardHtml(c, oneLine) : '') +
     (own ? '<div class="own">' + esc(T('equip.have')) + ' ' + esc(T('equip.lv')) + own.lv + '</div>' : '') +
-    (mode ? '<div class="mode"' + tipAttr(mode === T('shop.gunOverShort') ? T('shop.gunOverPistol') : '') + '>' + esc(mode) + '</div>' : '') +
+    (mode ? '<div class="mode' + (warn ? ' warn' : '') + '"' + tipAttr(mode === T('shop.gunOverShort') ? T('shop.gunOverPistol') : '') + '>' + esc(mode.replace(/\S+ → \S+/, nb)) + '</div>' : '') +   // "Lv2 → 3" never breaks apart
     '</div><div class="tk-foot">' +
     (sold ? '<div class="done">' + esc(T('shop.soldOut')) + '</div>'
-      : shopBtn('buy', id, T('shop.buy'), price, can ? 'main' : short ? 'lack' : '', !can)) +
+      : shopBtn('buy', id, short ? T('shop.lack').replace('{n}', price - run.money) : T('shop.buy'), price, can ? 'main' : short ? 'lack' : '', !can)) +
     '</div></div>';
 }
-function trainBandHtml() {
-  const tight = run.slotCount >= 5 && run.charms && run.charms.length;
-  let h = '<div class="train' + (tight ? ' tight' : '') + '"><div class="group"><span class="s">' + esc(T('equip.title')) + ' ' + run.equip.length + '/' + run.slotCount + '</span><div class="seats" id="shopSlots">';
+function repairBtnHtml() {
+  const used = run.repairDay === run.day, cost = C.repairCostOf(run), full = run.wall.hp >= C.wallMax(run, tune);
+  return full ? btn('repair', T('shop.repairFull'), '', undefined, true)
+    : shopBtn('repair', undefined, T('shop.repair'), cost, !used && run.money < cost ? 'lack' : '', used || run.money < cost, true);
+}
+function seatCol(seat, name, none) {
+  return '<div class="sp-col">' + seat + '<span class="sp-nm' + (none ? ' none' : '') + '">' + esc(name) + '</span></div>';
+}
+function trainBandHtml(phone) {
+  let h = '<div class="train"><div class="group"><span class="s">' + esc(T('equip.title')) + ' ' + run.equip.length + '/' + run.slotCount + '</span><div class="seats" id="shopSlots">';
   for (let i = 0; i < run.slotCount; i++) {
     const e = run.equip[i];
-    if (!e) { h += '<div class="seat empty" title="' + esc(T('equip.empty')) + '"></div>'; continue; }
+    if (!e) {
+      h += seatCol(newSeat(i) ? '<div class="seat empty new" title="' + esc(T('equip.slotAdded')) + '"><b>' + esc(T('equip.newSeat')) + '</b></div>'
+        : '<div class="seat empty" title="' + esc(T('equip.empty')) + '"></div>', T('equip.empty'), true);
+      continue;
+    }
     const c = C.cardById(e.id), name = c ? c.name : e.id;
-    h += '<div class="seat" title="' + esc(name) + '">' + (iconHtml('card', e.id) || '<span class="s">' + esc(name.slice(0, 2)) + '</span>') + '<i class="lv">' + e.lv + '</i></div>';
+    h += seatCol('<div class="seat" title="' + esc(name) + '">' + (iconHtml('card', e.id) || '<span class="s">' + esc(name.slice(0, 2)) + '</span>') + '<i class="lv">' + esc(T('equip.lv')) + e.lv + '</i></div>',
+      HUD_SHORT[e.id] || name.split(' ')[0]);
   }
   h += '</div></div><div class="group"><span class="s">' + esc(T('shop.comps')) + ' ' + run.comps.length + '/' + D.COMPANION_MAX + '</span><div class="seats">';
   for (let i = 0; i < D.COMPANION_MAX; i++) {
     const m = run.comps[i];
-    if (!m) { h += '<div class="seat empty who" title="' + esc(T('shop.none')) + '"></div>'; continue; }
-    h += '<div class="seat" title="' + esc(D.COMPANIONS[m.type].name) + '">' + faceThumb(D.COMP_WHO[m.type], 48) + '<i class="lv">' + m.level + '</i></div>';
+    if (!m) { h += seatCol('<div class="seat empty who" title="' + esc(T('shop.none')) + '"></div>', T('shop.none'), true); continue; }
+    const who = D.COMPANIONS[m.type].name;
+    h += seatCol('<div class="seat" title="' + esc(who) + '">' + faceThumb(D.COMP_WHO[m.type], 48) + '<i class="lv">' + esc(T('equip.lv')) + m.level + '</i></div>', who.split(' ')[0]);
   }
   h += '</div></div>';
   if (run.charms && run.charms.length) {
@@ -2575,13 +2663,9 @@ function trainBandHtml() {
     h += '<div class="group charms"' + tipAttr(tip) + '><span class="s">' + esc(T('hud.charms')) + ' ' + all.length + '</span><span class="s">' + esc(charmNames(few)) + (more > 0 ? ' ' + esc(T('night.charmsMore').replace('{n}', more)) : '') + '</span></div>';
   }
   const max = C.wallMax(run, tune);
-  const repairUsed = run.repairDay === run.day;
-  const repairCost = C.repairCostOf(run);
-  const wallFull = run.wall.hp >= max;
-  const repairDis = repairUsed || wallFull || run.money < repairCost;
-  h += '<div class="wallbox" id="repairRow"><div class="wallrow"><span class="s">' + esc(T('hud.wall')) + ' ' + run.wall.hp + '/' + max + '</span>' + meterHtml(run.wall.hp / max) + '</div>';
-  h += wallFull ? btn('repair', T('shop.repairFull'), '', undefined, true)
-    : shopBtn('repair', undefined, T('shop.repair'), repairCost, !repairUsed && run.money < repairCost ? 'lack' : '', repairDis, true);
+  const wallrow = '<div class="wallrow"><span class="s">' + esc(T('hud.wall')) + ' ' + run.wall.hp + '/' + max + '</span>' + meterHtml(run.wall.hp / max) + '</div>';
+  if (phone) return h + wallrow + '</div>';   // the repair button stands in the row of large buttons below
+  h += '<div class="wallbox" id="repairRow">' + wallrow + repairBtnHtml();
   return h + '<div class="s note"' + tipAttr(T('shop.repairDesc')) + '>' + esc(T('shop.repairShort')) + '</div></div></div>';
 }
 
@@ -2591,25 +2675,30 @@ function viewShop() {
     return '<span style="color:' + D.RARITY[o.rarity].color + '">' + esc(o.name) + ' ' + o.pct + '%</span>';
   }).join(' · ');
   const n = shop.cards.length, pitch = n > 3 ? 308 : 410, x0 = Math.round((1280 - (pitch * n + 80)) / 2);
+  const per = '((var(--shop-w, 1280px) - 52px) / ' + Math.max(n, 3) + ')';
+  const place = function (i) {
+    return PHONE ? 'left:calc(var(--shop-w, 1280px) / 2 - ' + per + ' * ' + (n / 2 - i) + ' - 26px);width:calc(' + per + ' + 52px)'
+      : 'left:' + (x0 + i * pitch) + 'px;width:' + (pitch + 80) + 'px';
+  };
   const sold = shop.cards.filter(function (id) { return C.shopSold(run, id); });
-  const middle = shop.cards[Math.min(1, n - 1)];
-  const mid = sold.indexOf(middle) < 0 ? middle : shop.cards.filter(function (id) { return sold.indexOf(id) < 0; })[0];
-  let h = '<div class="ov uik"><div class="panel uik-screen shop4' + (n > 3 ? ' n4' : '') + '">';
+  let h = '<div class="ov uik' + (PHONE ? ' sp-over' : '') + '"><div class="panel uik-screen shop4' + (n > 3 ? ' n4' : '') + (PHONE ? ' phone' : '') + '">';
   h += '<div class="tk-row' + (n && sold.length === n ? ' closed' : '') + '">';
   if (!n) h += '<div class="sp-none">' + esc(T('shop.empty')) + '</div>';
-  shop.cards.forEach(function (id, i) { h += shopCardHtml(shop, id, 'left:' + (x0 + i * pitch) + 'px;width:' + (pitch + 80) + 'px', id === mid); });
+  shop.cards.forEach(function (id, i) { h += shopCardHtml(shop, id, place(i), PHONE && n < 4); });
   h += '</div>';
   h += '<h1 class="sp-title">' + esc(T('shop.title')) + '<span>' + esc(run.day + T('shop.night') + ' · ' + T('shop.rule')) + '</span></h1>';
-  h += '<div class="sp-wallet"><div class="have"><span>' + esc(T('hud.money')) + '</span>' + iconHtml('misc', 'scrap') + '<b>' + run.money + '</b></div>' +
+  h += '<div class="sp-wallet">' + (lastSettle ? '<div class="gain"><span>' + esc(T('settle.gain.short')) + '</span><b>' + signed(gainOf(lastSettle)) + '</b></div>' : '') +
+    '<div class="have"><span>' + esc(T('settle.total')) + '</span>' + iconHtml('misc', 'scrap') + '<b>' + run.money + '</b></div>' +
     '<div class="sp-odds"' + tipAttr(T('shop.odds')) + '>' + esc(T('shop.oddsShort')) + ' · ' + odds + '</div></div>';
   if (shopMsg || shopRepairMsg) h += '<div class="sp-msg">' + esc(shopMsg || shopRepairMsg) + '</div>';
-  const sup = supplyHtml();   // from its day on the two ways on stand one above the other, to make room
-  h += '<div class="sp-floor' + (sup ? ' withsup' : '') + '">' + trainBandHtml() + sup + '<div class="uik-foot">';
+  const sup = supplyHtml(PHONE);   // from its day on the two ways on stand one above the other, to make room
   const cost = C.rerollCost(run);
-  h += shopBtn('reroll', undefined, T('shop.reroll'), cost, run.money < cost ? 'lack' : '', run.money < cost, true);
   const took = shop.bought || D.SUPPLY.order.some(function (id) { return C.supplyOn(run, id); });
-  h += took ? btn('next', T('shop.next'), 'main big') : btn('skip', T('shop.skip'), 'weak');
-  return h + '</div></div></div></div>';
+  const foot = '<div class="uik-foot">' + shopBtn('reroll', undefined, T('shop.reroll'), cost, run.money < cost ? 'lack' : '', run.money < cost, true) +
+    (took ? btn('next', T('shop.next'), 'main big') : btn('skip', T('shop.skip'), 'weak')) + '</div>';
+  h += PHONE ? '<div class="sp-floor">' + trainBandHtml(true) + '<div class="sp-row"><div class="sup" id="repairRow"' + tipAttr(T('shop.repairDesc')) + '>' + repairBtnHtml() + '</div>' + sup + foot + '</div>'
+    : '<div class="sp-floor' + (sup ? ' withsup' : '') + '">' + trainBandHtml() + sup + foot;
+  return h + '</div></div></div>';
 }
 
 function viewReplace() {
@@ -2633,7 +2722,7 @@ function viewReplace() {
   }
   const n = isComp ? run.comps.length : run.equip.length;
   let h = '<div class="ov uik v5 v5-replace"' + (isComp ? '' : ' id="replaceWin"') + '><div class="panel uik-screen v5p">' +
-    v5Head(isComp ? T('replace.swapTitle') : T('equip.swapTitle'), '', '<span>' + esc(T('hud.money')) + '</span>' + coin + '<b>' + run.money + '</b>', isComp ? T('replace.title') : T('equip.replaceTitle')) +
+    v5Head(isComp ? T('replace.swapTitle') : T('equip.swapTitle'), '', '<span>' + esc(T('settle.total')) + '</span>' + coin + '<b>' + run.money + '</b>', isComp ? T('replace.title') : T('equip.replaceTitle')) +
     '<div class="v5-new"><span class="cap">' + esc(T(isComp ? 'replace.newItem' : 'equip.newItem')) + '</span>' +
     '<span class="pic">' + (card ? (isComp ? faceThumb(D.COMP_WHO[card.comp], 144) : iconHtml('card', card.id)) : '') + '</span>' +
     '<span class="nm">' + esc(card ? card.name : '') + '</span>' +
@@ -2647,7 +2736,8 @@ function viewReplace() {
 
 function viewCharm() {
   let h = '<div class="ov uik v5 v5-charm"><div class="panel uik-screen v5p">' +
-    v5Head(T('hud.charms'), '', charmChoices.length ? '<em>' + esc(T('charm.one')) + '</em>' : '', T('charm.title'));
+    v5Head(T('hud.charms'), '', '', T('charm.title'));
+  if (charmChoices.length) h += '<div class="v5-one">' + esc(T('charm.one')) + '</div>';
   h += '<div class="v5-picks">';
   for (const id of charmChoices) {
     h += '<div class="charmcard">' +
@@ -2692,7 +2782,7 @@ function nsTileText(id) {
     const g = C.gunInfo(run);
     return [esc(g.life === null ? T('night.tile.pistol') : p('night.tile.gun', g.life)), Tk('night', 'workshop.tune'), T('night.tip.workshop')];
   }
-  return [esc(p('night.tile.yard', C.yardSlots(run))), Tk('night', 'yard.place'), D.TEXT['night.yard.place.short']];
+  return [esc(p('night.tile.yard', pct(C.heroChargeCut(Math.max(1, (run.fac && run.fac.yard) || 0), run.heroId)))),Tk('night', 'yard.charge'), D.TEXT['night.yard.charge.short']];
 }
 function nsTile(id, i) {
   const n = run.night, done = !!n.used[id], open = overlay === 'fac' && facPanel === id;
@@ -2781,7 +2871,7 @@ function nsOps(list, cls) {
 function nsWin(o) {
   const w = o.w || 680, i = o.tile ? nsIds().indexOf(o.tile) : -1;
   const left = o.right ? 1272 - w : i < 0 ? Math.round((1280 - w) / 2) : clamp(Math.round(nsMid(i) - w / 2), 8, 1272 - w);
-  const card = !/\b(wide|tall)\b/.test(o.cls || '');
+  const card = !/\bwide\b/.test(o.cls || '');
   const head = '<h3' + tipAttr(o.tip) + '>' + (o.icon || '') + '<span>' + esc(o.title) + '</span></h3>' + (o.sub || '');
   const big = o.big ? '<p class="big' + (o.bigCls ? ' ' + o.bigCls : '') + '">' + [].concat(o.big).map(function (t) { return '<b>' + esc(t) + '</b>'; }).join('') +
     (o.bigSub ? '<span>' + esc(o.bigSub) + '</span>' : '') + '</p>' : '';
@@ -2856,7 +2946,7 @@ function viewFac() {
   const lvDesc = D.FACILITIES[id].lvDesc || [];
   const lv = (run.fac && run.fac[id]) || 0;
   const about = [Tk('fac', id + '.desc')];
-  for (let i = 0; i < Math.min(lv, lvDesc.length); i++) about.push(T('shop.level') + (i + 1) + ': ' + Tk('fac', id + '.lv' + (i + 1)));
+  for (let i = 0; i < Math.min(lv, lvDesc.length); i++) about.push(T('shop.level') + (i + 1) + ': ' + fillCut(id, i + 1, Tk('fac', id + '.lv' + (i + 1))));
   if (statIds(id).length) about.push(T('stat.vaultOnly'));
   const o = { tile: id, w: 340, icon: iconHtml('fac', id), title: Tk('fac', id) + (D.FACILITIES[id].base ? '' : ' ' + T('shop.level') + lv), tip: about.join('\n') };
   if (!acts.length) { o.w = 400; o.sub = nsSub(T('stat.vaultOnly')); return nsWin(o); }
@@ -2902,7 +2992,7 @@ function viewFac() {
     const g = C.gunInfo(run), a = act('tune');
     const now = fill('night.sub.gun', g.lv).replace('{gun}', D.GUNS[g.id].name);
     o.w = 440;
-    o.sub = nsSub(now) + (why || nsSub(g.life === null ? T('night.tile.pistol') : fill('night.sub.left', g.life)));
+    o.sub = '<div class="gunnow">' + gunPicHtml(g.id) + '<div>' + nsSub(now, 'gunname') + (why || nsSub(g.life === null ? T('night.tile.pistol') : fill('night.sub.left', g.life), 'gunlife')) + '</div></div>';
     o.body = nsOps(Object.keys(D.FACILITIES.workshop.acts.tune.opts).map(function (k) {
       const life = k === 'life';
       const no = life ? (g.life === null || g.life >= g.max) : g.lv >= D.GUN_LIFE.levelMax;
@@ -2910,18 +3000,8 @@ function viewFac() {
         : T(life ? 'night.workshop.afterLife' : 'night.workshop.afterLevel').replace('{a}', life ? g.life : g.lv).replace('{b}', life ? g.max : g.lv + 1);
       return { act: 'nightAct', arg: 'workshop|tune|' + k, name: T(life ? 'night.op.life' : 'night.op.level'), line: line, off: !a.enabled || no, tip: Tk('night', 'workshop.tune.' + k) };
     }));
-  } else if (id === 'yard') {
-    let rows = '<div class="yrows">';
-    (yardDraft || []).forEach(function (k, i) {
-      rows += '<div class="yrow"><span>' + esc(T('night.slot')) + ' ' + (i + 1) + '</span>';
-      for (const kind of D.YARD.kinds) rows += btn('yardSet', Tk('night', 'yard.' + kind), k === kind ? 'sel' : '', i + '|' + kind, spent);
-      rows += btn('yardSet', Tk('night', 'yard.empty'), k ? '' : 'sel', i + '|empty', spent) + '</div>';
-    });
-    o.cls = 'tall';
-    o.w = 540;   // the name and the confirm button beside the rows of places
-    o.sub = why || nsSub(fill('night.sub.days', D.SEG_DAYS));
-    o.sub += btn('yardGo', T('night.yard.confirm'), 'main', undefined, !first.enabled || !(yardDraft || []).some(function (k) { return k; }));
-    o.body = rows + '</div>';
+  } else if (id === 'yard') {   // 충전칸: one button, the number is what this level cuts off the skill's recharge
+    one('charge', Tk('night', 'yard.charge'), fill('night.op.charge', pct(C.heroChargeCut(Math.max(1, lv), run.heroId))), fill('night.sub.days', D.SEG_DAYS));
   }
   return nsWin(o);
 }
@@ -3101,36 +3181,56 @@ function treeMapHtml(td, from, compact) {
 }
 
 function hubOpen() { return C.hubOpen(village); }
+const HUB_GLYPH = {
+  log: ['.######.', '.#....#.', '.#.##.#.', '.#....#.', '.#.##.#.', '.#....#.', '.######.', '........'],
+  gear: ['...##...', '.#.##.#.', '..####..', '###..###', '###..###', '..####..', '.#.##.#.', '...##...'],
+  home: ['...##...', '..####..', '.######.', '########', '.##..##.', '.##..##.', '.##..##.', '........'],
+  lock: ['..####..', '.##..##.', '.##..##.', '########', '###..###', '###..###', '########', '........'],
+  check: ['........', '.......#', '......##', '#....##.', '##..##..', '.####...', '..##....', '........'],
+};
+function hubGlyph(id, size) {
+  let d = '';
+  HUB_GLYPH[id].forEach(function (row, y) { for (let x = 0; x < 8; x++) if (row[x] === '#') d += 'M' + x + ' ' + y + 'h1v1h-1z'; });
+  return '<svg class="vglyph" viewBox="0 0 8 8" width="' + size + '" height="' + size + '" shape-rendering="crispEdges" aria-hidden="true"><path fill="currentColor" d="' + d + '"/></svg>';
+}
 function eveButtons() {
   const saved = C.loadRun(store());
-  let h = '<div class="vmini">' + btn('hubLog', T('eve.log')) + btn('settings', T('pause.settings')) + btn('title', T('title.back')) + '</div>';
+  let h = '<div class="vmini"><button data-act="hubLog">' + hubGlyph('log', 20) + '<span>' + esc(T('eve.log')) + '</span></button>' +
+    '<button data-act="settings">' + hubGlyph('gear', 20) + '<span>' + esc(T('pause.settings')) + '</span></button>' +
+    '<button data-act="title">' + hubGlyph('home', 20) + '<span>' + esc(T('eve.home')) + '</span></button></div>';
   if (saved) {
     const s = saved.state;
     h += '<button class="vgo" data-act="continue"><span><b>' + esc(T('eve.continue')) + '</b><span class="sub">' +
       esc(T('eve.continueAt').replace('{d}', s.day).replace('{z}', Tk('zone', C.zoneOf(s, s.day)))) + '</span></span></button>';
     h += btn('newAsk', T('title.new'), 'vnew');
-  } else h += '<button class="vgo" data-act="evedepart"><span><b>' + esc(T('eve.depart')) + '</b></span></button>';
+  } else {
+    const trip = T('eve.trip').replace('{n}', (village.runs || 0) + 1).replace('{days}', D.DAYS_TOTAL).replace('{k}', D.STATION_STOPS.length);
+    h += '<button class="vgo" data-act="evedepart"><span><b>' + esc(T('eve.depart')) + '</b><span class="sub">' + esc(trip) + '</span></span></button>';
+  }
   return h;
 }
 function hubCanBuy(id) {
   const sh = village.shells || 0;
   if (statIds(id).some(function (s) { const c = C.statCost(village, s); return c !== null && c <= sh; })) return true;
-  if (id === 'fire' && D.HERO_PAID.some(function (h) { return !C.heroOpen(village, h) && C.heroPrice(village) <= sh; })) return true;
+  if (hubCanHire(id)) return true;
   if (D.FACILITIES[id].base) return false;
   const cost = C.buildCost(village, id);
   return cost !== null && cost <= sh;
 }
+function hubCanHire(id) { return id === 'fire' && D.HERO_PAID.some(function (h) { return !C.heroOpen(village, h) && C.heroPrice(village) <= (village.shells || 0); }); }
 function hubBare(id) { return !D.FACILITIES[id].base && !(village.fac[id] > 0); }   // not built yet
 function hubButton(id, open, here) {
-  const bare = hubBare(id), cost = bare && open ? C.buildCost(village, id) : null;
+  const bare = hubBare(id), cost = bare && open ? C.buildCost(village, id) : null, lv = D.FACILITIES[id].base ? 0 : (village.fac[id] || 0);
   return '<button class="vtile' + (bare ? ' bare' : '') + (here ? ' here' : '') + '" data-act="hubGo" data-arg="' + id + '" data-hub="' + id + '"' + (open ? '' : ' disabled') + '>' +
-    '<span class="vwin"><span class="vic">' + iconHtml('fac', id) + '</span></span><span class="vname">' + esc(Tk('eve.tile', id)) + '</span>' +
-    (cost !== null ? '<span class="vcost' + (cost > (village.shells || 0) ? ' far' : '') + '"' + tipAttr(T('eve.cost') + ' ' + cost) + '>' + TICKET_ICO + '<b>' + cost + '</b></span>' : '') +
-    (bare || !open ? '<i class="vlock"></i>' : '') + (open && hubCanBuy(id) ? '<i class="vsprout"></i>' : '') + '</button>';
+    '<span class="vwin"><span class="vic">' + iconHtml('fac', id) + '</span>' + (open ? '' : '<i class="vlock">' + hubGlyph('lock', 24) + '</i>') + '</span>' +
+    '<span class="vname">' + esc(Tk('eve.tile', id)) + '</span>' +
+    (open ? '' : '<span class="vwhen">' + esc(T('eve.afterFirst')) + '</span>') +
+    (cost !== null ? '<span class="vcost' + (cost > (village.shells || 0) ? ' far' : '') + '"' + tipAttr(T('eve.cost') + ' ' + cost) + '><span>' + esc(T('eve.build')) + '</span>' + TICKET_ICO + '<b>' + cost + '</b></span>' : '') +
+    (open && lv > 0 ? '<i class="vlv">' + lv + esc(T('eve.level')) + '</i>' : '') +
+    (open && !bare && hubCanBuy(id) ? '<i class="vsprout">' + esc(T(hubCanHire(id) ? 'eve.heroOpen.short' : 'eve.canUp')) + '</i>' : '') + '</button>';
 }
 function eveNote() {
   if (eveMsg) return '<div class="vnote' + (eveOk ? ' on' : '') + '">' + esc(eveMsg) + '</div>';
-  if (!hubOpen()) return '<div class="vnote">' + esc(T('eve.locked')) + '</div>';
   return village.runs === 1 ? '<div class="vnote on">' + esc(T('eve.opened')) + '</div>' : '';
 }
 function hubLineHtml() {
@@ -3160,11 +3260,11 @@ function viewRooms() {
 function viewNewAsk() {
   return winHtml('ask', esc(T('eve.newAsk')),
     '<div class="m4-note">' + esc(T('eve.newAskNote')) + '</div>' +
-    '<div class="m4-two"><button class="warn" data-act="new">' + esc(T('title.new')) + '</button>' + btn('newCancel', T('eve.newNo'), 'main') + '</div>');
+    '<div class="m4-two"><button class="warn" data-act="new">' + esc(T('eve.newYes')) + '</button>' + btn('newCancel', T('eve.newNo'), 'main') + '</div>');
 }
 function viewEveBar() {
   const open = hubOpen(), here = hubCarAt(street.x);
-  let h = '<div class="uik vhub"><div class="vsign">' + esc(T('eve.title')) + '</div>' + hubLineHtml() +
+  let h = '<div class="uik vhub"><div class="vtop"></div><div class="vsign">' + esc(T('eve.title')) + '</div>' + hubLineHtml() +
     '<div class="vwallet"><span>' + esc(T('eve.shells')) + '</span>' + TICKET_ICO + '<b>' + (village.shells || 0) + '</b></div>';
   h += eveNote() + '<div class="vrow">' + HUB_TILES.map(function (id) { return hubButton(id, open, here === id); }).join('') + '</div>';
   return h + eveButtons() + '</div>';
@@ -3204,11 +3304,12 @@ function statCardsHtml(room) {
     let cells = '';
     for (let i = 1; i <= max; i++) cells += '<b class="' + (i <= lv ? 'on' : '') + (i === at ? ' mark' : '') + '"></b>';
     const gun = artUiOn && STAT_PIC[id];
+    const pic = iconHtml('stat', id) || (gun ? '<i class="spic" style="background-image:' + cssPic(D, D.ART.gunIcon[gun]) + '"></i>' : '');
     h += '<div class="st-card"><div class="body"><div class="top"><span class="name">' + esc(Tk('stat', id)) + '</span><span class="s">' + esc(T('equip.lv')) + lv + ' / ' + max + '</span></div>' +
       '<div class="mid"><div class="val">' + statShow(id, lv) + (cost === null ? '' : '<small>→</small><em>' + statShow(id, lv + 1) + '</em>') + '</div>' +
-      (gun ? '<i class="spic" style="background-image:' + cssPic(D, D.ART.gunIcon[gun]) + '"></i>' : '') + '</div>' +
+      pic + '</div>' +
       '<div class="cells">' + cells + '</div>' +
-      '<div class="s' + (lv >= at ? ' plus' : '') + '"' + tipAttr(Tk('stat', id + '.bonus')) + '>' + esc(T(lv >= at ? 'stat.bonusOn' : 'stat.bonus')) + ': ' +
+      '<div class="s bonus' + (lv >= at ? ' plus' : '') + '"' + tipAttr(Tk('stat', id + '.bonus')) + '>' + esc(T(lv >= at ? 'stat.bonusOn' : 'stat.bonus')) + ': ' +
         esc(D.TEXT['stat.' + id + '.bonus.short'] || Tk('stat', id + '.bonus')) + '</div>' +
       (cost === null ? '<div class="maxed">' + esc(T('stat.max')) + '</div>'
         : '<button data-act="buyStat" data-arg="' + id + '" class="' + (short ? 'lack' : 'main') + '"' + (short ? ' disabled' : '') + '>' + esc(T('stat.up')) + TICKET_ICO + '<b>' + cost + '</b></button>') +
@@ -3237,9 +3338,14 @@ function heroUnlockHtml() {
   return h;
 }
 
+function fillCut(id, lv, text) {
+  if (id !== 'yard') return text;
+  const who = scene !== 'eve' && run && run.heroId ? run.heroId : startOpts ? startOpts.hero : village.lastHero;
+  return text.replace('{p}', pct(C.heroChargeCut(lv, C.heroPickable(village, who) ? who : D.HERO_DEFAULT)));
+}
 function lvLinesHtml(id, text) {
   return text.split(' · ').map(function (part) {
-    const m = id === 'farm' && /^(.*?)(?: 고철)? (\+?\d+)$/.exec(part);
+    const m = id === 'farm' && /^(.*?) (고철 \+?\d+)$/.exec(part);
     return m ? '<span class="pair"><span>' + esc(m[1]) + '</span><b>' + iconHtml('misc', 'scrap') + m[2] + '</b></span>' : '<span class="one">' + esc(part) + '</span>';
   }).join('');
 }
@@ -3254,7 +3360,7 @@ function viewBuild() {
     const lv = village.fac[id] || 0, cost = C.buildCost(village, id);
     h += '<div class="m4-lvs">';
     (f.lvDesc || []).forEach(function (d, i) {
-      const full = Tk('fac', id + '.lv' + (i + 1));
+      const full = fillCut(id, i + 1, Tk('fac', id + '.lv' + (i + 1)));
       let foot;
       if (lv > i) foot = '<span class="built">' + esc(T('eve.built')) + '</span>';
       else if (lv === i && cost !== null) {
@@ -3264,7 +3370,7 @@ function viewBuild() {
           esc(T('eve.build')) + TICKET_ICO + '<b>' + cost + '</b></button></span>';
       } else foot = '<span class="later">' + esc(T('shop.level') + i + ' →') + '</span>';
       h += '<div class="m4-lv' + (lv === i ? ' next' : lv > i ? ' done' : ' far') + '"' + tipAttr(full) + '><h3>' + esc(T('shop.level') + (i + 1)) + '</h3>' +
-        '<span class="pic">' + iconHtml('fac', id) + '</span><div class="what">' + lvLinesHtml(id, D.TEXT['fac.' + id + '.lv' + (i + 1) + '.short'] || full) + '</div>' + foot + '</div>';
+        '<span class="pic">' + iconHtml('fac', id) + '</span><div class="what">' + lvLinesHtml(id, fillCut(id, i + 1, D.TEXT['fac.' + id + '.lv' + (i + 1) + '.short'] || full)) + '</div>' + foot + '</div>';
     });
     h += '</div>';
   }
@@ -3350,6 +3456,10 @@ function viewEnding() {   // 12-26: spring has reached the underground station; 
     '</div>';
 }
 
+function finalDrop(who) {   // 1-01: a chest-up portrait is pushed down so its lower edge is the screen's edge, like the above-chest picture
+  const p = whoPortrait(who), low = D.PORTRAIT_LOW[who];
+  return p.ok && low ? 'margin-bottom:-' + (p.img.height - low) + 'px' : '';
+}
 function finalWhoHtml(fin) {   // v0.7.7: Arguta's portrait + one line left of the result window (not a dialogue scene)
   if (!TALK_ON) return '';
   const first = fin.outcome === 'arrive' && (village.best.arrivals || 0) <= 1;
@@ -3359,7 +3469,7 @@ function finalWhoHtml(fin) {   // v0.7.7: Arguta's portrait + one line left of t
   if (!ln) return '';
   const b = bustOf(ln.who, I4S3.exprOf(ln.expr));
   const pt = b ? bustCrop(b, D.TALKFX.bustK, Math.floor(I4S3.BUST.cell * D.TALKFX.bustK), '', 'fw-bust')
-    : '<img class="fw-img" src="assets/portraits/' + ln.who + '.png" alt="" onerror="this.style.display=\'none\'"><img class="fw-ex" alt="" style="display:none">';
+    : '<img class="fw-img" src="assets/portraits/' + ln.who + '.png" alt="" style="' + finalDrop(ln.who) + '" onerror="this.style.display=\'none\'"><img class="fw-ex" alt="" style="display:none">';
   return '<div class="final-who" data-who="' + ln.who + '"><div class="fw-pt">' + pt + '</div>' +
     '<div class="fw-plate"><span>' + esc(Tk('who', ln.who)) + '</span></div><div class="fw-box">' + esc(ln.text) + '</div></div>';
 }
@@ -3370,18 +3480,6 @@ function syncFinalWho() {   // the expression picture loads on its own: lay it o
   const k = im.naturalWidth ? im.clientWidth / im.naturalWidth : 1, f = ex.face;
   el.src = ex.img.src; el.style.cssText = 'display:block;left:' + (f[0] * k) + 'px;top:' + (f[1] * k) + 'px;width:' + (f[2] * k) + 'px;height:' + (f[3] * k) + 'px'; el.dataset.done = '1';
 }
-function canDoHtml() {
-  const can = D.STATS.order.map(function (id) { return { id: id, cost: C.statCost(village, id) }; })
-    .filter(function (s) { return s.cost !== null && s.cost <= village.shells; })
-    .sort(function (a, b) { return a.cost - b.cost; }).slice(0, 2);
-  if (!can.length) return '';
-  const stats = C.cleanStats(village.stats);
-  return '<div class="small candolab"' + tipAttr(T('final.canDo')) + '>' + esc(T('final.canDo.short')) + '</div><div class="candos">' + can.map(function (s) {
-    return '<div class="cando"' + tipAttr(Tk('fac', D.STATS.list[s.id].room)) + '><b>' + esc(Tk('stat', s.id)) + ' ' + T('shop.level') + (stats[s.id] + 1) + '</b><span class="small">' +
-      TICKET_ICO + '<span class="money">' + s.cost + '</span></span></div>';
-  }).join('') + '</div>';
-}
-
 function viewFinal() {
   const fin = finalResult.final;
   const title = fin.outcome === 'arrive' ? T('final.titleArrive') : T('final.titleLose');
@@ -3404,7 +3502,6 @@ function viewFinal() {
   h += '<div class="line havel"><span' + tipAttr(T('final.kills')) + '>' + (fin.kills ? esc(T('final.kills.short')) + ' ' + fin.kills : '') + '</span>' +
     '<span class="have">' + esc(T('final.have')) + ' ' + TICKET_ICO + '<b class="money">' + village.shells + '</b></span></div>';
   if (finalResult.tree) h += treeMapHtml(finalResult.tree.after, finalResult.tree.before, true);
-  h += canDoHtml();
   const mins = Math.max(1, Math.round((fin.playSec || fin.battleSec || 0) / 60));   // v0.9a (15): one figure in minutes, not the two test clocks
   h += '<div class="row finfoot"><span class="small"' + tipAttr(T('final.time').replace('{n}', mins)) + '>' + esc(T('final.time.short').replace('{n}', mins)) + '</span>' +
     btn('toEve', T('final.toEve'), 'main') + '</div>';
@@ -3762,6 +3859,7 @@ function drawDebrisPiece(q) {
   ctx.fillStyle = q.color; ctx.fillRect(-q.s / 2, -q.s / 2, q.s, q.s); ctx.restore();
 }
 function hasWreck(r) { return fx.spr.some((q) => q.row === r) || fx.debris.some((q) => q.row === r) || fx.corpses.some((q) => q.row === r); }
+const TOSS_G = 1400;   // px/s^2 on a thrown body
 function addCorpse(ev) {
   const act = enemyAct(ev);
   if (!act || !act.meta.death_seq) return false;
@@ -3780,6 +3878,15 @@ function addCorpse(ev) {
   if (q.style === 'fall') { FXF.fallBegin(q, D.FIELD.rowY[row] + 6, ev.id); q.dust = FXF.DUSTC[battle.zone]; }   // the glider has its own way down (fxfall.js)
   else if (q.style) q.dust = FXF.DUSTC[battle && battle.zone] || FXF.DUSTC.other;
   if (ev.toss && q.style !== 'fall') q.toss = { vx: ev.toss.vx, vy: ev.toss.vy };   // 스킬에 튕겨 나간 몸
+  const down = ev.air && q.style !== 'fall' && battle && battle.falls && battle.falls.find(function (f) { return f.id === ev.id; });
+  if (down) { q.toss = null; q.follow = { f: down, dx: q.x - down.x, dy: q.y - down.y }; q.len = Math.max(q.len, 1.6); }
+  const knock = C.knockOf(ev, def, q.style, D.HITFEEL.knock);
+  if (knock) {   // an ordinary kill: thrown back, leaning over in the air, then down on its own row
+    const air = -2 * knock.vy / TOSS_G;
+    q.toss = knock; q.knock = { air: air, h: ev.h || def.h };
+    if (q.style === 'sand' && q.t0 < air) { q.len += air - q.t0; q.t0 = air; }   // it goes under the sand only after it has landed
+    ev.knocked = { x: q.x, y: q.y - q.knock.h / 2 };   // where the picture is (a line moves it off the rules rect): the burst goes there
+  }
   fx.corpses.push(q);
   return true;
 }
@@ -3791,15 +3898,22 @@ function updateCorpses(dt) {
       if (q.fall.hit && q.row == null) q.row = q.land;
       continue;
     }
-    if (q.toss) {   // 떠올랐다가 제 줄의 땅에 떨어진다
+    if (q.follow) {   // b.falls 를 따라 내려오고, 닿으면 그 줄의 땅에 눕는다
+      const f = q.follow.f;
+      q.x = f.x + q.follow.dx; q.y = Math.min(q.floor, f.y + q.follow.dy);
+      if (f.done) { q.follow = null; q.y = q.floor; q.row = q.land; }
+    } else if (q.toss) {   // 떠올랐다가 제 줄의 땅에 떨어진다
       const ground = q.air ? q.floor : D.FIELD.rowY[q.land];
-      q.toss.vy += 1400 * dt; q.x += q.toss.vx * dt; q.y += q.toss.vy * dt;
-      if (q.toss.vy > 0 && q.y >= ground) { q.y = ground; q.row = q.land; q.toss = null; }
+      q.toss.vy += TOSS_G * dt; q.x += q.toss.vx * dt; q.y += q.toss.vy * dt;
+      if (q.toss.vy > 0 && q.y >= ground) {
+        q.y = ground; q.row = q.land; q.toss = null;
+        if (q.knock && fx.parts.length < D.HITFEEL.knock.burst.crowd) dustBurst(q.x, ground, 2, 40, 0.35);   // it hits the ground
+      }
     } else if (q.air && q.y < q.floor) {
       q.vy += 900 * dt; q.y = Math.min(q.floor, q.y + q.vy * dt);
       if (q.y >= q.floor) q.row = q.land;
     }
-    if (q.row != null || q.air) q.x += wreckVx(q.row != null && !q.toss ? D.FIELD.rowY[q.land] : q.floor) * dt;   // 땅에 닿은 뒤에는 그 줄의 땅 속도
+    if (!q.follow && (q.row != null || q.air)) q.x += wreckVx(q.row != null && !q.toss ? D.FIELD.rowY[q.land] : q.floor) * dt;   // 땅에 닿은 뒤에는 그 줄의 땅 속도
     if (q.style && fx.parts.length < FXF.DEATH.partCap) for (const p of FXF.deathEmit(q, dt, q.row != null || q.air ? wreckVx(q.row != null && !q.toss ? D.FIELD.rowY[q.land] : q.floor) : 0)) fx.parts.push(p);
     for (const b of FXF.paintedStep(q, stepAt(q.seq, q.t))) gearFx.boom(b.x, b.y, b.r, false, b.kind);
   }
@@ -3808,8 +3922,11 @@ function updateCorpses(dt) {
 function drawCorpses(r) {
   for (const q of fx.corpses) if (q.row === r) {
     const s = stepAt(q.seq, q.t);
+    const lean = q.knock && q.toss ? D.HITFEEL.knock.tilt * Math.sin(Math.PI * Math.min(1, q.t / q.knock.air)) : 0;   // back to level as it lands
+    if (lean) { const cy = q.y - q.knock.h / 2; ctx.save(); ctx.translate(q.x, cy); ctx.rotate(lean); ctx.translate(-q.x, -cy); }
     if (q.style) FXF.drawDeath(ctx, q, s, drawSheet, flashMul(), drawFlame);
     else drawSheet(ctx, q.it, s[0], q.x + s[2] * q.sc, q.y + (q.air ? 0 : (s[3] || 0) * q.sc), { scale: q.sc, alpha: clamp((q.len - q.t) / 0.6, 0, 1) });
+    if (lean) ctx.restore();
   }
 }
 function drawWrecks(r) {
@@ -3839,6 +3956,17 @@ function burst(x, y, n, color, speed, life, grav, size) {
     fx.parts.push({ x: x, y: y, vx: Math.cos(a) * s, vy: Math.sin(a) * s - speed * 0.25, life: life * (0.6 + Math.random() * 0.4), max: life, color: color, size: size || 3, g: grav });
   }
 }
+function knockBurst(x, y, color) {
+  const K = D.HITFEEL.knock.burst;
+  if (fx.parts.length >= K.crowd) { burst(x, y, 5, color, 220, 0.4, 700, 3); return; }
+  for (let i = 0; i < K.n && fx.parts.length < 500; i++) {
+    const a = -Math.random() * 1.4, s = K.speed * (0.35 + Math.random() * 0.65);
+    fx.parts.push({ x: x, y: y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: K.life * (0.6 + Math.random() * 0.4), max: K.life, color: i % 3 ? color : '#d8b48c', size: 4 + (i % 3), g: 700 });
+  }
+  burst(x, y, K.dark, '#2a2a2a', 200, 0.45, 600, 4);
+  burst(x, y, 3, '#fff1c8', 260, 0.14, 0, 3);
+  if (!fx.rings.some((r) => r.knock && Math.abs(r.x - x) < 90 && Math.abs(r.y - y) < 70)) fx.rings.push({ knock: true, x: x, y: y, r: 8, max: K.ring, life: 0.18, total: 0.18, color: '#ffe7b0' });
+}
 function sparks(x, y, a, n, color) {
   for (let i = 0; i < n && fx.parts.length < 500; i++) {
     const aa = a + Math.PI + (Math.random() - 0.5) * 1.6, s = 120 + Math.random() * 220;
@@ -3847,6 +3975,13 @@ function sparks(x, y, a, n, color) {
 }
 function dmgNumber(x, y, v, color, big, id, crit) {
   C.pushDmgNum(fx.nums, { id: id, x: x + (Math.random() - 0.5) * 8, y: y - 8, v: Math.round(v), color: color, big: big, crit: crit }, D.DMGNUM);
+}
+const bossNoAt = { block: -9, hide: -9 };
+function bossNoWord(e) {
+  const t = battle.time;
+  if (t >= bossNoAt[e.why] && t - bossNoAt[e.why] < 0.8) return;
+  bossNoAt[e.why] = t;
+  fx.nums.push({ x: e.x, y: e.y - 14, v: e.why === 'hide' ? T('hit.hide') : T('hit.block'), color: e.why === 'hide' ? '#e8cd92' : '#dfe6ee', word: true, life: 0.7, total: 0.7 });
 }
 function slamBurst(e) {
   if (e.by === 'hooktruck') { burst(e.x, e.y, 16, '#ffd27a', 340, 0.35, 500, 3); burst(e.x, e.y, 6, '#ffffff', 220, 0.2, 300, 3); dustBurst(e.x, e.y, 3, 80, 0.6); }
@@ -3887,29 +4022,30 @@ function drawArriveGhosts() {
   ctx.globalAlpha = 1;
 }
 function drawWaveBand(a, tt, jx, jy) {
-  const y = 226 + lineDrop(), h = 50, half = 190, g = ctx.createLinearGradient(W / 2 - half, 0, W / 2 + half, 0);
+  const y = 222 + lineDrop(), h = 66, half = 260, g = ctx.createLinearGradient(W / 2 - half, 0, W / 2 + half, 0);
   g.addColorStop(0, 'rgba(120,22,22,0)'); g.addColorStop(0.22, 'rgba(120,22,22,0.86)'); g.addColorStop(0.78, 'rgba(120,22,22,0.86)'); g.addColorStop(1, 'rgba(120,22,22,0)');
   ctx.globalAlpha = a;
   ctx.fillStyle = g; ctx.fillRect(W / 2 - half, y, half * 2, h);
   const e = ctx.createLinearGradient(W / 2 - half, 0, W / 2 + half, 0);
   e.addColorStop(0, 'rgba(255,138,108,0)'); e.addColorStop(0.5, 'rgba(255,138,108,1)'); e.addColorStop(1, 'rgba(255,138,108,0)');
-  ctx.fillStyle = e; ctx.fillRect(W / 2 - half, y, half * 2, 2); ctx.fillRect(W / 2 - half, y + h - 2, half * 2, 2);
-  text(T('battle.waveWarn'), W / 2 + jx, y + 39 + jy, 40, '#ffcf8a', 'center', true);
+  ctx.fillStyle = e; ctx.fillRect(W / 2 - half, y, half * 2, 3); ctx.fillRect(W / 2 - half, y + h - 3, half * 2, 3);
+  text(T('battle.waveWarn'), W / 2 + jx, y + 50 + jy, 48, '#ffcf8a', 'center', true);
 }
 function drawWaveDust() {
   if (fx.dust <= 0 || zoneJoin() || dayBandUp()) return;   // the call waits until a zone join is over (or the tunnel mouth cuts it in half) and until the day strip is gone
   { // v0.7.5 (4-4): no dust pillar any more
     const Wn = D.WARN, a0 = fx.dustOff > 0 ? clamp(fx.dustOff / 0.5, 0, 1) : clamp(fx.dust / 0.25, 0, 1), tt = fx.blink;
     const pulse = 0.7 + 0.3 * Math.sin(tt * Math.PI * 2 * Wn.glowHz);
-    const gg = ctx.createLinearGradient(W - Wn.glowPx, 0, W, 0);
+    const gw = Math.round(Wn.glowPx * 1.35);   // 12-31: a wider edge and bigger arrows; the shake stays as it was
+    const gg = ctx.createLinearGradient(W - gw, 0, W, 0);
     gg.addColorStop(0, 'rgba(200,30,24,0)'); gg.addColorStop(1, 'rgba(200,30,24,' + (Wn.glowA * a0 * pulse).toFixed(3) + ')');
-    ctx.fillStyle = gg; ctx.fillRect(W - Wn.glowPx, 0, Wn.glowPx, H);
+    ctx.fillStyle = gg; ctx.fillRect(W - gw, 0, gw, H);
     const ty = fx.warnY || Wn.midY;
     for (let i = 0; i < Wn.arrows; i++) {   // three arrows pointing left, lit one after the other
       const on = Math.floor((tt % Wn.arrowCycle) / Wn.arrowStep) % (Wn.arrows + 1) > (Wn.arrows - 1 - i) ? 1 : 0.25;
-      const ax = W - 80 - i * 26;
+      const ax = W - 84 - i * 38;
       ctx.globalAlpha = a0 * (on === 1 ? 1 : 0.25); ctx.fillStyle = '#ffb03a';
-      ctx.beginPath(); ctx.moveTo(ax - 12, ty + 52); ctx.lineTo(ax + 6, ty + 38); ctx.lineTo(ax + 6, ty + 66); ctx.closePath(); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(ax - 18, ty + 52); ctx.lineTo(ax + 9, ty + 31); ctx.lineTo(ax + 9, ty + 73); ctx.closePath(); ctx.fill();
     }
     ctx.globalAlpha = a0;
     const j = Wn.shakePx * shakeMul(), jx = Math.round(Math.sin(tt * 61) * j), jy = Math.round(Math.cos(tt * 53) * j);
@@ -4148,35 +4284,24 @@ function visibleShotMuzzle(e) {
     return { x: h.x + hf * (t.x - h.x), y: t.y };
   }
   const c = battle.comps.find(function (k) { return k.type === e.who; });
-  if (!c) {
-    if (e.who !== 'turret') return null;
-    const yt = (battle.turrets || []).find(function (k) { return k.slot === e.slot; });   // v0.7.7.3b (29): a yard turret's flash sits on the drawn barrel tip
-    return yt ? (yardArtMuzzle(yt) || undefined) : undefined;
-  }
+  if (!c) return null;
   return compVisibleMuzzle(c);
 }
 function shooterOf(e) {
   if (e.who === 'hero') return 'hero';
-  const list = e.who === 'turret' ? battle.turrets || [] : battle.comps;
-  return list.find(function (k) { return e.who === 'turret' ? k.slot === e.slot : k.type === e.who; }) || null;
+  return battle.comps.find(function (k) { return k.type === e.who; }) || null;
 }
-function barrelTip(w) {
-  if (w === 'hero' || w.type) return drawnTip.get(w) || null;
-  const g = yardArtOf(), m = g && yardDrawX(w, g) != null ? yardArtMuzzle(w) : null;
-  return m ? { x: m.x, y: m.y, a: w._va == null ? HEAD_REST : w._va } : null;
-}
+function barrelTip(w) { return (w && drawnTip.get(w)) || null; }
 function tagRounds(e, shown) {
-  const mine = battle.bullets.filter(function (bu) { return bu.owner === e.who && bu._ox == null && (e.who !== 'turret' || bu.slot === e.slot); });
+  const mine = battle.bullets.filter(function (bu) { return bu.owner === e.who && bu._ox == null; });
   let sx = 0, sy = 0;
   for (const bu of mine) { sx += bu.vx; sy += bu.vy; }
-  const way = Math.atan2(sy, sx), by = shown || e.who === 'turret' ? shooterOf(e) : null;   // way = the middle of the spread
+  const way = Math.atan2(sy, sx), by = shown ? shooterOf(e) : null;   // way = the middle of the spread
   for (const bu of mine) { bu._ox = e.x; bu._oy = e.y; bu._way = way; bu._by = by; }
 }
 function roundSlide(bu) {   // how far the round still is from the rules' line, and how far its streak is still turned
   if (bu._dx == null) {
-    const t = bu._by === 'hero' || bu._by.type ? null : bu._by, g = t && yardArtOf();
-    let m = barrelTip(bu._by);
-    if (!m && g && yardDrawX(t, g) == null) { const c = yardCountSpot(); m = { x: c.x, y: c.y, a: bu._way }; }   // a turret that is only counted
+    const m = barrelTip(bu._by);
     bu._dx = m ? m.x - bu._ox : 0; bu._dy = m ? m.y - bu._oy : 0;
     bu._da = m ? clamp(Math.atan2(Math.sin(m.a - bu._way), Math.cos(m.a - bu._way)), -0.35, 0.35) : 0;
   }
@@ -4344,7 +4469,9 @@ function onEvents(evs) {
         if (e.owner) faceOnKill(e.owner);
         {
           const H = D.HITFEEL, hide = H.wreckColor[e.type] || H.wreckColor.other;
-          if (e.tumble || addCorpse(e)) { burst(e.x, e.y, 5, hide, 220, 0.4, 700, 3); }   // new art: it falls in its own death frames (tumble: 큰 공격 오토바이 - markview 가 구르게 그린다)
+          if (e.tumble || addCorpse(e)) {   // new art: it falls in its own death frames (tumble: 큰 공격 오토바이 - markview 가 구르게 그린다)
+            if (e.knocked) knockBurst(e.knocked.x, e.knocked.y, hide); else burst(e.x, e.y, 5, hide, 220, 0.4, 700, 3);
+          }
           else {
           const w = C.wreckSpot(e, D.FIELD.rowY), q = addSpr('fx/collapse', w.x, w.y, 0);
           if (q) {
@@ -4360,6 +4487,11 @@ function onEvents(evs) {
         addShake(FEEL.shakeKill);
         killStop();
         sfx('kill');
+        if (e.knocked) sfx('killThud');
+        break;
+      case 'shotHit':   // a bike's shot or a crow's stone landing: chips and a knock, no screen shake
+        burst(e.x, e.y - 4, 6, '#c9a27a', 160, 0.4, 500, 3);
+        sfx('wallHit');
         break;
       case 'bombPop':
         fx.rings.push({ x: e.x, y: e.y, r: 4, max: 26, life: 0.2, total: 0.2, color: '#ffd27a' });
@@ -4385,7 +4517,10 @@ function onEvents(evs) {
       case 'barricadeHit':
         burst(e.x, e.y, 2, '#9b7a4e', 100, 0.35, 600, 3);
         break;
-      case 'markShow': sfx('lantern'); break;
+      case 'markShow':
+        sfx('lantern');
+        if (e.say) fx.nums.push({ x: e.side ? e.x - e.r * 2.7 - 75 : e.x, y: e.side ? e.y + 8 : e.y - e.r * 3.6, still: e.side, v: T(e.say), color: '#ffd27a', word: true, life: 1.8, total: 1.8 });
+        break;
       case 'markHit': burst(e.x, e.y, 4, '#ffffff', 140, 0.25, 300, 3); sfx('hit'); break;
       case 'markBreak': burst(e.x, e.y, 18, '#ff5a48', 280, 0.55, 500, 4); burst(e.x, e.y, 8, '#ffffff', 200, 0.3, 300, 3); sfx('charm'); break;
       case 'markMiss': sfx('wallHit'); break;
@@ -4402,17 +4537,19 @@ function onEvents(evs) {
       case 'raidCancel': burst(e.x, e.y, 14, '#ffe08a', 260, 0.5, 400, 4); sfx('charm'); break;
       case 'raidBreak': gearFx.boom(e.x, e.y, 62, false, 'cart', 454, sideSlide()); addShake(FEEL.shakeBomb); sfx('bomb'); break;
       case 'raidPing': sparks(e.x, e.y, Math.PI, 5, '#ffe9a8'); break;
+      case 'bossNo': bossNoWord(e); break;
       case 'raidOpen': sfx('raiderHorn'); break;
       case 'raidThrow': sfx('launch'); break;
       case 'boarRoll': dustBurst(e.x, e.y, 4, 110, 0.7); burst(e.x, e.y - 10, 7, '#8a7050', 240, 0.6, 500, 3); sfx('bump'); break;
-      case 'scrapBounce': burst(e.x, e.y, 14, '#c9b06a', 260, 0.55, 600, 4); sfx('bolt'); break;
+      case 'scrapBounce': fx.rings.push({ x: e.x, y: e.y, r: 10, max: e.r, life: 0.32, total: 0.32, color: '#fff0a8', pixel: true }); burst(e.x, e.y, 14, '#c9b06a', 260, 0.55, 600, 4); sfx('bolt'); break;   // 착지 고리(흔들림 없음)
       case 'bearDown': dustBurst(e.x, e.y, 6, 170, 0.85); burst(e.x, e.y - 8, 9, '#8a7050', 260, 0.7, 500, 4); sfx('frontHit'); break;
       case 'boarCharge': sfx('bump'); break;
       case 'boarPaw': dustBurst(e.x + 10, e.y, 1, 44, 0.6); burst(e.x, e.y - 4, 2, '#8a7050', 130, 0.4, 420, 3); break;
       case 'scrapDrop': sfx('launch'); break;
-      case 'scrapHit': burst(e.x, e.y, 10, '#8b91a5', 220, 0.5, 600, 4); sfx('bump'); break;
+      case 'scrapHit': if (e.fall) fx.rings.push({ x: e.x, y: e.y, r: 8, max: 64, life: 0.3, total: 0.3, color: '#ff8a5c', pixel: true }); burst(e.x, e.y, 10, '#8b91a5', 220, 0.5, 600, 4); sfx('bump'); break;
       case 'boarCrash': dustBurst(e.x, e.y + 18, 5, 120, 0.7); burst(e.x, e.y, 7, '#8a7050', 260, 0.55, 600, 3); sfx('wallHit'); break;
       case 'bearSlam': slamBurst(e); sfx('wallHit'); break;
+      case 'gateOut': dustBurst(e.x, e.y, 6, 150, 0.7); sfx('weld'); break;
       case 'skillReady': if (MV && battle) MV.ready(battle.time); sfx('place'); break;
       case 'skillFlash': sfx('bomb'); break;
       case 'skillPierce': sfx('sniperShot'); break;
@@ -4463,7 +4600,6 @@ function onEvents(evs) {
       case 'fenceUp': gearFx.contact('up', e.x, e.y); break;
       case 'fenceHit': case 'fenceBreak':
         gearFx.contact(e.t === 'fenceBreak' ? 'break' : 'hit', e.x != null ? e.x : GEO.carR + 20, e.y != null ? e.y : GEO.deckY + 40);
-        burst(e.x != null ? e.x : GEO.carR + 20, e.y != null ? e.y : GEO.deckY + 40, e.t === 'fenceBreak' ? 10 : 4, '#d8d2c0', 160, 0.35, 500, 2);
         if (e.t === 'fenceBreak') { sfx('bump'); spawnPlatePiece(e.x != null ? e.x : GEO.carR + 29, carBob(0)); }
         break;
       case 'wormWarn':
@@ -4531,6 +4667,11 @@ function onEvents(evs) {
         break;
       case 'eliteSpawn':
         bossFx.eliteIn(e.id);
+        if (e.intro > 0) {   // 강한 적 등장: 이름 띠는 조금 뒤에, 이어서 그 적의 소리
+          bannerText = D.ENEMIES[e.type].name; bannerSub = T('hud.eliteIn'); bannerKind = 'elite'; bannerT = bannerMax = e.intro;
+          sfx('packHowl');
+          addLater(D.ELITE.introIn, function () { sfx(D.ELITE.sounds[e.type] || 'bolt'); });
+        }
         break;
       case 'bossDead':
         if (e.boss === 'digger') addLater(BOSSFX.stampAt + BOSSFX.stampT, function () { showStory('story.midboss'); });   // after the stamp, not under it
@@ -4617,7 +4758,7 @@ function updateFx(dt) {
   fx.hsCool = Math.max(0, fx.hsCool - dt);
   const bo = battle && battle.boss;   // v0.8.1: the wrecked raider train stays on the track, so it slides back as we drive on
   if (bo && bo.dead && bossKind(bo) === 'storm') bo.driftX = (bo.driftX || 0) + wreckVx(raiderBottom(bo)) * dt;
-  if (battle && battle.trip && battle.trip.arrived && !fx.stopDone && battle.trip.arriveT >= D.TRIP.arriveSlowSec * D.STOPFEEL.stopAt) { fx.stopDone = true; fx.stopSnd = D.STOPFEEL.soundLag; fx.lurchIn = D.STOPFEEL.soundLag + D.STOPFEEL.clunkAt; }
+  if (battle && battle.trip && battle.trip.arrived && !fx.stopDone && battle.trip.arriveT >= D.TRIP.arriveSlowSec * D.STOPFEEL.stopAt) { fx.stopDone = true; fx.stopSnd = D.STOPFEEL.soundLag + (hd.on && scene === 'battle' ? D.STOPFEEL.hdLag : 0);fx.lurchIn = fx.stopSnd + D.STOPFEEL.clunkAt; }
   if (fx.stopSnd > 0 && (fx.stopSnd -= dt) <= 0) sfx('trainStop');
   if (fx.lurchIn > 0 && (fx.lurchIn -= dt) <= 0) fx.lurch = 0.0001;   // the jerk comes with the clunk, where the train stands
   if (fx.lurch > 0) { fx.lurch += dt; if (fx.lurch >= D.STOPFEEL.lurchT) fx.lurch = 0; }
@@ -4640,7 +4781,7 @@ function updateFx(dt) {
   updatePlatePieces(dt);
   for (const p of fx.parts) { p.vy += p.g * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.life -= dt; }
   fx.parts = fx.parts.filter(function (p) { return p.life > 0; });
-  for (const n of fx.nums) { n.y -= 46 * dt; n.life -= dt; if (n.since != null) n.since += dt; if (n.pop > 0) n.pop = Math.max(0, n.pop - dt / D.DMGNUM.popT); }
+  for (const n of fx.nums) { if (!n.still) n.y -= 46 * dt; n.life -= dt; if (n.since != null) n.since += dt; if (n.pop > 0) n.pop = Math.max(0, n.pop - dt / D.DMGNUM.popT); }
   fx.nums = fx.nums.filter(function (n) { return n.life > 0; });
   for (const k in fx.kick) { fx.kick[k].t -= dt; if (fx.kick[k].t <= 0) delete fx.kick[k]; }
   updateHeads(dt);
@@ -4703,6 +4844,7 @@ function stepBattle(dt) {
   if (sp) { const q = heroSmallPose(battle); battle.hero.artDy = bodyGlide(sp, 'hero', q, battle.time, heroWalk).upper / 2; battle.hero.artDx = 0; }
   else { battle.hero.artDy = heroArtDy(artOf('hordea/hordea_walk')); battle.hero.artDx = heroArtDx(artOf('hordea/hordea_walk')); }
   battle.god = Cheat.state.god;   // v0.7.5 cheat window: invincible
+  battle.phone = PHONE;   // the canyon wind pushes a thumb aim less far (C.windPush)
   if (battle.god) Cheat.mark(run);
   battle.markMinR = PHONE ? Math.ceil(D.PHONE.markPx / 2 / cssK) : 0;   // phone only: the mark and its hit range grow together
   const S = PHONE && fill.on && pad && pad.layout() ? pad.layout().spot : null;   // phone only: no mark comes up under a thumb button or a top plate
@@ -4786,9 +4928,10 @@ function frame(now) {
   const reps = (scene === 'battle' && !overlay && !cheatBusy) ? Cheat.state.speed : 1;   // v0.7.5: fast forward = several updates per picture
   for (let i = 0; i < reps; i++) update(dt);
   if (cheatPanel) cheatPanel.refresh(run, scene);
-  Sound.frame({ scene: scene, overlay: overlay, battle: battle, speed: Cheat.state.speed }, settings.volume);
+  Sound.frame({ scene: scene, overlay: overlay, battle: battle, speed: Cheat.state.speed, gliding: hd.on && dock.on && dock.b === battle && dock.rem > 40 }, settings.volume);   // gliding: still rolling in to the platform
   Music.frame(D, { scene: scene, overlay: overlay, talk: !!talk, battle: battle, zone: zoneKey(), next: run && !run.ended ? C.zoneOf(run, run.day) : 'home', speed: Cheat.state.speed, final: finalResult && finalResult.final && finalResult.final.outcome }, settings.music);
   draw();
+  stepLose(overlay === 'lose' ? ui : null, now);
   padSync();
   tipShow();
   requestAnimationFrame(frame);
@@ -5517,18 +5660,9 @@ function trainTarget() {
   if (hd.on && (dockRest() || scene === 'final' && hdValley())) return 0;   // 3D: stopped beside the platform, also after a resume
   return RUN_LOOK.slow;                                                 // settlement, shop, charm, title: rolling slowly
 }
-const DOCK = { cx: 600, lamp: 1.1, lock: 1500, far: 900, sec: 1.8 };   // cx: screen x of the platform centre at the stop (right end = 520, as in the flat view)
-const dock = { b: null, on: false, rem: 0, brake: null, full: null };
+const DOCK = { cx: 600, lamp: 1.1, from: 1850, roll: 3.2, far: 900, sec: 1.8 };   // cx: screen x of the platform centre at the stop (right end = 520, as in the flat view)
+const dock = { b: null, on: false, rem: 0, brake: null };
 const dockRest = () => scene === 'settle' || scene === 'shop' || scene === 'charm';
-function dockRun() {   // ground px from the arrival to the full stop: battle.js eases the speed the same way, then the braking
-  if (dock.full !== null) return dock.full;
-  let gv = 1, d = 0;
-  for (let t = 1 / 60; t <= D.TRIP.arriveSlowSec + 1e-6; t += 1 / 60) {
-    const u = Math.min(1, t / D.TRIP.arriveSlowSec), tg = 1 + (D.STOPFEEL.endK - 1) * (1 - (1 - u) * (1 - u));
-    gv += (tg - gv) * Math.min(1, D.GROUND.ease / 60); d += gv / 60;
-  }
-  return (dock.full = (d + gv * FEEL.winDelay / 2) * RUN_LOOK.speed);
-}
 function dockView(b) {   // the platform the 3D view draws at the end of a day; on a station day it carries that station's big thing
   const end = scene === 'final' && hdValley(), rest = dockRest() || end, moving = dock.on && dock.b === b;   // b = the battle being drawn (null after a resume)
   if (hdValley() && plantView.result === finalResult)
@@ -5537,26 +5671,39 @@ function dockView(b) {   // the platform the 3D view draws at the end of a day; 
   const id = end ? 'final' : dock.b ? arriveSign(dock.b.day) : null;
   return { cx: DOCK.cx - finPan(), rem: moving && !end ? dock.rem : 0, lamp: DOCK.lamp, id, t: performance.now() / 1000, key: dock.b, rest: !!rest };
 }
-function dockTrack(move) {   // while the train runs: keep the distance to the platform
+function dockTrack() {   // while the train fights: the platform waits out there, off the screen (the arrival brings it in: dockBrake)
   if (!hd.on || scene !== 'battle' || !battle || !battle.trip) return;
   if (dock.b !== battle) { dock.b = battle; dock.on = false; dock.brake = null; }
-  const tr = battle.trip;
-  if (!tr.arrived) {
-    const guess = Math.max(0, tr.sec - tr.t) * RUN_LOOK.speed * VIEW.bgSpeed + dockRun() * VIEW.bgSpeed;
-    dock.rem = !dock.on || guess > DOCK.lock || dock.rem - guess > DOCK.lock / 2 ? guess : Math.max(dockRun() * VIEW.bgSpeed, dock.rem - move);
-    dock.on = true;
-  } else dock.rem = Math.max(0, dock.rem - move);
+  if (!battle.trip.arrived) { dock.rem = DOCK.from; dock.on = true; }
 }
-function dockBrake(dt) {   // after the win: constant braking, zero exactly at the platform, never longer than DOCK.sec
+const FARSTOP = { grow: 14, x: [50, 170], s: [0.6, 1.15], fade: [400, 1300] };
+let farStop = null;   // { b, t0 }
+function farStopView() {
+  const b = battle, tr = b && b.trip;
+  if (scene !== 'battle' || !tr || !arriveSign(b.day)) return null;
+  if (!tr.arrived && !(b.bossDay ? b.bossKilled : b.waves.length && b.waveStarted[b.waves.length - 1])) return null;
+  if (!farStop || farStop.b !== b) farStop = { b, t0: b.time };
+  const k = clamp((b.time - farStop.t0) / FARSTOP.grow, 0, 1);
+  const a = tr.arrived && dock.on && dock.b === b ? clamp((dock.rem - FARSTOP.fade[0]) / (FARSTOP.fade[1] - FARSTOP.fade[0]), 0, 1) : 1;
+  return a > 0 ? { x: lerp(FARSTOP.x[0], FARSTOP.x[1], k), s: lerp(FARSTOP.s[0], FARSTOP.s[1], k), a } : null;
+}
+function dockBrake(dt) {   // from the arrival: on for a moment, then constant braking, zero exactly at the platform
   if (!hd.on || !dock.on) return false;
-  if (!(scene === 'battle' ? battle && battle === dock.b && battle.result === 'win' : dockRest() || scene === 'final')) return false;
+  const inBattle = scene === 'battle';
+  if (!(inBattle ? battle && battle === dock.b && battle.trip.arrived : dockRest() || scene === 'final')) return false;
   if (!dock.brake) {
-    dock.rem = Math.min(dock.rem, DOCK.far);
     const v = Math.max(0.2, trainV) * RUN_LOOK.speed * VIEW.bgSpeed;
-    dock.brake = { d: dock.rem, t: 0, sec: Math.max(0.05, Math.min(DOCK.sec, 2 * dock.rem / v)) };
+    if (inBattle) {   // d px in about DOCK.roll s: first `hold` s at the speed it has, then `sec` s of braking
+      const sec = clamp(2 * (DOCK.roll - dock.rem / v), 1.2, DOCK.roll);
+      dock.brake = { d: dock.rem, t: 0, hold: Math.max(0, dock.rem / v - sec / 2), sec };
+    } else {
+      dock.rem = Math.min(dock.rem, DOCK.far);
+      dock.brake = { d: dock.rem, t: 0, hold: 0, sec: Math.max(0.05, Math.min(DOCK.sec, 2 * dock.rem / v)) };
+    }
   }
   const br = dock.brake; br.t += dt;
-  const left = Math.max(0, 1 - br.t / br.sec), move = Math.max(0, dock.rem - br.d * left * left);
+  const u = clamp(br.t - br.hold, 0, br.sec), gone = br.d / (br.hold + br.sec / 2) * (Math.min(br.t, br.hold) + u - u * u / (2 * br.sec));
+  const move = Math.max(0, dock.rem - Math.max(0, br.d - gone));
   dock.rem -= move; trainV = dt > 0 ? move / (RUN_LOOK.speed * VIEW.bgSpeed * dt) : 0; trainX += move;
   return true;
 }
@@ -5570,7 +5717,7 @@ function updateTrain(dt) {
     if (Math.abs(tg - trainV) < 0.003) trainV = tg;
   }
   trainX += RUN_LOOK.speed * trainV * VIEW.bgSpeed * dt;
-  dockTrack(RUN_LOOK.speed * trainV * VIEW.bgSpeed * dt);
+  dockTrack();
 }
 function hash01(n) {
   n = Math.imul(n | 0, 0x27d4eb2d) ^ (n >>> 15);
@@ -6002,21 +6149,30 @@ function drawSandBehind(b) {
 }
 function drawWindStreaks(b) {
   const d = b.weather.windDir > 0 ? 1 : -1, t = b.time;
-  if (b.weather.hinder && !C.gustAt(t).show) return;   // only while the wind is up (and the moment before)
+  const g = C.gustAt(t);
+  if (b.weather.hinder && !g.show && !g.k) return;   // only while the wind is up (and the moment before, and while it dies down)
   const fw = W - GEO.carR, span = F.groundY + 120, was = ctx.globalAlpha;
-  for (let i = 0; i < 28; i++) {
+  const k = b.weather.hinder ? g.k : 0, G = D.WEATHER.gust, lean = g.show && !g.k ? (t % (G.calm + G.blow) - G.calm + G.warn) / G.warn : 0;
+  const n = 28 + Math.round(28 * k);   // full blow: twice the streaks, each two bands thick
+  for (let i = 0; i < n; i++) {
     const x = GEO.carR + (((i * 211 + t * 190) % fw) + fw) % fw;
     const y = (((i * 137 + d * t * 300) % span) + span) % span - 60;
-    const s = windStreak(i % 5, d);
-    ctx.globalAlpha = was * (0.42 + 0.06 * (i % 4));
-    ctx.drawImage(s.pic, Math.round((x - s.hx) / 2) * 2, Math.round((y - s.hy) / 2) * 2);
+    const s = windStreak(i % 5, d), px = Math.round((x - s.hx) / 2) * 2, py = Math.round((y - s.hy) / 2) * 2;
+    ctx.globalAlpha = was * (0.42 + 0.06 * (i % 4)) * (i < 28 ? 1 : k);
+    ctx.drawImage(s.pic, px, py);
+    if (k > 0) { ctx.globalAlpha *= 0.8 * k; ctx.drawImage(s.pic, px + 4, py); }
   }
-  ctx.globalAlpha = was * 0.65;
-  for (let i = 0; i < 16; i++) {
-    const sp = 0.8 + (i % 5) * 0.1;
-    const x = GEO.carR + (((i * 307 + t * 190 * sp) % fw) + fw) % fw + Math.sin(t * 7 + i) * 6;
-    const y = (((i * 89 + d * t * 300 * sp) % span) + span) % span - 60 + Math.cos(t * 9 + i * 2) * 4;
-    rect(Math.round(x / 2) * 2, Math.round(y / 2) * 2, i % 3 ? 2 : 4, i % 4 ? 2 : 4, i % 2 ? '#c2a577' : '#6d5640');
+  if (lean > 0) {
+    for (let i = 0; i < 13; i++) {
+      const x = GEO.carR + ((i * 173 + (i % 3) * 41 + t * 260) % fw), reach = 30 + 80 * lean * (0.4 + (i % 5) * 0.15);
+      const low = F.groundY - ((i * 29) % 37);   // uneven feet, so the puffs do not line up into a pattern
+      for (let j = 0; j < 6; j++) {
+        const u = j / 5, y = d > 0 ? low - reach * (1 - u) : low - reach * u;
+        const gx = Math.round((x + u * reach * 0.8 + ((i * 7 + j * 5) % 9) - 4) / 2) * 2, gy = Math.round(y / 2) * 2, gw = 10 - j;
+        ctx.globalAlpha = was * 0.85 * Math.min(1, lean * 2) * (1 - j * 0.12);
+        rect(gx + 2, gy + 2, gw, 4, '#4a3826'); rect(gx, gy, gw, 4, i % 2 ? '#f3dcae' : '#d9bd8e');
+      }
+    }
   }
   ctx.globalAlpha = was;
 }
@@ -6163,27 +6319,22 @@ function drawDarkness(b) {
       const x = e.x + p.dx, y = e.y + p.dy;
       if (p.ang) { ctx.translate(Math.round(x), Math.round(y)); ctx.rotate(p.ang); }
       const sx = p.ang ? 0 : x, sy = p.ang ? 0 : y;
-      FXF.darkBody(ctx, drawSheet, p, sx, sy, DK.darkBodyA * Math.max(0, deep));
-      if (deep > 0 && FXF.rimmed(e)) {   // the moonlit edge is for the front row only
+      if (DK.darkBodyA > 0) FXF.darkBody(ctx, drawSheet, p, sx, sy, DK.darkBodyA * Math.max(0, deep));
+      if (DK.darkRimA > 0 && deep > 0 && FXF.rimmed(e)) {   // the moonlit edge is for the front row only
         ctx.globalAlpha *= DK.darkRimA * deep * clamp(80 / Math.max(e.w, e.h), 0.35, 1);
         stampEdge(p.sh, p.fr, sx, sy, p.sc, DK.darkRim);
       }
       ctx.restore();
     }
+    if (deep < DK.eyeAt || e.under) continue;   // under ground there is only the mound
     const eyes = (p && p.big && MV.eyes(e)) || D.ENEMIES[e.type].eyes;   // 큰 공격 전용 그림은 렌즈 자리가 다르다
-    if (eyes) {   // machine lamps are real lights: they show before the body does
-      if (deep < 0.15) continue;
-      const ex = e.x + (p ? p.dx : 0), fy = e.y + (p ? p.dy : 0);
-      for (const o of eyes) {
-        rect(ex + o[0] - 4, fy + o[1] - 4, 9, 9, 'rgba(255,60,40,0.22)');
-        rect(ex + o[0] - 2, fy + o[1] - 2, 5, 4, 'rgba(255,96,70,0.95)');
-      }
-      continue;
+    const sc = p ? p.sc : 1, ang = p && p.ang ? p.ang : 0, cos = Math.cos(ang), sin = Math.sin(ang);
+    const ex = e.x + (p ? p.dx + (ang ? 0 : p.ox || 0) : 0), fy = e.y + (p ? p.dy + (ang ? 0 : p.oy || 0) : 0);
+    for (const o of eyes) {
+      const x = Math.round(ex + (o[0] * cos - o[1] * sin) * sc), y = Math.round(fy + (o[0] * sin + o[1] * cos) * sc);
+      rect(x - 4, y - 4, 9, 9, 'rgba(255,60,40,0.22)');
+      rect(x - 2, y - 2, 5, 4, 'rgba(255,96,70,0.95)');
     }
-    if (deep < 0.6) continue;
-    const ey = e.kind === 'air' ? e.y - 2 : e.y - e.h * 0.85;
-    rect(e.x - 5, ey, 3, 3, 'rgba(255,90,70,0.6)');
-    rect(e.x + 1, ey, 3, 3, 'rgba(255,90,70,0.6)');
   }
   ctx = main;
   FXF.blitLayer(main, layer);
@@ -6308,7 +6459,7 @@ function paintLampCover(b, c, what) {
       c.save();
       if (what === 'gear') {
         c.translate(0, carBob(0));
-        drawRearShield(b); if (artOf(D.ART.tailcar)) drawGearArt(b); drawTurrets(b);
+        drawRearShield(b); if (artOf(D.ART.tailcar)) drawGearArt(b);
       } else {
         c.translate(0, crewBob());
         for (const m of b.comps) { const sm = compSmall(m.type); if (sm) drawCompSmall(m, sm, B.compFeetY() + D.HERO.art.footDropCombat); }
@@ -6749,7 +6900,10 @@ function drawHero(b) {
   const feet = B.heroFeetY();
   const hw = artOf('hordea/hordea_walk'), sp = heroSmall(h.gun);
   if (sp || (hw && artOf(D.ART.armOf[h.gun]))) {
+    const dazed = (h.stunT > 0 || fx.stunText > 0) && downedFor() < 0, headY = feet + D.HERO.art.footDropCombat - 115, headX = h.x - (h.face === -1 ? -1 : 1) * 4;
+    if (dazed) drawStars(ctx, headX, headY, b.time, false, 24, 8);
     if (sp) drawHeroSmall(b, sp); else drawHeroArt(b, hw);
+    if (dazed) drawStars(ctx, headX, headY, b.time, true, 24, 8);
     const top = feet + D.HERO.art.footDropCombat - (sp ? SMALL_TOP : hw ? hw.ay - 20 : SMALL_TOP);
     if (downedFor() >= 0) return;
     if (h.reloadT > 0 && h.reloadTotal > 0) bar(h.x - 20, top - 12, 40, 6, 1 - h.reloadT / h.reloadTotal, '#ffd36b');
@@ -6835,95 +6989,6 @@ function drawComps(b) {
     const st = B.compStats(c);
     const rx = c.x + st.range;
     if (rx < W) { ctx.fillStyle = 'rgba(255,255,255,0.18)'; ctx.fillRect(rx - 1, F.groundY + 4, 2, 10); }
-  }
-}
-
-function yardArtOf() { const g = aimGearOf('turret'); return g && D.YARD.art ? g : null; }
-function yardLayout(b, g) {
-  const key = (b.equip || []).map(function (q) { return q.id; }).join() + '|' + b.comps.length + '|' + (b.turrets || []).length;
-  if (b._yardKey === key) return b._yardX;
-  const half = Math.round(g.bw * D.YARD.art.k / 2), P = D.ART.v761.person, taken = [];
-  const blocked = gearBoxes(b).map(function (r) { return [r.x0 + 4, r.x1 - 4]; })
-    .concat(b.comps.map(function (c) { return [c.x - P.halfW, c.x + P.halfW]; }));
-  const free = function (x) { return !blocked.concat(taken).some(function (r) { return x + half > r[0] && x - half < r[1]; }); };
-  const out = {};
-  for (const t of (b.turrets || [])) {
-    let x = free(t.x) ? t.x : null;
-    for (let s = GEO.carR - half; x == null && s >= GEO.carL + half; s -= 4) if (free(s)) x = s;
-    out[t.slot] = x;
-    if (x != null) taken.push([x - half, x + half]);
-  }
-  b._yardKey = key; b._yardX = out;
-  return out;
-}
-function yardDrawX(t, g) { return battle ? yardLayout(battle, g)[t.slot] : t.x; }
-function yardCountSpot() { return { x: GEO.carR + 16, y: GEO.deckY - 62 }; }   // where the hidden turrets are counted (their shots start here)
-function yardArtPivot(t, g) {   // the head's turning point and the base box (drawn inside the car bob translate)
-  const Y = D.YARD.art, bw = Math.round(g.bw * Y.k), bh = Math.round(g.bh * Y.k), dx0 = yardDrawX(t, g), px = Math.round(dx0 == null ? t.x : dx0), py = GEO.deckY + Y.bottomDy - bh;
-  return { x: px, y: py, bw: bw, bh: bh, bx: Math.round(px - g.mount[0] * Y.k), by: py };
-}
-function yardHeadAngle(t, g) {   // eased toward the target inside the head's range (rest angle when it has none)
-  const now = performance.now() / 1000, dt = Math.min(0.1, Math.max(0, now - (t._vt == null ? now : t._vt)));
-  t._vt = now;
-  const tar = t.targetId ? clamp(t.aimA, g.aimMin * Math.PI / 180, g.aimMax * Math.PI / 180) : HEAD_REST;
-  t._va = C.turnToward(t._va == null ? HEAD_REST : t._va, tar, D.ART.v76.gearTurn, dt);
-  return t._va;
-}
-function yardArtMuzzle(t) {   // the barrel tip as drawn, in screen coordinates (car bob included), for the shot flash
-  const g = yardArtOf(); if (!g) return null;
-  if (yardDrawX(t, g) == null) { const c = yardCountSpot(); return { x: c.x, y: c.y + Math.round(carBob(0)) }; }
-  const Y = D.YARD.art, p = yardArtPivot(t, g), a = t._va == null ? HEAD_REST : t._va, k = (t.recoil || 0) * Y.kick;
-  const dx = (g.muzzle[0] - g.pivot[0]) * Y.k, dy = (g.muzzle[1] - g.pivot[1]) * Y.k;
-  return { x: p.x + Math.cos(a) * (dx - k) - Math.sin(a) * dy, y: p.y + Math.sin(a) * (dx - k) + Math.cos(a) * dy + Math.round(carBob(0)) };
-}
-function drawYardTurretArt(t, g, arm) {
-  const Y = D.YARD.art, lv = clamp(t.lv | 0 || 1, 1, 5), p = yardArtPivot(t, g);
-  if (arm) {   // beyond the rear end: the flat outrigger arm and its strut stay code; the picture's base sits on the arm top
-    const x0 = GEO.carR - 3, ay = p.by + p.bh, xe = p.x + Math.round(g.bw * Y.k / 2) - 1;
-    rect(x0, ay, xe - x0, 4, '#232830'); rect(x0, ay, xe - x0, 1, '#7b8591');
-    ctx.strokeStyle = '#232830'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(x0 + 2, ay + 18); ctx.lineTo(p.x + 4, ay + 3); ctx.stroke();
-  }
-  ctx.imageSmoothingEnabled = false;
-  ctx.drawImage(g.base, p.bx, p.by, p.bw, p.bh);
-  if (lv >= 2) rect(p.bx + 1, p.by + p.bh - 4, p.bw - 2, 2, '#d9b45a');   // Lv2+: a brass band across the base
-  for (let i = 0; i < lv; i++) rect(p.x - 8 + i * 4, p.by + p.bh - 2, 2, 2, '#ffd36b');   // level pips on the base's lower edge
-  const a = yardHeadAngle(t, g), k = (t.recoil || 0) * Y.kick;
-  ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(a);
-  ctx.drawImage(g.head, -g.pivot[0] * Y.k - k, -g.pivot[1] * Y.k, g.hw * Y.k, g.hh * Y.k);
-  ctx.restore();
-}
-function drawTurrets(b) {
-  const base = GEO.deckY + (D.EQUIP_FX.fencePlateTopDy != null ? D.EQUIP_FX.fencePlateTopDy : -34);   // railing top line
-  const yg = yardArtOf();
-  let hidden = 0;
-  for (const t of (b.turrets || [])) {
-    const x = yg ? yardDrawX(t, yg) : undefined;
-    if (x === null) { hidden++; continue; }   // no free place on the car: counted below
-    if (yg) { drawYardTurretArt(t, yg, Math.round(x) + Math.round(yg.bw * D.YARD.art.k / 2) > GEO.carR); continue; }
-    const lv2 = (t.lv || 1) >= 2;
-    const m = B.muzzleOfTurret(t), hx = Math.round(t.x), hy = Math.round(m.y);
-    if (hx + 11 > GEO.carR) {   // beyond the rear end: an outrigger bracket from the car's rear post (a flat arm + one diagonal strut), so it never floats
-      const x0 = GEO.carR - 3;
-      rect(x0, base, hx + 11 - x0, 4, '#232830'); rect(x0, base, hx + 11 - x0, 1, '#7b8591');
-      ctx.strokeStyle = '#232830'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(x0 + 2, base + 18); ctx.lineTo(hx + 4, base + 3); ctx.stroke();
-    }
-    rect(hx - 11, base - 3, 22, 4, '#2c323a'); rect(hx - 11, base - 3, 22, 1, '#7b8591');   // base plate on the railing top
-    rect(hx - 6, base - 6, 3, 3, '#14171b'); rect(hx + 3, base - 6, 3, 3, '#14171b');        // two bolts
-    rect(hx - 3, hy + 6, 6, base - 6 - (hy + 6), '#3e444c');                                  // post
-    drawGun(hx, hy, t.targetId ? t.aimA : 0, lv2 ? 28 : 22, lv2 ? 7 : 6, '#12151a', t.recoil || 0);   // dark outline under the barrel
-    drawGun(hx, hy, t.targetId ? t.aimA : 0, lv2 ? 28 : 22, lv2 ? 5 : 4, '#46505c', t.recoil || 0);
-    rect(hx - 10, hy - 8, 20, 15, '#14171b');                                                   // head outline
-    rect(hx - 9, hy - 7, 18, 13, lv2 ? '#7a8796' : '#6b7480');
-    rect(hx - 9, hy - 7, 18, 3, '#9aa4b0');
-    if (lv2) rect(hx - 9, hy + 1, 18, 2, '#d9b45a');
-    for (let i = 0; i < clamp(t.lv | 0 || 1, 1, 5); i++) rect(hx - 7 + i * 4, hy + 4, 2, 2, '#ffd36b');   // level pips on the head
-  }
-  if (hidden) {   // no free place on the car: only the number
-    const c = yardCountSpot(), s = T('battle.yardCount').replace('{n}', hidden);
-    ctx.save(); ctx.font = "20px 'Galmuri9', sans-serif";   // UI smallest size is 20px
-    const w = Math.ceil(ctx.measureText(s).width) + 16; ctx.restore();
-    rect(c.x - w / 2, c.y - 13, w, 26, '#14171b'); rect(c.x - w / 2, c.y - 13, w, 2, '#7b8591');
-    text20(s, c.x, c.y + 7, '#ffd36b', 'center');
   }
 }
 
@@ -7240,6 +7305,16 @@ function drawBomb(x, y, lit) {
   });
   if (lit) rect(x0 + 8, y0 + 12, 4, 4, '#ff6a4a');
 }
+function drawLobbed(bo, bobY, t) {
+  const v = Math.hypot(bo.vx, bo.vy) || 1, ux = bo.vx / v, uy = bo.vy / v;
+  for (let i = 3; i >= 1; i--) {
+    const d = 10 + i * 11, s = 10 - i * 2;
+    rect(Math.round(bo.x - ux * d - s / 2), Math.round(bo.y - uy * d + bobY - s / 2), s, s, i === 1 ? '#ffc46a' : '#ff7a3c');
+  }
+  ctx.save(); ctx.translate(Math.round(bo.x), Math.round(bo.y + bobY)); ctx.scale(2, 2);
+  drawBomb(0, 0, Math.floor(t * 12) % 2 === 0);
+  ctx.restore();
+}
 function drawShells(b) {
   for (const s of (b.shells || [])) {
     if (s.state === 'boom') continue;
@@ -7374,7 +7449,10 @@ function drawRat(b, e, flash, col) {
   rect(x - w * 0.3 + rr * 2, y - h * 0.16, 3, h * 0.16, flash ? '#fff' : '#4a3f34');                         // legs
   rect(x + w * 0.1 - rr * 2, y - h * 0.16, 3, h * 0.16, flash ? '#fff' : '#4a3f34');
 }
+function bearUp(e) { return e.type === 'bear' && (e.pat ? e.pat.state === 'paw' || e.pat.state === 'wind' : e.intro > 0 && e.intro <= D.ELITE.introSec - D.ELITE.introIn); }
 function drawEliteMark(b, e) {
+  if (e.pat && (e.under || e.pat.state === 'dive')) return;   // 모래 속: 흙무더기의 표식과 글만 보인다
+  if (bearUp(e)) return;
   const top = picTop(e);
   const my = top - (e.hp < e.maxHp ? 20 : 8);
   const bobY = Math.sin(b.time * 5 + e.id) * 2;
@@ -7394,7 +7472,7 @@ function enemyMoving(e) { return e.mode === 'walk' || (e.st === 'deck' && !e.dec
 let deckGlowA = 0;
 const footShades = new Map(), glowCache = new WeakMap();
 function stampOval(x, y, rx, ry, col, inner) {   // one oval (plus a smaller one on top when inner) at (x, y)
-  const k = ctx.getTransform().a, qx = Math.round(rx * 2) / 2, key = qx + '|' + ry + '|' + col + '|' + inner + '|' + k;
+  const k = FXF.keyScale(ctx), qx = Math.round(rx * 2) / 2, key = qx + '|' + ry + '|' + col + '|' + inner + '|' + k;
   let c = footShades.get(key);
   if (!c) {
     c = document.createElement('canvas');
@@ -7408,7 +7486,7 @@ function stampOval(x, y, rx, ry, col, inner) {   // one oval (plus a smaller one
   ctx.drawImage(c, x - c.width / 2 / k, y - c.height / 2 / k, c.width / k, c.height / k);
 }
 function stampGlow(sh, fr, x, y, sc, flip, a) {   // the red glow of one sheet frame (the picture's blurred shadow without the picture)
-  const k = ctx.getTransform().a, key = fr + '|' + sc + '|' + flip + '|' + k, pad = 14, far = 4000;
+  const k = FXF.keyScale(ctx), key = fr + '|' + sc + '|' + flip + '|' + k, pad = 14, far = 4000;
   let m = glowCache.get(sh.img);
   if (!m) glowCache.set(sh.img, m = new Map());
   let c = m.get(key);
@@ -7430,7 +7508,7 @@ function stampGlow(sh, fr, x, y, sc, flip, a) {   // the red glow of one sheet f
 }
 const edgeCache = new WeakMap();
 function stampEdge(sh, fr, x, y, sc, rim) {
-  const k = ctx.getTransform().a, d0 = rim ? rim.d : 2, pad = 4;
+  const k = FXF.keyScale(ctx), d0 = rim ? rim.d : 2, pad = 4;
   const key = fr + '|' + sc + '|' + k + (rim ? '|' + rim.color + d0 + !!rim.hollow : '');
   let m = edgeCache.get(sh.img);
   if (!m) edgeCache.set(sh.img, m = new Map());
@@ -7451,6 +7529,20 @@ function drawWalkers(b, r) {
   for (let k = 0; k < 2; k++) for (const e of b.enemies) if (e.kind === 'ground' && e.st === 'walk' && rowIdx(e) === r && !!e.pat === (k === 1)) drawEnemy(b, e);
 }
 function drawEnemy(b, e) {
+  drawEnemyPosed(b, e);
+  if (!(e.under && e.pat)) drawBurnOn(b, e);
+}
+function dugOf(e) {
+  if (e.type !== 'scorpion') return 0;
+  if (e.intro > 0) return Math.max(0, Math.min(1, (e.intro - (D.ELITE.introSec - D.ELITE.introIn)) / D.ELITE.introIn));
+  const p = e.pat;
+  if (!p || p.kind !== 'burrow') return 0;
+  const c = D.MARK.burrow;
+  if (p.state === 'dive') return Math.min(1, p.t / c.dive);
+  if (p.state === 'tunnel') return 1;
+  return Math.max(0, 1 - (p.state === 'down' ? p.dur - p.t : p.state === 'stab' ? p.t : c.rise) / c.rise);
+}
+function drawEnemyPosed(b, e) {
   const deck = e.st === 'deck', cling = e.st === 'cling';
   const ground = e.kind === 'ground' && e.type !== 'beetle';
   const hop = ground && !enemyArt(e) && enemyMoving(e) ? -Math.abs(Math.sin(b.time * (e.type === 'runner' ? 16 : 9) + e.id)) * 1.8 : 0;
@@ -7466,9 +7558,12 @@ function drawEnemy(b, e) {
   if (!deck && FXF.RIG[e.type]) {   // quality pass A: wheel dust stays on the ground while the body jolts
     ctx.save(); ctx.translate(spread.dx, spread.dy); FXF.drawDust(ctx, e, b.time, wreckVx(e.y), b.zone); ctx.restore();
   }
-  if (e.kind === 'ground' && e.st === 'walk' && !e.under) FXF.drawShadow(ctx, e.x + tx, e.y + spread.dy + 1, e.w, 1 - rowIdx(e) * 0.14);
+  if (e.kind === 'ground' && e.st === 'walk' && !e.under) FXF.drawShadow(ctx, e.x + tx, e.y + spread.dy + 1 + (e.lift || 0), e.w, 1 - rowIdx(e) * 0.14);
+  const hang = cling && !e.hook && D.ENEMIES[e.type].drag && !b.fence.layers.length;   // 12-31: a dog that hangs on the rear end by its teeth
+  if (hang) ty += -16 + Math.sin(b.time * 7 + e.id) * 2;
   ctx.translate(tx, ty);
-  if (turn) { ctx.translate(turn.px, turn.py); ctx.rotate(turn.a); ctx.translate(-turn.px, -turn.py); }
+  if (hang) { const px = e.x - e.w / 2, py = e.y - e.h * 0.7; ctx.translate(px, py); ctx.rotate(0.5 + Math.sin(b.time * 7 + e.id) * 0.06); ctx.translate(-px, -py); }
+  else if (turn) { ctx.translate(turn.px, turn.py); ctx.rotate(turn.a); ctx.translate(-turn.px, -turn.py); }
   const flat = MV && e.pat && ctx.getTransform ? ctx.getTransform() : null;   // 체력 줄·표시는 자세를 따라 눕지 않는다
   if (MV && e.pat) MV.pose(ctx, b, e, function (n) { return enemyAct({ type: n }); });   // 들판 시험판: 일어서기 · 웅크리기 · 넘어짐(전용 그림이 없을 때)
   if (deck && !leap) {
@@ -7503,25 +7598,10 @@ function drawEnemy(b, e) {
   if (bite) FXF.drawBite(ctx, bite.bite, flashMul());
 }
 function drawChill(e, t) {
-  const air = e.kind === 'air', top = air ? e.y - e.h / 2 : picTop(e), h = air ? e.h : e.y - top;
-  const col = D.AMMO.chill.color;
-  if (!air) {   // 살얼음과 발치에 돋은 얼음 조각
-    ctx.globalAlpha = 0.6; ctx.fillStyle = col; ctx.beginPath(); ctx.ellipse(e.x, e.y, e.w * 0.62, 6, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.globalAlpha = 0.95;
-    for (let i = 0; i < 4; i++) {
-      const x = Math.round(e.x + (i / 3 - 0.5) * e.w * 0.9), tall = 9 + ((e.id + i * 3) % 4) * 3;
-      ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(x - 5, e.y + 3); ctx.lineTo(x, e.y - tall); ctx.lineTo(x + 5, e.y + 3); ctx.fill();
-      ctx.fillStyle = '#fff'; ctx.fillRect(x - 1, e.y - tall + 3, 2, 4);
-    }
-    ctx.globalAlpha = 1;
-  }
-  for (let i = 0; i < 7; i++) {   // 흩날리는 서리 (십자 모양)
-    const x = Math.round(e.x + (((e.id * 37 + i * 61) % 100) / 100 - 0.5) * e.w);
-    const y = Math.round(top + ((t * 0.45 + i * 0.15 + (e.id % 7) * 0.13) % 1) * h);
-    ctx.fillStyle = col; ctx.fillRect(x - 4, y - 1, 8, 2); ctx.fillRect(x - 1, y - 4, 2, 8);
-    ctx.fillStyle = '#fff'; ctx.fillRect(x - 1, y - 1, 2, 2);
-  }
+  const air = e.kind === 'air';
+  drawChillAir(ctx, e, t, air ? e.y - e.h / 2 : picTop(e), air, chilledNow);
 }
+let chilledNow = 0;   // counted once a frame by lineUp: a crowd gets thinner mist
 
 function enemyArt(e) { return A.on ? FXF.cleanSheet(artOf(D.ART.enemySheet[e.type]), e.type) : null; }
 function enemyAct(e) { return A.on ? FXF.cleanSheet(artOf(D.ART.enemyAct[e.type]), e.type) : null; }
@@ -7559,6 +7639,7 @@ function spreadOf(e) {
 }
 const rankOf = (e) => { const q = lined.get(e); return q ? q.rank : 0; };
 function lineUp(b) {
+  chilledNow = 0; for (const e of b.enemies) if (!e.dead && e.chillT > 0) chilledNow++;
   const count = {}, flyers = [];
   lineById.clear();
   const piled = new Map(), seats = {};   // fix-3: piles are ranked by where they stand, not by list order
@@ -7594,9 +7675,10 @@ function footStep(b, e, dust, pitch) {
     const ground = groundAtY(e.y), rel = ground > 0 ? ground + Math.abs(e.vx || 0) : 0;
     const gait = FOOT_GAIT[e.type], scale = e.scale > 1 ? e.scale : 1;
     const charge = gait && e.pat && e.pat.state === 'charge' ? 1.2 : 1;
-    const hz = gait ? Math.min(rel / (gait.stride * scale), gait.maxHz * charge / 1.06) * r.rate : 0;
+    const run = e.runK > 0 && D.FIELD.runIn ? 1 + D.FIELD.runIn.cadence * e.runK : 1;
+    const hz = gait ? Math.min(rel / (gait.stride * scale), gait.maxHz * charge / 1.06) * r.rate * run : 0;
     r.ph += dt * hz;
-    if (pitch) r.d += Math.min(dt * rel / (e.scale > 1 ? e.scale : 1), pitch * 0.38);
+    if (pitch) r.d += Math.min(dt * rel * run / (e.scale > 1 ? e.scale : 1), pitch * 0.38);
     const n = Math.floor(r.ph * 2);   // two foot contacts per cycle
     if (n !== r.n) {
       r.n = n;
@@ -7609,11 +7691,46 @@ function footStep(b, e, dust, pitch) {
   return r;
 }
 function footFrame(b, e, sh) { return Math.floor(footStep(b, e, true).ph * sh.frames) % sh.frames; }
+const ROOF_STRIDE = { rat: 58, ant: 36, locust: 16, grunt: 68, runner: 72, patrol: 28 };
+const roofPh = new WeakMap();
+function roofFrame(b, e, sh) {
+  const gait = FOOT_GAIT[e.type], scale = e.scale > 1 ? e.scale : 1;
+  let r = roofPh.get(e);
+  if (!r) { r = { ph: (e.id * 0.61803398875) % 1, x: e.x, t: b.time, n: -1 }; roofPh.set(e, r); }
+  const dt = b.time - r.t, went = r.x - e.x; r.t = b.time; r.x = e.x;
+  if (dt > 0 && dt < 0.2 && went > 0) {
+    r.ph += Math.min(went / (ROOF_STRIDE[e.type] * scale), gait.maxHz * dt);
+    const n = Math.floor(r.ph * 2);
+    if (n !== r.n) {
+      r.n = n;
+      if (BG.roofDust) { const off = spreadOf(e); BG.roofDust(e.x + off.dx + gait.foot[n & 1] * scale, e.y + off.dy); }
+    }
+  }
+  return Math.floor(r.ph * sh.frames) % sh.frames;
+}
 function rollCell(b, e, roll, pose, dust) {
   const block = roll.poses[pose];
   if (!block) return pose;
-  const k = Math.floor(footStep(b, e, dust, roll.period).d / (roll.period / roll.n)) % roll.n;
+  const d = e.st === 'deck' ? -e.x : footStep(b, e, dust, roll.period).d;
+  const k = ((Math.floor(d / (roll.period / roll.n)) % roll.n) + roll.n) % roll.n;
   return block[0] + k + (block[1] > 1 ? roll.n * (Math.floor((b.time + e.id * 0.7) * roll.lampFps) & 1) : 0);
+}
+let tossKeg = null;
+function tossBarrel() { if (!tossKeg) { tossKeg = new Image(); tossKeg.src = 'assets/station3d/barrel.png'; } return tossKeg; }
+function drawGateDoor(b, e, act, sx, sy, sc) {
+  const c = D.MARK.gatecall, p = e.pat, k = p.state === 'call' ? Math.min(1, p.t / c.open) : 1;
+  const cx = sx - 60 * sc, half = 95 * sc * k;
+  if (half >= 1) {
+    ctx.save(); ctx.beginPath(); ctx.rect(cx - half, sy - 162 * sc, half * 2, 108 * sc); ctx.clip();
+    drawSheet(ctx, act, 0, sx, sy, { scale: sc });
+    ctx.restore();
+  }
+  if (p.state !== 'call' || (Math.floor(b.time * 6) & 1)) return;
+  ctx.save(); ctx.shadowBlur = 0; ctx.globalCompositeOperation = 'lighter';
+  for (const q of [[-65, -221], [0, -226]]) {
+    ctx.globalAlpha = 0.5; ctx.fillStyle = '#ff2a1a'; ctx.beginPath(); ctx.arc(sx + q[0] * sc, sy + q[1] * sc, 15 * sc, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.restore();
 }
 function drawEnemyArt(b, e, sh, flash) {
   const t = b.time, air = e.kind === 'air';
@@ -7621,15 +7738,16 @@ function drawEnemyArt(b, e, sh, flash) {
   const anim = air || enemyMoving(e) || e.mode === 'attack';
   const synced = anim && bgOn() && e.kind === 'ground' && e.st === 'walk' && e.mode === 'walk';
   const meta = (step ? act : sh).meta, roll = meta && meta.roll;
-  const mp = MV && e.pat ? MV.markSheet(e, function (n) { return enemyAct({ type: n }); }, t) : null;   // 큰 공격 전용 그림이 있으면 그걸로
-  if (mp && synced && FOOT_GAIT[e.type] && e.pat.state === 'charge') {
+  const mp = MV && (e.pat || e.intro > 0) ? MV.markSheet(e, function (n) { return enemyAct({ type: n }); }, t) : null;   // 큰 공격 전용 그림이 있으면 그걸로
+  if (mp && e.pat && synced && FOOT_GAIT[e.type] && e.pat.state === 'charge') {
     const m = mp.it.meta, run = m.acts.charge, glow = m.glow;
     const ph = footStep(b, e, true).ph;
     const list = glow ? ((Math.floor(e.pat.blink) & 1) === 0 ? glow.bright : glow.dim) : null;
     mp.fr = list ? list[Math.floor(ph * list.length) % list.length] : run[0] + Math.floor(ph * run[1]) % run[1];
   }
   const fr = mp ? mp.fr : roll ? rollCell(b, e, roll, step ? step[0] : 0, synced)
-    : step ? step[0] : synced && FOOT_GAIT[e.type] ? footFrame(b, e, sh) : anim ? Math.floor((t + e.id * 0.137) * sh.fps) % sh.frames : 0;
+    : step ? step[0] : synced && FOOT_GAIT[e.type] ? footFrame(b, e, sh)
+    : anim && e.st === 'deck' && e.mode === 'walk' && ROOF_STRIDE[e.type] ? roofFrame(b, e, sh) : anim ? Math.floor((t + e.id * 0.137) * sh.fps) % sh.frames : 0;
   let ang = 0;
   if (e.type === 'swift' && !step) {
     const sp = Math.hypot(e.vx || 0, e.vy || 0);
@@ -7639,13 +7757,16 @@ function drawEnemyArt(b, e, sh, flash) {
   const o = { flash: false, scale: mp && mp.scale ? mp.scale : e.scale > 1 ? e.scale : 1, fire: burning ? 0.62 + 0.16 * Math.sin(t * 11 + e.id) : 0 };
   const glow = deckGlowA, blur = ctx.shadowBlur;
   if (ang) { ctx.save(); ctx.translate(Math.round(e.x), Math.round(e.y)); ctx.rotate(ang); }
-  const pic = mp ? mp.it : e.under ? FXF.earthPic(step ? act : sh) : step ? act : sh, ox = step && !mp ? step[2] * o.scale : 0, oy = step && !mp ? (step[3] || 0) * o.scale : 0;
+  const dug = dugOf(e);
+  const pic = mp ? (e.under ? FXF.earthPic(mp.it) : mp.it) : e.under ? FXF.earthPic(step ? act : sh) : step ? act : sh, ox = step && !mp ? step[2] * o.scale : 0, oy = step && !mp ? (step[3] || 0) * o.scale : 0;
   const sx = ang ? 0 : e.x + ox, sy = ang ? 0 : e.y + oy;
   if (glow) { ctx.shadowBlur = 0; stampGlow(pic, fr, sx, sy, o.scale, false, glow); }
-  if (e.elite && b.weather && b.weather.type === 'sand') stampEdge(pic, fr, sx, sy, o.scale);
+  if (e.elite && !dug && b.weather && b.weather.type === 'sand') stampEdge(pic, fr, sx, sy, o.scale);
   const rising = e.riseT > 0 ? e.riseT / D.ENEMIES[e.type].burrow.riseSec : 0;
-  const cut = e.under || rising > 0;
-  if (cut) {
+  const cut = e.under || rising > 0 || dug > 0;
+  if (dug > 0) {
+    ctx.save(); FXF.clipMound(ctx, e, o.scale, D.MARK.burrow.moundH, 290, dug, b.time);
+  } else if (cut) {
     const def = D.ENEMIES[e.type], low = def.burrow.moundH;
     const vis = e.under ? low : low + (def.top - low) * (1 - rising);
     ctx.save(); FXF.clipMound(ctx, e, o.scale, low, vis, e.under ? 1 : rising, b.time);   // a humped ridge, not a flat cut
@@ -7665,6 +7786,11 @@ function drawEnemyArt(b, e, sh, flash) {
     ctx.restore();
   }
   if (layers.length) layer(layers[layers.length - 1]);
+  if (e.chillT > 0) {   // frost on the body itself: it thaws away with the last of the chill
+    ctx.save(); ctx.shadowBlur = 0; ctx.globalAlpha *= 0.48 * Math.min(1, e.chillT / 0.5);
+    drawSheet(ctx, { img: frostSheet(pic.img), cw: pic.cw, ch: pic.ch, ax: pic.ax, ay: pic.ay, d: pic.d }, fr, sx, sy, { scale: o.scale });
+    ctx.restore();
+  }
   if (e.mark && e.mark.t > 0 && gearFx.lamplit() === e) {   // 12-24 E-r2: the lamp's light brightens the body it falls on
     ctx.save(); ctx.shadowBlur = 0; ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha *= 0.28;
     drawSheet(ctx, pic, fr, sx, sy, { scale: o.scale });
@@ -7676,12 +7802,14 @@ function drawEnemyArt(b, e, sh, flash) {
     drawSheet(ctx, { img: frameCopy(pic, 'white', fr), cw: pic.cw, ch: pic.ch, ax: pic.ax, ay: pic.ay }, 0, sx, sy, { scale: o.scale });
     ctx.restore();
   }
+  if (e.pat && e.pat.kind === 'gatecall' && act && !e.dead) drawGateDoor(b, e, act, sx, sy, o.scale);
   if (cut) ctx.restore();
-  if (e.type === 'digworm') FXF.drawMound(ctx, e, o.scale, b.time, wreckVx(e.y));
+  if (e.type === 'digworm' || dug > 0.4) FXF.drawMound(ctx, e, o.scale, b.time, wreckVx(e.y));
   enemyPose.set(e, { sh: pic, fr: fr, ang: ang, sc: o.scale, dx: 0, dy: 0, ox: ox, oy: oy, big: !!mp });
   if (glow) ctx.shadowBlur = blur;
   if (ang) ctx.restore();
   if (air && e.mode === 'hover') for (let i = 0; i < (e.bombsLeft || 0); i++) rect(Math.round(e.x - 8 + i * 7), Math.round(e.y + e.h / 2 + 3), 4, 4, '#2a2a2a');
+  if (e.stone) drawRock(Math.round(e.x), Math.round(e.y + e.h / 2 + 8), { hr: D.ENEMIES[e.type].stone.hr, tx: 0 }, 0);   // the crow's stone, seen before it falls
 }
 function drawEnemyBody(b, e, tilt, flat) {
   const t = b.time;
@@ -7735,9 +7863,10 @@ function drawEnemyBody(b, e, tilt, flat) {
     const cy = picTop(e);
     ctx.save(); ctx.translate(e.x, cy); ctx.rotate(-tilt); ctx.translate(-e.x, -cy - Math.round(e.w * 0.35 * Math.abs(Math.sin(tilt))));
   }
-  if (C.hpBarOn(e, b.time - st.at)) {
+  if (C.hpBarOn(e, b.time - st.at) && !(e.intro > 0) && !(e.under && e.pat)) {
     const top = picTop(e) - 11;   // the 5 px bar ends 6 px above the picture
     hpBar(e.x - e.w / 2 - 2, top, e.w + 4, e.hp / e.maxHp, e.elite);
+    if (e.guard) rect(Math.round(e.x), top - 2, 2, 9, '#ffffff');   // 첫 공격 전에는 여기까지만 깎인다
   }
   if (e.hooked) {   // the chain that can be shot, over the hook
     const r = D.ENEMIES[e.type].hook.rect;
@@ -7817,7 +7946,7 @@ function drawRearShield(b) {
   if (f) drawIncomingPlate(b);
   if (!f || !f.layers || !f.layers.length) return;
   const FXX = D.EQUIP_FX, base = artOf('proj/barrier'), n = f.layers.length, top = plateTop(), now = b.time;
-  const pw = base ? base.w : FXX.fencePlateW, ph = base ? base.h : 73;
+  const pw = base ? base.w : FXX.fencePlateW, ph = base ? base.h : 73, jolt = gearFx.jolt();   // a blow moves the wall a dot or two
   for (let i = 0; i < n; i++) {
     const ly = f.layers[i];
     if (!ly || !(ly.hp > 0)) continue;
@@ -7829,7 +7958,7 @@ function drawRearShield(b) {
     st.hp = ly.hp;
     st.x += (tx - st.x) * Math.min(1, dtp / 0.08);                          // others glide to their new place
     const shakeY = age < 0.04 ? 2 : age < 0.1 ? 1 : 0;                      // "clank": 2 px, then 1 px, as it arrives
-    const x = Math.round(st.x), y = top + shakeY, r = clamp(ly.hp / (ly.max || ly.hp), 0, 1), out = n - 1 - i;
+    const x0 = Math.round(st.x), x = x0 + jolt, y = top + shakeY, r = clamp(ly.hp / (ly.max || ly.hp), 0, 1), out = n - 1 - i;
     const pic = platePic(r, base);
     if (pic) {
       put(ctx, out > 0 ? plateVariant(pic, out > 1 ? 'd2' : 'd1') : pic.img, x, y);
@@ -7838,7 +7967,7 @@ function drawRearShield(b) {
       rect(x, y, pw, ph, now - st.flT < 0.06 ? '#fff' : (r > 0.5 ? '#8c93a0' : '#b3856a'));
       rect(x, y, 4, ph, '#3d424c'); rect(x, y + 28, pw, 14, '#c9a83a');
     }
-    if (now - st.hitT < (FXX.fenceHpBarSec || 1.5)) bar(x - 1, y - 9, pw + 2, 4, r, '#d9b46a');   // hp bar only just after a hit
+    if (now - st.hitT < (FXX.fenceHpBarSec || 1.5)) bar(x0 - 1, y - 9, pw + 2, 4, r, '#d9b46a');   // hp bar only just after a hit
   }
 }
 function spawnPlatePiece(px, bobY) {
@@ -7887,8 +8016,19 @@ function drawTowMines(b) {
     }
     const minePic = artOf('proj/mine');   // the mine picture; boxes stay as the no-art fallback
     const up = clamp((my - py) / 90, 0, 1);   // how far off the ground it is drawn right now
-    FXF.drawShadow(ctx, Math.round(px), my + 1, (minePic ? minePic.w : 26) * MINE_DROP.shade * (1 - 0.45 * up), 1 - 0.55 * up);
-    if (minePic) drawSingle(ctx, minePic, Math.round(px), Math.round(py), 0);
+    const S = SHOT_SCALE.mine, armed = age >= (mi.arm != null ? mi.arm : 0.25);
+    FXF.drawShadow(ctx, Math.round(px), my + 1, (minePic ? minePic.w : 26) * S * MINE_DROP.shade * (1 - 0.45 * up), 1 - 0.55 * up);
+    if (age >= MINE_DROP.hop) {   // our yellow ring on the gravel round it
+      ctx.save(); ctx.globalAlpha = armed ? 0.85 : 0.45;
+      ctx.lineWidth = 4; ctx.strokeStyle = '#3a2410'; ctx.beginPath(); ctx.ellipse(px, my + 1, 47, 11, 0, 0, Math.PI * 2); ctx.stroke();
+      ctx.lineWidth = 2; ctx.strokeStyle = '#ffd94a'; ctx.stroke(); ctx.restore();
+    }
+    if (age < 0) {   // still flying: the same yellow streak as the other thrown things
+      const u = clamp(1 + age / (mi.fly || 0.35), 0, 1), mz = B.muzzleOfTail('mine', b), pts = [];
+      for (let k = 6; k >= 0; k--) { const v = Math.max(0, u - k * 0.05); pts.push({ x: mz.x + (mi.x - mz.x) * v, y: mz.y + (my - mz.y) * v - 4 * MINE_DROP.arcH * v * (1 - v) - 10, at: -k * 0.03 }); }
+      shotStreak(ctx, pts, 0, 0.21, 9);
+    }
+    if (minePic) { const big = ringedPic(minePic.img, S, 0, 0, widthOf(minePic.img), heightOf(minePic.img), age >= 0); put(ctx, big, Math.round(px - minePic.ax * S - 3), Math.round(py - minePic.ay * S - 3)); }
     else {
       rect(px - 13, py - 9, 26, 9, '#5a5446');
       rect(px - 9, py - 13, 18, 4, '#6e6656');
@@ -7897,8 +8037,8 @@ function drawTowMines(b) {
     if (age >= MINE_DROP.hop) {   // the small red light (on the top of the mine)
       const arming = age < (mi.arm != null ? mi.arm : 0.25);
       const on = arming ? Math.floor(b.time * 14) % 2 === 0 : Math.floor(b.time * 1.6) % 2 === 0;
-      const ly = py - (minePic ? minePic.h : 13) - 1;
-      if (on) { ctx.fillStyle = '#ff5040'; ctx.globalAlpha = arming ? 0.3 : 0.2; ctx.beginPath(); ctx.arc(px + 0.5, ly + 0.5, arming ? 13 : 9, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 0.5; rect(px - 3, ly - 2, 7, 7, '#ff5040'); ctx.globalAlpha = 1; rect(px - 1, ly, 3, 3, arming ? '#ff7a60' : '#d8503c'); rect(px, ly, 1, 1, '#ffd0c0'); }
+      const ly = Math.round(py - (minePic ? minePic.h * S : 13) - 1);
+      if (on) { ctx.fillStyle = '#ffd94a'; ctx.globalAlpha = 0.28; ctx.beginPath(); ctx.arc(px, ly + 2, 12, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1; ctx.fillStyle = '#3a2410'; ctx.beginPath(); ctx.arc(px, ly + 2, 6, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = '#ffe36a'; ctx.beginPath(); ctx.arc(px, ly + 2, 4.5, 0, Math.PI * 2); ctx.fill(); rect(px - 2, ly, 2, 2, '#ffffff'); }
     }
   }
 }
@@ -7907,14 +8047,21 @@ function drawDeckMarks(b, bobY) {
   ctx.save(); ctx.translate(0, bobY);
   for (const bo of b.bombs) {
     const ty = bo.ty != null ? bo.ty : GEO.deckY;
-    drawWarnRing(bo.tx, ty, bo.r || D.BOMB.warnR, clamp(bo.y / ty, 0, 1), b.time);
+    drawWarnRing(bo.tx, ty, bo.r || D.BOMB.warnR, clamp(bo.shot ? bo.age / bo.flight : bo.y / ty, 0, 1), b.time);
   }
   drawShells(b);
   ctx.restore();
+  if (b.drag > 0.001) text(T('hud.drag').replace('{n}', Math.round(b.drag * 100)), GEO.carR + 66, GEO.deckY - 14 + bobY, 20, '#ff9c8f', 'center', true);
 }
 function drawRock(x, y, bo, t) {
   const r = bo.hr || 16, a = t * 5 + bo.tx;
   ctx.save(); ctx.translate(x, y); ctx.rotate(a);
+  const pic = A.img['proj/rock_' + (r <= 12 ? 1 : 1 + Math.abs(Math.floor(bo.tx)) % 3)];
+  if (pic) {
+    const s = r / 16; ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(pic, -pic.width * s / 2, -pic.height * s / 2, pic.width * s, pic.height * s);
+    ctx.restore(); return;
+  }
   for (const [k, color] of [[1.18, '#1c1214'], [1, '#8a6046'], [0.55, '#b4865c']]) {
     ctx.fillStyle = color; ctx.beginPath();
     for (let i = 0; i < 7; i++) {
@@ -7928,7 +8075,8 @@ function drawRock(x, y, bo, t) {
 function drawShots(b, bobY) {
   for (const bo of b.bombs) {
     const ty = bo.ty != null ? bo.ty : GEO.deckY;
-    const g = D.BOMB.gravity, dyLeft = Math.max(0, ty - bo.y);
+    if (bo.shot) { drawLobbed(bo, bobY, b.time); continue; }   // a bike's lobbed shot: drawn where the bullets find it
+    const g = bo.g || D.BOMB.gravity, dyLeft = Math.max(0, ty - bo.y);
     const tLeft = (Math.sqrt(bo.vy * bo.vy + 2 * g * dyLeft) - bo.vy) / g;
     const bx = bo.tx != null ? bo.tx - bo.vx * tLeft : bo.x, by = bo.y - D.BOMB.r + bobY;
     if (bo.rock) drawRock(bx, by, bo, b.time); else drawBomb(bx, by, Math.floor(b.time * 12) % 2 === 0);
@@ -7945,7 +8093,7 @@ function drawShots(b, bobY) {
   }
 }
 
-function manShot(bu) { const o = bu.owner; return o !== 'turret' && o !== 'boss' && !(typeof o === 'string' && o.indexOf('eq:') === 0); }
+function manShot(bu) { const o = bu.owner; return o !== 'boss' && !(typeof o === 'string' && o.indexOf('eq:') === 0); }
 function drawManShots(b) {   // the half inside the car: called before the gear layer
   ctx.save(); ctx.beginPath(); ctx.rect(0, 0, GEO.carR, H); ctx.clip(); drawBullets(b, true); ctx.restore();
 }
@@ -8008,6 +8156,7 @@ function drawWorld(b) {
     drawWalkers(b, r);
   }
   en.filter((e) => e.kind === 'ground' && e.st === 'cling').sort((p, q) => rankOf(q) - rankOf(p) || spreadOf(p).dy - spreadOf(q).dy || p.id - q.id).forEach((e) => drawEnemy(b, e));
+  if (bgOn()) BG.drawFootDust('roof', b.zone === 'home');
   en.filter((e) => !(e.kind === 'ground' && (e.st === 'walk' || e.st === 'cling'))).sort((p, q) => rankOf(q) - rankOf(p)).forEach((e) => drawEnemy(b, e));   // the back of a line first
   if (rising) drawBoss(b);
   drawArriveGhosts();
@@ -8016,7 +8165,7 @@ function drawWorld(b) {
   drawMags();   // v0.7.6.1: the dropped magazine / shell falls BEHIND her (it used to be drawn over her legs)
   ctx.save(); ctx.translate(0, crewY); drawHero(b); ctx.restore();
   drawManShots(b); drawManFx();   // fix-3 E3 / fix-4 (7): their shots, muzzle flash and shells, under the gear like them
-  ctx.save(); ctx.translate(0, bobY); drawRearShield(b); if (artOf(D.ART.tailcar)) drawGearArt(b); drawTurrets(b); ctx.restore();
+  ctx.save(); ctx.translate(0, bobY); drawRearShield(b); if (artOf(D.ART.tailcar)) drawGearArt(b); ctx.restore();
   drawLampLight(b);   // one piece, in front of the gear (paintLampCover thins it over the gear and keeps it off the people)
   drawPlatePieces();
   drawShots(b, bobY);
@@ -8190,31 +8339,70 @@ function seenBody(b, e) {
   return o;
 }
 function drawStatusMarks(b) {
-  const list = b.enemies.slice();
-  if (b.boss && !b.boss.dead) list.push(b.boss);
-  for (const e of list) {
-    if (e.dead) continue;
-    const c = seenBody(b, e), rw = c.rw, rh = c.rh;
-    if (e.burn && e.burn.t > 0) {
-      for (let i = 0; i < 3; i++) {   // smaller copies of the oil flame, no taller than 14px, riding up the body
-        const ph = b.time * 8 + i * 1.9 + (e.id || 0);
-        const fx0 = c.x + Math.sin(ph * 0.7) * rw * 0.7, fy0 = c.y + rh * 0.6 - ((ph * 9) % (rh * 1.6 + 6));
-        drawFlame(fx0, fy0 + 6, 10 + (i % 2) * 4, 8, b.time, i + (e.id || 0), 1);
-      }
-      drawEmbers(c.x, c.y - rh * 0.3, rw * 1.2, rh + 10, b.time, e.id || 0, 2, 0.9);
-      if (e !== b.boss && !enemyArt(e)) { ctx.globalAlpha = 0.18; ctx.fillStyle = FIRE_COLOR; ctx.fillRect(c.x - rw, c.y - rh, rw * 2, rh * 2); ctx.globalAlpha = 1; }
-    }
+  if (b.boss && !b.boss.dead) drawBossBurn(b, b.boss);
+}
+function drawBurnOn(b, e) {
+  if (e.dead || !e.burn || !(e.burn.t > 0)) return;
+  const c = seenBody(b, e), rw = c.rw, rh = c.rh;
+  for (let i = 0; i < 3; i++) {   // three tongues rooted on the body, each flickering on its own beat
+    const ph = b.time * 7 + i * 2.1 + (e.id || 0);
+    const fx0 = c.x + (i - 1) * rw * 0.55 + Math.sin(ph) * 1.5, fy0 = c.y - rh * (i === 1 ? 0.45 : 0.1) + Math.sin(ph * 1.7) * 1.5;
+    drawFlame(fx0, fy0 + 4, 14 + (i % 2) * 8, 11 + (i % 2) * 4, b.time, i + (e.id || 0), 0.95);
   }
+}
+const fire = (x, y, w, h, at, pipe) => ({ x: x, y: y, w: w, h: h, at: at, pipe: !!pipe });
+const from = (ax, ay, list) => list.map((q) => fire(q.x - ax, q.y - ay, q.w, q.h, q.at, q.pipe));
+const RAID_FIRES = from(798, 220, [
+  fire(654, 286, 42, 70, 0), fire(890, 300, 42, 62, 0.05), fire(1215, 263, 46, 78, 0.15),
+  fire(883, 143, 28, 58, 0.2, true), fire(1052, 336, 38, 66, 0.3), fire(716, 356, 32, 40, 0.45)]);
+const DIGGER_FIRES = from(970, 312, [
+  fire(1205, 196, 44, 80, 0), fire(1180, 392, 48, 84, 0.02), fire(1102, 264, 38, 68, 0.1),
+  fire(1139, 86, 30, 56, 0.2, true), fire(1034, 134, 32, 48, 0.35), fire(1189, 103, 26, 44, 0.55, true)]);
+function bodyFires(c) {   // 그 밖의 보스: 몸 상자 안의 몇 군데
+  const at = (x, y, w, h, k) => fire(x * c.rw, y * c.rh, w, h, k);
+  return [at(-0.55, -0.35, 38, 62, 0), at(0.02, -0.6, 44, 70, 0.1), at(0.5, -0.3, 34, 56, 0.25), at(-0.15, 0.3, 36, 48, 0.4), at(0.4, 0.45, 30, 42, 0.55)];
+}
+const bossFire = new WeakMap();   // 보스마다: 붙은 때와 구워 둔 그림
+function drawBossBurn(b, e) {
+  if (!window.I4BURN || !e.burn || !(e.burn.t > 0)) return;
+  const kind = bossKind(e);
+  let st = bossFire.get(e);
+  if (!st) bossFire.set(e, st = { born: b.time, last: b.time, keep: {} });
+  if (b.time - st.last > 0.25 || b.time < st.born) st.born = b.time;   // 새로 붙었다: 작게 시작한다
+  st.last = b.time;
+  if (kind === 'digger' && e.sink > 0) return;   // 모래 밑으로 들어간 동안은 몸이 안 보인다
+  const k = Math.min(1, 0.1 + (b.time - st.born) / 2) * Math.min(1, 0.08 + e.burn.t / 1.6);   // 작게 붙어 커지고, 끝날 때 사그라든다
+  let ax, ay, fires, holes;
+  if (kind === 'raid') {
+    const P = e.parts;
+    ax = 798 + Math.round(e.dx || 0); ay = P.turret.y; fires = RAID_FIRES;   // 열차 그림과 같은 밀림(dx)을 따른다(등장할 때)
+    if (e.dx > 760) return;
+    holes = ['turret', 'missile', 'gun', 'furnace'].filter((id) => !P[id].dead && (id !== 'furnace' || e.door))
+      .map((id) => ({ x: P[id].x - ax, y: P[id].y - ay, r: id === 'gun' ? 56 : 51 }));
+  } else if (kind === 'digger') {
+    const spot = I4DIGGER.spotOf(e);   // 머리가 젖혀지고 무는 동작을 약점 불빛 자리로 따라간다
+    ax = spot.x; ay = spot.y; fires = DIGGER_FIRES; holes = [{ x: 0, y: 0, r: spot.r + 16 }];
+  } else {
+    const c = seenBody(b, e);
+    ax = c.x; ay = c.y; fires = bodyFires(c); holes = [];
+  }
+  const low = PHONE || Math.abs(ctx.getTransform().a) < 1.5;
+  window.I4BURN.drawBurn(ctx, ax, ay, { fires: fires, holes: holes, clock: b.time, k: k, seed: (e.id || 0) % 97, low: low,
+    smoke: 0.9 * Math.max(0, 1 - e.burn.t / 1.6) * Math.min(1, (b.time - st.born) / 2) }, st.keep);   // 꺼질 때는 연기가 남는다
 }
 function drawLampMarks(b) {
   if (b.result) return;
   const list = b.enemies.slice();
   if (b.boss && !b.boss.dead) list.push(b.boss);
+  const placed = [];
   for (const e of list) {
     if (e.dead || !e.mark || !(e.mark.t > 0)) continue;
-    const c = seenBody(b, e);
-    if (list.some(function (o) { return o !== e && !o.dead && o.mark && o.mark.t > e.mark.t + 0.05; })) ctx.globalAlpha = clamp(e.mark.t / 5, 0.15, 0.6);
-    gearFx.drawMark(c.x, c.y, c.rw, c.rh, b.time, '#ffe39a');
+    const c = seenBody(b, e), y = c.y - c.rh;
+    let a = list.some(function (o) { return o !== e && !o.dead && o.mark && o.mark.t > e.mark.t + 0.05; }) ? clamp(e.mark.t / 5, 0.15, 0.6) : 1;
+    if (placed.some(function (q) { return Math.abs(q.x - c.x) < 56 && Math.abs(q.y - y) < 30; })) a = Math.min(a, 0.35);   // a crowd: paler
+    placed.push({ x: c.x, y: y });
+    ctx.globalAlpha = a;
+    gearFx.drawMark(c.x, y, b.time, '#ffe39a');
     ctx.globalAlpha = 1;
   }
 }
@@ -8226,7 +8414,7 @@ function drawSlowMarks(b) {
   ctx.lineWidth = 1;
   const ringed = [];
   for (const e of list) {
-    if (e.dead) continue;
+    if (e.dead || e.chillT > 0) continue;   // chilled ones already show it at their feet
     const c = seenBody(b, e), x = c.x, y = c.y + c.rh, r = (e.w || 30) * 0.45;
     if (ringed.some(function (q) { return Math.abs(q.x - x) < q.r + r && Math.abs(q.y - y) < 30; })) continue;   // a herd shares rings
     ringed.push({ x: x, y: y, r: r });
@@ -8377,7 +8565,8 @@ function drawFx() {
   ctx.globalAlpha = 1;
   for (const n of fx.nums) {
     ctx.globalAlpha = clamp(n.life / (n.total || FEEL.dmgNumberLife) * 2, 0, 1) * sandK(n.x, 0.5);   // half as buried: still readable
-    dmgText(String(n.v), Math.round(n.x), Math.round(n.y), n.group ? D.DMGNUM.huge : n.big ? D.DMGNUM.big : D.DMGNUM.size, 1 + (n.pop || 0) * D.DMGNUM.pop, n.color);
+    if (n.word) text(String(n.v), Math.round(n.x), Math.round(n.y), 24, n.color, 'center', true);   // 낱말은 숫자 글씨로는 안 읽힌다
+    else dmgText(String(n.v), Math.round(n.x), Math.round(n.y), n.group ? D.DMGNUM.huge : n.big ? D.DMGNUM.big : D.DMGNUM.size, 1 + (n.pop || 0) * D.DMGNUM.pop, n.color);
   }
   ctx.globalAlpha = 1;
 }
@@ -8387,7 +8576,7 @@ function drawOverlays(b) {
   if (wt === 'dark' && b.weather.hinder) drawDarkness(b);
   drawLampBeams(b);
   drawSlowMarks(b);
-  bossFx.drawElite(ctx, W, function (id) { const en = enemyById(id); if (!en) return null; const c = B.centerOf(en); return { x: c.x, top: c.y - en.h / 2 }; },
+  bossFx.drawElite(ctx, W, function (id) { const en = enemyById(id); if (!en || bearUp(en)) return null; const c = B.centerOf(en); return { x: c.x, top: c.y - en.h / 2 }; },
     function (x, y) { text(T('hud.elite'), x, y, 18, '#ffffff', 'center', true); });
   ctx.save(); ctx.translate(bossPan(), 0);   // screen-wide tints stay on the screen while the camera pans to a boss
   drawWaveDust();
@@ -8396,7 +8585,7 @@ function drawOverlays(b) {
   if (bossFx.flash() > 0) rect(-20, -20, W + 40, H + 40, 'rgba(255,246,228,' + (bossFx.flash() * flashMul()).toFixed(3) + ')');   // the killing blow
   ctx.restore();
   if (b.boss && bossKind(b.boss) === 'raid' && window.I4RAIDVIEW) I4RAIDVIEW.drawMarks(ctx, b, { flashK: flashMul() });
-  if (MV) MV.drawField(ctx, b, { k: flashMul(), scrap: A.img['gear_parts/barrier_broken'], flame: drawFlame, glow: drawFlameGlow, bomb: drawBomb, head: drawSpearHead, art: function (t) { return enemyAct({ type: t }); }, sheet: drawSheet });
+  if (MV) MV.drawField(ctx, b, { k: flashMul(), barrel: tossBarrel(), scrap: A.img['gear_parts/barrier_broken'], flame: drawFlame, glow: drawFlameGlow, bomb: drawBomb, head: drawSpearHead, art: function (t) { return enemyAct({ type: t }); }, sheet: drawSheet });
   if (SV) SV.draw(ctx, b, { vx: groundVx(), flame: drawFlame, glow: drawFlameGlow, embers: drawEmbers, head: drawSpearHead, body: (e) => drawEnemy(b, e) });
 }
 function drawSpearHead(x, y, ang) {
@@ -8417,6 +8606,16 @@ function drawCrosshair(b) {
   const r = clamp(dist * Math.tan(spreadDeg * DEG), 6, 160);
   const empty = h.reloadT > 0 || h.ammo[h.gun] <= 0 || h.stunT > 0;
   const col = empty ? 'rgba(255,130,110,0.95)' : 'rgba(255,255,255,0.95)';
+  const gust = b.weather.type === 'wind' && b.weather.hinder ? C.gustAt(b.time) : null, windy = !!gust && (gust.show || gust.k > 0);
+  if (windy) {
+    const at = function (w, c) {
+      ctx.strokeStyle = c; ctx.lineWidth = w;
+      if (push) { ctx.beginPath(); ctx.moveTo(mouse.x, mouse.y); ctx.lineTo(mouse.x, ay); ctx.stroke(); }
+      ctx.beginPath(); ctx.arc(mouse.x, mouse.y, padShown ? 7 : 12, 0, Math.PI * 2); ctx.stroke();
+    };
+    at(padShown ? 8 : 4, 'rgba(0,0,0,0.45)'); at(padShown ? 4 : 2, padShown ? 'rgba(207,232,255,0.85)' : 'rgba(207,232,255,0.85)');   // the white ring stays the one that aims
+    if (padShown) { ctx.fillStyle = '#cfe8ff'; ctx.beginPath(); ctx.arc(mouse.x, mouse.y, 6, 0, Math.PI * 2); ctx.fill(); }
+  }
   ctx.strokeStyle = 'rgba(0,0,0,0.6)'; ctx.lineWidth = 4;
   ctx.beginPath(); ctx.arc(mouse.x, ay, r, 0, Math.PI * 2); ctx.stroke();
   ctx.strokeStyle = col; ctx.lineWidth = 2;
@@ -8428,8 +8627,8 @@ function drawCrosshair(b) {
     ctx.lineTo(mouse.x + Math.cos(a) * (tick + reach), ay + Math.sin(a) * (tick + reach)); ctx.stroke();
   }
   rect(mouse.x - 1.5, ay - 1.5, 3, 3, col);
-  if (b.weather.type === 'wind' && b.weather.hinder && C.gustAt(b.time).show) {   // which way the wind shoves the ring
-    const d = b.weather.windDir, x = mouse.x - Math.max(r, 14) - 24, k = 0.45 + 0.55 * C.gustAt(b.time).k;
+  if (windy) {   // which way the wind shoves the ring (blinks during the warning)
+    const d = b.weather.windDir, x = mouse.x - Math.max(r, 14) - 24, k = gust.k ? 0.45 + 0.55 * gust.k : Math.floor(b.time * 8) % 2 ? 0.95 : 0.4;
     const tri = function (w, h0, h1, c) { ctx.fillStyle = c; ctx.beginPath(); ctx.moveTo(x - w, ay + d * h0); ctx.lineTo(x + w, ay + d * h0); ctx.lineTo(x, ay + d * h1); ctx.closePath(); ctx.fill(); };
     ctx.globalAlpha = k;
     rect(x - 5, ay - 13, 10, 26, 'rgba(0,0,0,0.6)'); tri(13, -1, 19, 'rgba(0,0,0,0.6)');
@@ -8440,6 +8639,28 @@ function drawCrosshair(b) {
     ctx.strokeStyle = '#ffd36b'; ctx.lineWidth = 4;
     ctx.beginPath(); ctx.arc(mouse.x, ay, r + 16, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (1 - h.reloadT / h.reloadTotal)); ctx.stroke();
   }
+  drawAmmoNote(h, g.mag, ay, r);
+}
+function drawAmmoNote(h, mag, ay, r) {
+  const loading = h.reloadT > 0, left = h.ammo[h.gun];
+  if (!loading && left > Math.ceil(mag * 0.3)) return;
+  const word = loading ? T('hud.reloadNote') : T('hud.ammoLeft').replace('{n}', left);
+  ctx.font = stFont(padShown ? 24 : 18, 900); ctx.textBaseline = 'alphabetic';
+  let x, y;
+  if (padShown) {
+    const up = Math.max(r, D.PHONE.sight) + 20 + 10;
+    ctx.textAlign = 'center';
+    x = mouse.x; y = ay - up;
+    if (y - 22 < fill.top) y = ay + up + 20;
+  } else {
+    const off = (r + 18) * 0.72;
+    ctx.textAlign = 'left';
+    x = mouse.x + off + 4; y = ay + off + 14;
+    if (x + ctx.measureText(word).width > W - 4) { ctx.textAlign = 'right'; x = mouse.x - off - 4; }
+    if (y > H - 4) y = ay - off - 4;
+  }
+  ctx.lineJoin = 'round'; ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,0.85)'; ctx.strokeText(word, x, y);
+  ctx.fillStyle = loading ? '#ffd36b' : '#ff8d6b'; ctx.fillText(word, x, y);
 }
 
 function hudWidth(str, size, small) { ctx.font = font(size, !small, small); return Math.ceil(ctx.measureText(str).width); }
@@ -8544,11 +8765,6 @@ function drawCharmList(b, charms) {
   stText(head, 34, y + 23, 14, V5C.gold, 'left', 800);
   names.forEach(function (s, i) { stText(s, 34, y + 48 + i * 23, 14, '#ffffff', 'left'); });
 }
-function killScrapEstimate(b) {
-  let planned = 0;
-  for (const sp of b.spawns) planned += C.killValueOf(sp.type);
-  return planned > 0 ? Math.round(D.ECON.killShareMax * Math.min(1, b.killedValue / planned)) : 0;
-}
 function drawTailHud(b) {
   const x = 20, y = 10, w = 320, ratio = clamp(b.wall.hp / b.wall.max, 0, 1);
   hudPlate('tail', b, x, y, w, 88);
@@ -8564,11 +8780,10 @@ function drawTailHud(b) {
   }
 }
 function drawWalletHud(b) {
-  const day = b.day + T('hud.day'), total = ' / ' + D.DAYS_TOTAL, sum = String(run.money);
+  const day = b.day + T('hud.day'), total = ' / ' + D.DAYS_TOTAL + T('hud.ofDays'), sum = String(run.money);
   const boxes = C.boxesOf(run), count = '×' + boxes;   // v0.7: seed boxes on this run
-  const kills = !dayBandUp();   // round 2 (C-r3): the day strip lies over the lower line; it comes back when the strip is gone
-  const w = Math.max(224, stWidth(sum, 40, 900) + 96), x = W - 20 - w, y = 10, right = x + w - 16;
-  hudPlate('wallet', b, x, y, w, kills ? 116 : 84, 0.6);   // round 2 (C-r4): big flyers pass behind this one, so it fades less
+  const w = Math.max(224, stWidth(sum, 40, 900) + 96, stWidth('000000', 40, 900) + 96), x = W - 20 - w, y = 10, right = x + w - 16;
+  hudPlate('wallet', b, x, y, w, 88, 0.6);   // round 2 (C-r4): big flyers pass behind this one, so it fades less
   stText(day, x + 16, y + 28, 18, '#ffffff', 'left', 900);
   stText(total, x + 16 + stWidth(day, 18, 900), y + 28, 14, HUD_SUB);
   if (boxes > 0) {   // the cargo rides on the day line: one box (the art stack when it is there) and how many
@@ -8579,14 +8794,6 @@ function drawWalletHud(b) {
   stText(sum, right, y + 74, 40, V5C.mint, 'right', 900);
   const left = right - stWidth(sum, 40, 900) - 8;
   if (!stIcon('scrap', left - 48, y + 40, 34)) stText(T('hud.money'), left, y + 70, 15, V5C.mint, 'right', 800);
-  if (!kills) return;
-  rect(x + 16, y + 86, w - 32, 1, V5C.rule);
-  const line = T('hud.killScrap').replace('{n}', b.kills).replace('{x}', killScrapEstimate(b)), at = line.indexOf(T('hud.money'));
-  const base = y + 106, tail = at < 0 ? '' : line.slice(at + T('hud.money').length).trim();
-  if (at >= 0 && stIcon('scrap', right - stWidth(tail, 14, 800) - 28, base - 14, 17)) {
-    stText(tail, right, base, 14, V5C.gold, 'right', 800);
-    stText(line.slice(0, at), right - stWidth(tail, 14, 800) - 32, base, 14, HUD_SUB, 'right');
-  } else stText(line, right, base, 14, HUD_SUB, 'right');
 }
 const diggerUp = (b) => !!b.boss && !b.boss.dead && bossKind(b.boss) === 'digger';
 function aboveLight(e) {
@@ -8625,12 +8832,14 @@ function drawNotice(b, wt) {
     stBar(W / 2 - 176, 128 - up, 352, 14, b.boss.hp / b.boss.maxHp, b.boss.flash > 0 ? '#ffffff' : '#b07ae0');
     return;
   }
-  const day = b.kind === 'elite' ? T('hud.eliteDay') : b.kind === 'boss' && !(b.boss && b.boss.dead) ? T('hud.bossDay') : '';
+  const day = b.kind === 'elite' && !b.eliteBand ? T('hud.eliteDay') : b.kind === 'boss' && !(b.boss && b.boss.dead) ? T('hud.bossDay') : '';
   const down = b.weather && b.weather.windDir > 0;
   const head = day || (wt === 'wind' ? (down ? '↓ ' : '↑ ') + T('hud.wind') : '');
-  if (!head || dayBandUp()) return;   // the day strip covers this spot and says the same
-  const sub = day || b.time >= D.WIND_HINT_SEC ? '' : down ? T('hud.windDown') : T('hud.windUp');   // the words at the start of the day, then the short name
-  const hw = stWidth(head, 16, 900), sw = sub ? stWidth(sub, 14) + 12 : 0, w = Math.max(220, hw + sw + 56), x = W / 2 - w / 2;
+  if (!head || dayBandUp() || (b.enemies || []).some((x) => x.intro > 0)) return;   // the day strip or the strong-enemy band covers this spot
+  const words = day ? '' : down ? T('hud.windDown') : T('hud.windUp');
+  const sub = b.time >= D.WIND_HINT_SEC ? '' : words;   // the words at the start of the day, then the short name
+  const hw = stWidth(head, 16, 900), sw = sub ? stWidth(sub, 14) + 12 : 0;
+  const w = Math.max(220, hw + (words ? stWidth(words, 14) + 12 : 0) + 56), x = W / 2 - w / 2;   // one width, words or not
   stBox(x, 92, w, 40, 20, V5C.panel, day ? V5C.warm : V5C.mint, 2);
   const tx = W / 2 - (hw + sw) / 2;
   stText(head, tx, 118, 16, day ? V5C.warm : '#ffffff', 'left', 900);
@@ -8656,47 +8865,54 @@ function gunPips(x, y) {
     x += g.max * 11 + 6;
   }
   for (let i = 0; i < D.GUN_LIFE.levelMax; i++) rect(x + i * 10, y + 3, 6, 6, i < g.lv ? V5C.gold : V5C.off);
-  if (low) stText(gunLowText(), x + D.GUN_LIFE.levelMax * 10 + 10, y + 11, 13, V5C.warm, 'left', 800);
+}
+function gunLowTag(x, y) {
+  const s = gunLowText();
+  if (!s) return;
+  stBox(x, y, stWidth(s, 13, 800) + 24, 22, 11, V5C.panel, V5C.warm, 2);
+  stText(s, x + 12, y + 16, 13, V5C.warm, 'left', 800);
 }
 function drawGunHud(b) {
   const h = b.hero, g = B.gunStats(b), ammo = h.ammo[h.gun], name = D.GUNS[h.gun].name;
-  const x = 20, y = 528, reloading = h.reloadT > 0, pips = !reloading && g.mag <= 24;
-  const nameW = stWidth(name, 15), low = gunLowText();
-  const cur = String(ammo), of = '/ ' + g.mag;
+  const x = 20, y = 528, reloading = h.reloadT > 0, pips = g.mag <= 24;
+  const nameW = stWidth(name, 15), cur = String(ammo), of = '/ ' + g.mag;
   const numW = stWidth(String(g.mag), 40, 900), ofW = stWidth(of, 16);   // the room for a full magazine: nothing moves while firing
   const blocks = x + 16 + Math.max(114, numW + 8 + ofW + 16);
-  const row1 = nameW + 14 + gunPipsWidth() + (low ? 10 + stWidth(low, 13, 800) : 0);
-  const row2 = reloading ? stWidth(T('hud.reloading'), 18, 800) + 16 + 150 : blocks - x - 16 + (pips ? g.mag * 12 - 3 : 0);
-  stBox(x, y, Math.max(270, row1 + 32, row2 + 32), 90, 12, V5C.panel);   // ends above the slot bar
+  const w = Math.max(270, nameW + 14 + gunPipsWidth() + 32, blocks - x + 16 + (pips ? g.mag * 12 - 3 : 0));
+  stBox(x, y, w, 90, 12, V5C.panel);   // ends above the slot bar
   stText(name, x + 16, y + 26, 15, V5C.sub);
   gunPips(x + 16 + nameW + 14, y + 15);
-  drawSkillSlot(b, x + Math.max(270, row1 + 32, row2 + 32) + 10, y);
-  if (reloading) {
-    stText(T('hud.reloading'), x + 16, y + 68, 18, V5C.gold, 'left', 800);
-    stBar(x + 32 + stWidth(T('hud.reloading'), 18, 800), y + 56, 150, 12, 1 - h.reloadT / h.reloadTotal, V5C.gold);
-    return;
-  }
-  stText(cur, x + 16, y + 72, 40, ammo > 0 ? '#ffffff' : V5C.warm, 'left', 900);
+  gunLowTag(x, y - 28);
+  drawSkillSlot(b, x + w + 10, y);
+  stText(cur, x + 16, y + 72, 40, reloading ? V5C.sub : ammo > 0 ? '#ffffff' : V5C.warm, 'left', 900);
   stText(of, x + 24 + stWidth(cur, 40, 900), y + 72, 16, V5C.sub);
-  if (pips) for (let i = 0; i < g.mag; i++) stBox(blocks + i * 12, y + 46, 9, 26, 2, i < ammo ? V5C.mint : V5C.off);
+  const done = reloading ? 1 - h.reloadT / h.reloadTotal : 0;
+  if (pips) {
+    const full = reloading ? Math.floor(done * g.mag) : ammo;
+    for (let i = 0; i < g.mag; i++) stBox(blocks + i * 12, y + 46, 9, 26, 2, i < full ? (reloading ? V5C.gold : V5C.mint) : V5C.off);
+  } else if (reloading) stBar(blocks, y + 53, x + w - 16 - blocks, 12, done, V5C.gold);
+  if (reloading) stText(T('hud.reloading'), blocks, y + 42, 13, V5C.gold, 'left', 800);
 }
 
 function drawSkillSlot(b, x, y) {
   const s = MV && MV.slot(b);
   if (!s) return;
-  MV.drawSlot(ctx, s, x, y, 90, 90, { box: stBox, icon: stIcon, key: '우클릭',
+  MV.drawSlot(ctx, s, x, y, 90, 90, { box: stBox, icon: stIcon, key: '우클릭', charged: T('battle.charged'),
+    ready: T('battle.skillReady'), secs: function (n) { return T('battle.sec').replace('{n}', n); },
     text: function (str, tx, ty, size, color) { stText(str, tx, ty, size, color, 'center', 800); } });
+  if (s.cut > 0) hudTips.push({ x: x - 3, y: y - 12, w: 96, h: 105, s: T('battle.chargedTip').replace('{p}', pct(s.cut)) });
 }
 
 function drawGunCard(b) {
-  const name = D.GUNS[b.hero.gun].name, low = gunLowText();
-  const w = Math.ceil(Math.max(150, stWidth(name, 16, 800) + 32, gunPipsWidth() + (low ? 10 + stWidth(low, 13, 800) : 0) + 32));
+  const name = D.GUNS[b.hero.gun].name;
+  const w = Math.ceil(Math.max(150, stWidth(name, 16, 800) + 32, gunPipsWidth() + 32));
   const x = fill.stickRight + 14, y = fill.bottom - 6 - 58 * fill.k;
   hudT.k = fill.k; hudT.x = x; hudT.y = y;
   ctx.save(); ctx.translate(x, y); ctx.scale(fill.k, fill.k);
   stBox(0, 0, w, 58, 12, V5C.panel);
   stText(name, 16, 24, 16, '#ffffff', 'left', 800);
   gunPips(16, 34);
+  gunLowTag(0, -28);
   ctx.restore();
   hudT.x = 0; hudT.y = 0; hudT.k = 1;
   const left = Math.round(x + w * fill.k + 8) + 'px';
@@ -8752,7 +8968,11 @@ function updateHudDom() {
   let h = '<div id="eqbar"><div class="eqrow">';
   for (let i = 0; i < run.slotCount; i++) {
     const e = eq[i];
-    if (!e) { h += '<div class="eq empty" id="eq' + i + '"><span class="eqnm">' + esc(T('equip.empty')) + '</span></div>'; continue; }
+    if (!e) {
+      h += newSeat(i) ? '<div class="eq empty new" id="eq' + i + '" title="' + esc(T('equip.slotAdded')) + '"><b class="eqnew">' + esc(T('equip.newSeat')) + '</b></div>'
+        : '<div class="eq empty" id="eq' + i + '"><span class="eqnm">' + esc(T('equip.empty')) + '</span></div>';
+      continue;
+    }
     const card = C.cardById(e.id), name = card ? card.name : e.id;
     h += '<div class="eq" id="eq' + i + '" title="' + esc(name) + '"><span class="eqseat">' + (hudGearIcon(e.id) || '<span class="tx">' + esc(name.slice(0, 2)) + '</span>') +
       '<i class="cd"></i><b class="eqsec"></b>' + (e.interval ? '<i class="eqfill"><i></i></i>' : '') + '</span>' +
@@ -8770,7 +8990,7 @@ function updateHudDom() {
       const shade = el.querySelector('.cd'), fill = el.querySelector('.eqfill i'), sec = el.querySelector('.eqsec');
       if (shade) shade.style.height = (left * 100).toFixed(1) + '%';
       if (fill) fill.style.width = ((1 - left) * 100).toFixed(1) + '%';
-      const n = e.interval >= 3 && e.timer > 0.4 ? String(Math.ceil(e.timer)) : '';
+      const n = e.interval >= 3 && e.timer > 0.4 ? T('battle.sec').replace('{n}', Math.ceil(e.timer)) : '';
       if (sec && sec.textContent !== n) sec.textContent = n;
     }
   }
@@ -8811,13 +9031,24 @@ function drawNextTicket(cx, cy, name) {
 }
 function drawBanner() {
   if (bannerT <= 0) return;
-  const K = D.CUTIN, kind = bannerKind, wait = kind === 'boss' ? K.bossWait : 0, el = Math.max(0, bannerMax - bannerT) - wait;
+  const K = D.CUTIN, kind = bannerKind, wait = kind === 'boss' ? K.bossWait : kind === 'elite' ? D.ELITE.bandAt : 0, el = Math.max(0, bannerMax - bannerT) - wait;
   if (el < 0) return;
-  if (!bannerMax || (kind !== 'day' && kind !== 'boss' && kind !== 'arrive' && kind !== 'down')) {   // plain fallback band
+  if (!bannerMax || (kind !== 'day' && kind !== 'boss' && kind !== 'arrive' && kind !== 'down' && kind !== 'elite')) {   // plain fallback band
     const a0 = clamp(bannerT / 0.5, 0, 1);
     ctx.globalAlpha = a0; rect(0, 250, W, bannerSub ? 110 : 90, 'rgba(10,13,18,0.55)');
     text(bannerText, W / 2, 310, 48, '#ffffff', 'center', true);
     if (bannerSub) text(bannerSub, W / 2, 344, 24, '#ffe7a8', 'center');
+    ctx.globalAlpha = 1; return;
+  }
+  if (kind === 'elite') {   // 화면 위쪽의 낮은 이름 띠: 선로와 적을 가리지 않는다
+    const a = clamp(el / 0.2, 0, 1) * clamp(bannerT / 0.3, 0, 1), ey = D.ELITE.bandY, eh = 80;
+    ctx.globalAlpha = a;
+    const g = ctx.createLinearGradient(300, 0, W - 300, 0);
+    g.addColorStop(0, 'rgba(120,22,22,0)'); g.addColorStop(0.25, 'rgba(120,22,22,0.9)'); g.addColorStop(0.75, 'rgba(120,22,22,0.9)'); g.addColorStop(1, 'rgba(120,22,22,0)');
+    ctx.fillStyle = g; ctx.fillRect(300, ey, W - 600, eh);
+    rect(450, ey, W - 900, 2, '#ff8a6c'); rect(450, ey + eh - 2, W - 900, 2, '#ff8a6c');
+    stText(bannerSub, W / 2, ey + 24, 16, '#ffd0c0', 'center', 500);
+    stText(bannerText, W / 2, ey + 64, 36, '#ffffff', 'center', 900);
     ctx.globalAlpha = 1; return;
   }
   const total = bannerMax - wait, ease = function (u) { return u * u * (3 - 2 * u); };
@@ -8981,7 +9212,7 @@ function drawPicture() {
   syncSideTrack();
   if (scene === 'final') syncFinalWho();
   if (overlay === 'route' && routeView) { drawRoute(); return; }   // 0.10n: the map covers the station (and the title on the very first run)
-  if (scene === 'night' || scene === 'eve') {
+  if (scene === 'night' || scene === 'eve' || scene === 'final' && !!finalResult && !!finalResult.cancelled) {
     drawStreet();
     if (scene === 'night' && !talk && run && run.night) I4NOTE.draw(D, { ctx: ctx, W: W, quiet: !!overlay, noHint: !firstStop(),
       font: function (size) { return stFont(size, 800); }, text: function (s, x, y, size, col, al) { stText(s, x, y, size, col, al, 800); },
@@ -9127,6 +9358,7 @@ function hdLayers(b, m, g) {   // the same draw order as drawWorld
   }
   if (en.some((e) => !walker(e))) add(zP, true, () => {   // hanging ones back line first, as in drawWorld
     const hang = (e) => e.kind === 'ground' && e.st === 'cling';
+    BG.drawFootDust('roof', b.zone === 'home');
     en.filter(hang).sort((p, q) => rankOf(q) - rankOf(p) || spreadOf(p).dy - spreadOf(q).dy || p.id - q.id).forEach((e) => drawEnemy(b, e));
     en.filter((e) => !walker(e) && !hang(e)).sort((p, q) => rankOf(q) - rankOf(p)).forEach((e) => drawEnemy(b, e));
   });
@@ -9134,7 +9366,7 @@ function hdLayers(b, m, g) {   // the same draw order as drawWorld
   if (!calm) add(zP, false, () => { drawArriveGhosts(); drawStatusMarks(b); drawVeils(b); drawMags(); });
   add(zC, true, () => moved(crewY, () => drawHero(b))); person();
   if (fx.spr.some((q) => q.man) || fx.cases.some((c) => c.man) || (!calm && b.bullets.some(manShot))) add(zC, false, () => { if (!calm) drawManShots(b); drawManFx(); }, false, true);   // own light (no tint), still under the gear
-  add(t3 ? zC : g.zNear + 1, true, () => { moved(bobY, () => { drawRearShield(b); if (artOf(D.ART.tailcar)) drawGearArt(b); drawTurrets(b); }); drawPlatePieces(); });
+  add(t3 ? zC : g.zNear + 1, true, () => { moved(bobY, () => { drawRearShield(b); if (artOf(D.ART.tailcar)) drawGearArt(b); }); drawPlatePieces(); });
   if (!calm && gearFx.lamplit()) { add(zP, false, () => drawLampLight(b, 2), true); out[out.length - 1].glow = true; }
   if (!calm) add(zP, false, () => {
     if (fx.wallFlash > 0) rect(D.ART.tailcarX + 8, GEO.deckY + bobY, D.ART.tailcarRearX - 8, 30, 'rgba(255,80,60,' + (fx.wallFlash * 2.5 * flashMul()).toFixed(3) + ')');
@@ -9281,7 +9513,8 @@ function hdSky(zid, noSun, tall = 0) {   // the current sky and far mountains, p
   const cam = (trainX - BG.lag()) * farPace(), off = cam * L.far * D.BG.art.farParallax;
   const zl = HD.zoneLook ? HD.zoneLook(zid) : {}, sk = zl.sky || {};
   const name = tall ? 'sky_tall' : noSun ? 'sky_nosun' : 'sky';
-  const key = zl.tunnel && !tall ? nightSkyKey(zl, zid, hz, off, t, noSun) : null;   // the title draws more onto its tall sky: always painted anew
+  const stop = tall ? null : farStopView();
+  const key = zl.tunnel && !tall ? nightSkyKey(zl, zid, hz, off, t, noSun) + (stop ? '|' + Math.round(stop.x) + ':' + stop.a.toFixed(2) : '') : null;   // the title draws more onto its tall sky: always painted anew
   if (key) {
     const kept = HD.layer(name, W, H);
     if (kept.key === key) { nightOff = off; skyNoSun = !!noSun; return kept; }
@@ -9303,6 +9536,7 @@ function hdSky(zid, noSun, tall = 0) {   // the current sky and far mountains, p
       ctx.fillStyle = gr; ctx.fillRect(0, hz - 46, W, 62);
     }   // carry the foot of the far art down to where the ground plane ends: no bright line at the horizon
     if (zoneArt) window.I4ZONE.landmark(ctx, W, hz, zid, zoneDay(), zoneNth(zid), off, t, far || [0.55, 0.46, 0.4], run.seed + ':' + zoneDay(), !!hdFog[hdKey(zid)], hdFog[hdKey(zid)]);
+    if (zoneArt && stop) window.I4ZONE.farTower(ctx, hz, stop, t, far || [0.55, 0.46, 0.4], hdFog[hdKey(zid)]);
   }));
   made.key = key;
   return made;
@@ -9374,21 +9608,20 @@ function hdDustSky(d, hz, t) {
     ctx.fillRect(Math.round(x / 2) * 2, Math.round(y / 2) * 2, Math.round(len / 2) * 2, 2); ctx.fillRect(Math.round((x + len * 0.3) / 2) * 2, Math.round(y / 2) * 2 + 2, Math.round(len * 0.25) * 2, 2);
   }
 }
-const hdDmg = { stage: 0, c: null };
-function hdDamage(tb) {   // the damage pieces of drawCarArt, gathered once per stage in tail-picture coordinates
+const hdDmg = new WeakMap();
+function hdDamage(tb) {
   const ratio = battle ? clamp(battle.wall.hp / battle.wall.max, 0, 1) : 1;
   let stage = 0;
   for (const at of D.ART.damageAt) if (ratio < at) stage++;
-  if (stage !== hdDmg.stage) {
-    hdDmg.stage = stage; hdDmg.c = null;
-    if (stage > 0 && A.dmg && A.dmg[stage]) {
-      const c = document.createElement('canvas'); c.width = tb.img.width; c.height = tb.img.height;
-      const x = c.getContext('2d');
-      for (const d of A.dmg[stage]) { const im = A.pieces[d.piece]; if (im) x.drawImage(im, d.x, d.y); }
-      hdDmg.c = c;
-    }
+  if (!(stage > 0 && A.dmg && A.dmg[stage])) return null;
+  let byStage = hdDmg.get(tb.img);
+  if (!byStage) hdDmg.set(tb.img, byStage = []);
+  if (!byStage[stage]) {
+    const c = byStage[stage] = document.createElement('canvas'); c.width = tb.img.width; c.height = tb.img.height;
+    const x = c.getContext('2d');
+    for (const d of A.dmg[stage]) { const im = A.pieces[d.piece]; if (im) x.drawImage(im, d.x, d.y); }
   }
-  return hdDmg.c;
+  return byStage[stage];
 }
 const hdFog = {}, hdFar = {};
 const HD_SKY = { feather: 40, puffs: true, orbX: 0.17, orbY: 0.84, orbTint: '#ffb066' };   // the sun sinks behind the far hills, on the side the 3D light comes from
@@ -9582,7 +9815,6 @@ window.I4GAME = {
     const tip = function (who) { const t = drawnTip.get(who); return t ? { x: t.x, y: t.y, a: t.a } : null; };
     return { flashes: fx.spr.filter(function (q) { return q.muzzle; }).map(function (q) { return { kind: q.muzzle, x: q.x, y: q.y, a: q.a, t: q.t }; }),
       hero: tip('hero'), comps: battle ? battle.comps.map(function (c) { return { type: c.type, tip: tip(c) }; }) : [],
-      turrets: battle ? (battle.turrets || []).map(function (t) { return yardArtMuzzle(t); }) : [],
       rounds: battle ? battle.bullets.filter(function (u) { return u._by && u._dx != null; }).map(function (u) { return { who: u.owner, x: u._ox + u._dx, y: u._oy + u._dy, a: u._way + u._da }; }) : [] };
   },
   headAngle: function (id) { return Math.round(headState(id).a * 180 / Math.PI); },   // read-only, for checking that gun heads do not shake
@@ -9627,6 +9859,7 @@ window.I4GAME = {
 };
 
 const BOOT_FILES = 400;   // about how many files the first load asks for (only the bar uses it)
+const BOOT_PICS_WAIT = 60000;   // how long the title, station and small-people pictures are waited for before the game starts without them
 function bootBar(k) {
   const el = document.getElementById('bootBar');
   if (el && el.style) el.style.width = Math.round(Math.min(1, k) * 100) + '%';
@@ -9726,10 +9959,12 @@ async function boot() {
   D.ART.v76.plain = D.ART.v76.plain.concat(GEAR_PARTS);
   try { await loadArt(D, artOn); } catch (e) { console.warn('[art] loader failed: ' + e); A.on = false; }
   const sets = [];
-  if (A.on && SMALL_ON) sets.push((async function () { try { await loadSmall('assets/small/', '?v=pose2b'); smallRulePoints(); } catch (e) { console.warn('[small] pictures failed, older ones stay: ' + e); } })());
+  if (A.on && SMALL_ON) sets.push((async function () { try { await loadSmall('assets/small/', '?v=pose4'); smallRulePoints(); } catch (e) { console.warn('[small] pictures failed, older ones stay: ' + e); } })());
   if (artOn) sets.push((async function () { try { await loadTitleArt(); } catch (e) { console.warn('[title] pictures failed: ' + e); TITA.on = false; TITA.ui = false; } })());
   if (artOn) sets.push((async function () { try { await loadHubArt(); } catch (e) { console.warn('[hub] pictures failed, grey stand-in stays: ' + e); S3ART.rooms = {}; HUBA.on = false; HUB_RAIL = D.HUB.floorY + 51; } })());   // v0.7.7b
-  await Promise.all(sets);
+  let giveUp = 0;
+  await Promise.race([Promise.all(sets), new Promise(function (r) { giveUp = setTimeout(r, BOOT_PICS_WAIT); })]);
+  clearTimeout(giveUp);
   try {
     if (artOn && A.on && artOf(D.ART.tailcar)) RAIL_Y = D.railTopY();   // v0.7.5: the rail head touches the wheel rims of the car picture
     BG.init(ctx, D, RAIL_Y);

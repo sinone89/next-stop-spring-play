@@ -18,9 +18,12 @@ function disc(c, x, y, r, col) {   // a blocky disc
 }
 function noise(a, b) { const s = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return s - Math.floor(s); }
 import { planBoom, drawBoom, prewarm, ride, KINDS } from './fxboom.js';
-import { drawStream, warmStream } from './fxflame.js?v=0.18';
-import './fxfire.js?v=0.18';   // 이그네아의 바닥 불(window.I4FIRE, skillview.js 가 쓴다)
+import { airWave } from './fxstatus.js?v=0.19';
+import { drawStream, warmStream } from './fxflame.js?v=0.19';
+import './fxfire.js?v=0.19';   // 이그네아의 바닥 불(window.I4FIRE, skillview.js 가 쓴다)
+import './fxburn.js?v=0.19';   // 보스 몸에 붙은 불(window.I4BURN, game.js 가 쓴다)
 import { dotsOf, widthOf, heightOf, put, putPart } from './dots.js';
+import { SHOT_SCALE, ringed, ringedPic, shotStreak } from './shotlook.js?v=0.19';
 export function markHalf(rw, rh) { return Math.max(14, Math.min(40, Math.round(Math.max(rw, rh)) + 4)); }
 
 export function createGearFx(h) {
@@ -273,18 +276,12 @@ export function createGearFx(h) {
     ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.drawImage(beamPad, x0, y0, beamPad.width / k, beamPad.height / k); ctx.restore();
   }
   function lamplit() { return h.spot('marker') ? marked() : null; }   // the enemy the light falls on
-  function drawMark(x, y, rw, rh, time, col) {
-    const half = markHalf(rw, rh) + Math.round(Math.sin(time * 6) * 2), arm = Math.max(6, Math.round(half * 0.4));
-    const cx = Math.round(x), cy = Math.round(y);
-    [[1, 'rgba(30,20,24,0.7)'], [0, col]].forEach(function (k) {   // a dark 1px edge first, then the 3px bracket
-      ctx.fillStyle = k[1];
-      const o = k[0];
-      [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(function (d) {
-        const px = cx + d[0] * half, py = cy + d[1] * half;
-        ctx.fillRect((d[0] < 0 ? px : px - arm) - o, (d[1] < 0 ? py : py - 3) - o, arm + 2 * o, 3 + 2 * o);
-        ctx.fillRect((d[0] < 0 ? px : px - 3) - o, (d[1] < 0 ? py : py - arm) - o, 3 + 2 * o, arm + 2 * o);
-      });
-    });
+  function drawMark(x, y, time, col) {
+    const cx = Math.round(x), cy = Math.round(y - 6 - Math.abs(Math.sin(time * 4)) * 3);
+    ctx.beginPath(); ctx.moveTo(cx - 8, cy - 11); ctx.lineTo(cx + 8, cy - 11); ctx.lineTo(cx, cy); ctx.closePath();
+    ctx.lineJoin = 'miter'; ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(30,20,24,0.85)'; ctx.stroke();
+    ctx.fillStyle = col; ctx.fill();
+    ctx.fillStyle = '#ffffff'; ctx.fillRect(cx - 4, cy - 10, 8, 2);
   }
 
   let pad = null;
@@ -316,7 +313,6 @@ export function createGearFx(h) {
     if (!flame.end) flame.end = aim;
     else flame.end = { x: flame.end.x + (aim.x - flame.end.x) * 0.3, y: flame.end.y + (aim.y - flame.end.y) * 0.3, ground: aim.ground };
     const E = flame.end, reach = Math.hypot(E.x - m.x, E.y - m.y), c1x = m.x + ux * reach * 0.55, c1y = m.y + uy * reach * 0.55;
-    const at = function (u) { const v = 1 - u; return { x: v * v * m.x + 2 * v * u * c1x + u * u * E.x, y: v * v * m.y + 2 * v * u * c1y + u * u * E.y }; };
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
     const gr = ctx.createRadialGradient(m.x, m.y, 4, m.x, m.y, 90);
@@ -326,17 +322,6 @@ export function createGearFx(h) {
     ctx.beginPath(); ctx.ellipse(E.x - ux * reach * 0.25, D.FIELD.groundY - 3, reach * 0.42, 9, 0, 0, Math.PI * 2); ctx.fill();   // the floor below lights up
     ctx.restore();
     drawStream(ctx, { m: m, c: { x: c1x, y: c1y }, e: E, clock: clock, grow: grow, fade: fade, drift: h.groundVx(), coarse: h.coarse, W: D.SCREEN.W, H: D.SCREEN.H, noise: noise, vnoise: vnoise });
-    for (let i = 0; i < 16; i++) {   // sparks: short streaks thrown along the jet, falling away from it
-      const sp = 1.4 + noise(i, 5), u = (noise(i, 3) + clock * sp) % 1, k = noise(i, Math.floor(clock * sp + noise(i, 3))) - 0.5;
-      if (u > grow) continue;
-      const p = at(u), side = k * (26 + u * 90), x = p.x - uy * side, y = p.y + ux * side - u * 12;
-      ctx.globalAlpha = fade * (1 - u * 0.7);
-      for (let j = 0; j < 4; j++) {
-        ctx.fillStyle = j < 2 ? (i % 3 ? '#ffd45a' : '#fffbe2') : '#f36f1e';
-        ctx.fillRect(Math.round((x - ux * j) * 2) / 2, Math.round((y - uy * j) * 2) / 2, 1, 1);
-      }
-    }
-    ctx.globalAlpha = 1;
   }
 
   function ropeLine(x0, y0, x1, y1, sag, taut, run) {
@@ -444,31 +429,16 @@ export function createGearFx(h) {
     }
     ctx.globalAlpha = 1;
   }
-  const HORN = { mouth: 18, max: 124, grow: 0.42, gap: 46 };   // half heights and the spacing of the three bows (px)
-  function soundFront(x0, yc, half, bulge, wide, alpha) {
-    const ground = D.FIELD.groundY;
-    for (let y = snap(yc - half); y <= Math.min(ground - 4, yc + half); y += PX) {
-      const u = (y - yc) / half;
-      const x = snap(x0 - bulge * u * u), a = alpha * (1 - 0.55 * u * u * u * u);   // only the very ends fade
-      ctx.globalAlpha = a * 0.7; ctx.fillStyle = '#4a2c22'; ctx.fillRect(x - PX, y, PX, PX); ctx.fillRect(x + wide, y, PX, PX);
-      ctx.globalAlpha = a * 0.65; ctx.fillStyle = '#aa956f'; ctx.fillRect(x, y, wide, PX);
-      if (Math.abs(u) < 0.86 || Math.floor(y / PX) % 3) {
-        ctx.globalAlpha = a; ctx.fillStyle = '#ffeec4'; ctx.fillRect(x + Math.max(0, wide - PX), y, PX, PX);
-      }
-    }
-    ctx.globalAlpha = 1;
-  }
+  const HORN = { mouth: 18, max: 250, gap: 40 };   // half height at the mouth and fully open, and the spacing of the echoes (px)
   function drawKnocks() {
     for (const k of knocks) {
-      const q = k.t / k.life, c = h.center(k.e), x = c.x - (k.e.w || 60) / 2, y = c.y;
+      const q = k.t / k.life, c = h.center(k.e), x = c.x - (k.e.w || 60) / 2, y = c.y, tall = Math.min(70, (k.e.h || 50) * 0.8);
       ctx.globalAlpha = 1 - q * q;
-      const r = 10 + q * 20;
-      for (let pass = 0; pass < 2; pass++) {
-        ctx.fillStyle = pass ? '#fff6d0' : '#2a1712';
-        for (let a = -1; a <= 1; a += 2 / r) {
-          const px = snap(x + 10 - Math.cos(a) * r), py = snap(y + Math.sin(a) * r), thick = Math.abs(a) < 0.55 ? PX * 3 : PX * 2;
-          if (pass) ctx.fillRect(px, py, thick, PX); else ctx.fillRect(px - PX, py - PX, thick + PX * 2, PX * 3);
-        }
+      for (let i = 0; i < 7; i++) {
+        const px = snap(x + 6 + noise(i, k.e.id + 5) * 16 + q * (26 + noise(i, k.e.id) * 34)), py = snap(y + (noise(i, k.e.id + 9) - 0.5) * tall);
+        const len = PX * (2 + Math.floor(noise(i, k.e.id + 2) * 4 * (1 - q)));
+        ctx.fillStyle = i % 3 ? '#f1ddb4' : '#fff6d0';
+        ctx.fillRect(px - len, py, len, PX);
       }
     }
     ctx.globalAlpha = 1;
@@ -516,12 +486,12 @@ export function createGearFx(h) {
       for (let k = 0; k < 3; k++) {
         const rr = r - k * HORN.gap;
         if (rr <= 0) break;
-        const hk = Math.min(HORN.max, HORN.mouth + rr * HORN.grow), thin = 1 - 0.4 * (hk - HORN.mouth) / (HORN.max - HORN.mouth);
-        soundFront(g.x - k * HORN.gap, mouth, hk, Math.min(rr, hk * 0.5), k ? PX * 2 : PX * 3, (1 - k * 0.26) * thin * (0.45 + 0.55 * far));
+        const open = Math.min(1, rr / 420), up = Math.min(HORN.mouth + open * (HORN.max - HORN.mouth), ground - 4 - mouth);   // same height above and below the mouth
+        airWave(ctx, g.x - k * HORN.gap, mouth, up, up, Math.min(rr, up * 0.3), k ? 26 : 56, (k ? 0.55 - k * 0.14 : 1) * (1 - 0.4 * open) * (0.45 + 0.55 * far), clock + k);
       }
-      if (r > 110 && r < 420) for (let k = 0; k < 3; k++) {   // ripples still leaving the trumpet mouth, after the bows are gone
-        const at = (clock * 190 + k * 24) % 72;
-        soundFront(g.x0 + 4 + at, mouth, HORN.mouth + at * 0.35, 4 + at * 0.14, PX, (1 - at / 80) * 0.75 * (1 - r / 900));
+      if (r > 110 && r < 420) for (let k = 0; k < 2; k++) {   // ripples still leaving the trumpet mouth, after the front is gone
+        const at = (clock * 190 + k * 36) % 72;
+        airWave(ctx, g.x0 + 6 + at, mouth, HORN.mouth + at * 0.35, HORN.mouth + at * 0.35, 4 + at * 0.14, 14, (1 - at / 80) * 0.6 * (1 - r / 500), clock);
       }
     }
     drawKnocks();
@@ -535,7 +505,7 @@ export function createGearFx(h) {
   }
   function drawLob(kind, key, x, y, u) {
     if (kind === 'barrier') return true;   // fix-4 (5): the wall does not fly; it is drawn coming out of the press (game.js drawIncomingPlate)
-    if (kind === 'grenade') {
+    if (kind === 'grenade' || kind === 'fuelcan') {
       let t = trails.get(key);
       if (!t) { t = []; trails.set(key, t); }
       if (!t.length || clock - t[t.length - 1].at >= 0.03) t.push({ x: x, y: y, at: clock, seed: t.length * 3 + Math.floor(x) });
@@ -544,18 +514,19 @@ export function createGearFx(h) {
         const age = clock - p.at, k = age / TRAIL, r = 5 + k * 9;
         return [p.x - 6 + vx * age * 0.9, p.y - k * 6, r, r * 0.9, ramp01(k * 1.3 - 0.3), ramp01(k * 1.4 - 0.5), p.seed];
       });
-      paintSmoke(list, 0.85, POWDER);
-      heatGlow(x, y, 26, 0.6 + 0.2 * Math.sin(clock * 40), '255,150,60');   // the shell keeps its size; the hot light round it is what the eye follows
+      if (kind === 'grenade') paintSmoke(list, 0.85, POWDER);
+      shotStreak(ctx, t, clock, 0.2, kind === 'grenade' ? 9 : 12);
+      heatGlow(x, y, kind === 'grenade' ? 30 : 36, 0.55, '255,190,80');
     }
     const sheet = img(kind === 'grenade' ? 'grenade_shell' : '');
-    if (sheet) { const w = heightOf(sheet), f = Math.floor(clock * 10) % 4; putPart(ctx, lit(sheet), f * w, 0, w, w, Math.round(x - w / 2), Math.round(y - w / 2)); return true; }
+    if (sheet) { const w = heightOf(sheet), f = Math.floor(clock * 10) % 4, big = ringedPic(lit(sheet), SHOT_SCALE.grenade, f * w, 0, w, w); put(ctx, big, Math.round(x - widthOf(big) / 2), Math.round(y - heightOf(big) / 2)); return true; }
     const L = LOOSE[kind], pic = L && img(L[0]);
     if (!pic) return false;
     if (kind === 'fuelcan') { drawTumblingCan(pic, L, x, y, u * 4.2); return true; }
     ctx.save(); ctx.translate(Math.round(x), Math.round(y)); put(ctx, pic, -L[1], -L[2]); ctx.restore();
     return true;
   }
-  let canCv = null;
+  let canCv = null, canBig = null;
   function drawTumblingCan(pic, L, x, y, turn) {
     const n = dotsOf(pic);
     if (!canCv || canCv.width !== CAN.size * n) { canCv = document.createElement('canvas'); canCv.width = canCv.height = CAN.size * n; }
@@ -573,7 +544,8 @@ export function createGearFx(h) {
       c.fillStyle = CAN.shade; c.fillRect(Math.max(0, edge + CAN.band), row, CAN.size, PX);
     }
     c.restore();
-    put(ctx, Object.assign(canCv, { dots: n }), Math.round(x) - mid, Math.round(y) - mid);
+    canBig = ringed(canBig, Object.assign(canCv, { dots: n }), SHOT_SCALE.fuelcan, 0, 0, CAN.size, CAN.size);
+    put(ctx, canBig, Math.round(x - widthOf(canBig) / 2), Math.round(y - heightOf(canBig) / 2));
   }
 
   const VENT = [[[242, 247, 248], [198, 212, 219], [142, 158, 172]], [[196, 206, 212], [156, 168, 178], [112, 122, 138]]];
@@ -653,24 +625,72 @@ export function createGearFx(h) {
     for (const e of booms) if (e.t >= 0) drawBoom(ctx, e.plan, e.t, o);
   }
 
-  const CONTACT = { hit: { life: 0.16, r: 17 }, break: { life: 0.26, r: 30 }, up: { life: 0.3, r: 0, wait: 0.2 } };   // `wait`: a new plate slides in for 0.2 s first
+  const CONTACT = { hit: { life: 0.5 }, break: { life: 0.62 }, up: { life: 0.3, wait: 0.2 } };   // `wait`: a new plate slides in for 0.2 s first
   function contact(kind, x, y) {
     const c = CONTACT[kind];
     if (!c) return;
     if (kind === 'hit') {   // several mouths on one plate: one spark at a time, never twice on the same dot
       if (fenceQuiet > 0) return;
-      fenceQuiet = 0.22; y += [-16, 8, -4, 18][fenceN++ % 4];
+      fenceQuiet = 0.22; y += [-16, 8, -4, 18][fenceN++ % 4] + rand(-5, 5);
     }
-    contacts.push({ kind: kind, x: x, y: y, t: -(c.wait || 0), life: c.life, r: c.r });
+    contacts.push({ kind: kind, x: x, y: y, t: -(c.wait || 0), life: c.life, bits: kind === 'up' ? null : hitBits(kind === 'break') });
     if (contacts.length > 6) contacts.shift();
   }
-  function star(x, y, r, col, width) {
-    ctx.strokeStyle = col; ctx.lineWidth = width; ctx.beginPath();
-    for (let i = 0; i < 8; i++) {
-      const a = 0.3 + i * Math.PI / 4, L = i % 2 ? r * 0.6 : r;
-      ctx.moveTo(x + Math.cos(a) * r * 0.3, y + Math.sin(a) * r * 0.3); ctx.lineTo(x + Math.cos(a) * L, y + Math.sin(a) * L);
+  function rand(a, b) { return a + Math.random() * (b - a); }
+  const CHIPS = [[[-2, -1], [-1, -1], [0, -1], [-1, 0], [0, 0], [1, 0]], [[0, -2], [0, -1], [-1, 0], [0, 0], [1, 0], [1, 1]], [[-1, -1], [0, -1], [-1, 0], [0, 0], [0, 1], [1, 1]], [[-2, 0], [-1, 0], [0, 0], [1, 0], [0, -1], [1, -1], [1, -2]]];
+  function hitBits(big) {
+    const sparks = [], chips = [], aim = rand(-0.7, 0.1);   // each blow's spray leans its own way (0 = toward the enemy, minus = up)
+    for (let i = 0, n = (big ? 12 : 6) + (Math.random() * 3 | 0); i < n; i++) {
+      const a = aim + rand(-0.85, 0.85), v = rand(100, big ? 320 : 260);
+      sparks.push({ vx: Math.cos(a) * v, vy: Math.sin(a) * v, y0: rand(-4, 4), life: rand(0.12, 0.3), fat: i % 3 === 0 });
     }
-    ctx.stroke();
+    for (let i = 0, n = (big ? 4 : 2) + (Math.random() * 2 | 0); i < n; i++) {
+      chips.push({ vx: rand(14, 105), vy: rand(-140, -30), y0: rand(-9, 9), shape: CHIPS[Math.random() * CHIPS.length | 0], spin: Math.random() * 4 | 0, turn: rand(9, 16), life: rand(0.34, big ? 0.6 : 0.48) });
+    }
+    return { sparks: sparks, chips: chips };
+  }
+  function jolt() {
+    let d = 0;
+    for (const c of contacts) {
+      if (c.kind === 'hit' && c.t >= 0 && c.t < 0.05) d = Math.min(d, -PX);
+      if (c.kind === 'break' && c.t >= 0 && c.t < 0.1) return c.t < 0.05 ? -2 * PX : PX;
+    }
+    return d;
+  }
+  function struck(c, soft) {
+    const t = c.t;
+    for (const q of c.bits.chips) {
+      if (t >= q.life) continue;
+      const x = snap(c.x + q.vx * t), y = snap(c.y + q.y0 + q.vy * t + 450 * t * t);
+      const turn = (q.spin + Math.floor(t * q.turn)) % 4;   // it tumbles a quarter turn at a time, so it stays on the dot grid
+      const cells = q.shape.map(function (p) { return turn === 0 ? p : turn === 1 ? [-p[1], p[0]] : turn === 2 ? [-p[0], -p[1]] : [p[1], -p[0]]; });
+      let top = cells[0];
+      for (const p of cells) if (p[1] < top[1] || (p[1] === top[1] && p[0] < top[0])) top = p;
+      ctx.globalAlpha = Math.min(1, (q.life - t) / 0.1);
+      ctx.fillStyle = '#241a16';   // a dark edge below and to the right only: a solid bit, not a framed box
+      for (const p of cells) ctx.fillRect(x + p[0] * PX + PX, y + p[1] * PX + PX, PX, PX);
+      ctx.fillStyle = '#9c967e';
+      for (const p of cells) ctx.fillRect(x + p[0] * PX, y + p[1] * PX, PX, PX);
+      ctx.fillStyle = '#efe8c6';   // the upper face catches the light
+      for (const p of cells) if (p[1] === top[1]) ctx.fillRect(x + p[0] * PX, y + p[1] * PX, PX, PX);
+    }
+    for (const s of c.bits.sparks) {
+      const k = t / s.life;
+      if (k >= 1) continue;
+      ctx.globalAlpha = (k < 0.7 ? 1 : 0.65) * soft;
+      for (let i = 3; i >= 0; i--) {   // the tail first, the hot head on top: a short streak along its own path
+        const u = Math.max(0, t - i * 0.015), x = snap(c.x + s.vx * u), y = snap(c.y + s.y0 + s.vy * u + 260 * u * u), size = i === 0 && s.fat && k < 0.45 ? PX * 2 : PX;
+        if (i === 0) { ctx.fillStyle = '#3a1c14'; ctx.fillRect(x + PX, y + PX, size, size); }
+        ctx.fillStyle = i === 0 ? (k < 0.45 ? '#fff6d0' : '#ffd24a') : i === 1 ? '#ffb23c' : i === 2 ? '#f07c2a' : '#b8461f';
+        ctx.fillRect(x, y, size, size);
+      }
+    }
+    if (t < 0.05) {   // the bite of the blow: a ragged hot fleck where it landed
+      const x = snap(c.x), y = snap(c.y);
+      ctx.globalAlpha = soft;
+      ctx.fillStyle = '#ff9a3c'; ctx.fillRect(x - PX * 2, y - PX, PX * 4, PX * 2); ctx.fillRect(x, y - PX * 3, PX, PX * 2); ctx.fillRect(x - PX, y + PX, PX * 2, PX);
+      ctx.fillStyle = '#fff6d0'; ctx.fillRect(x - PX, y - PX, PX * 2, PX * 2);
+    }
   }
   function drawContacts() {
     const f = h.flashMul(), soft = f >= 1 ? 1 : 0.65;
@@ -687,14 +707,7 @@ export function createGearFx(h) {
           ctx.fillStyle = '#d8cbb0'; ctx.fillRect(snap(x), snap(y), size, size);
         }
         ctx.globalAlpha = (1 - k) * soft; ctx.fillStyle = '#fff6d0'; ctx.fillRect(snap(c.x - 32 + 24 * k), snap(c.y - 37), 12, PX);
-      } else {   // metal struck: a spark star on the outer face and the face ringing
-        const r = c.r * (0.6 + 0.4 * k);
-        ctx.globalAlpha = (1 - k * k) * soft;
-        star(c.x, c.y, r, 'rgba(40,24,20,0.8)', 5);
-        star(c.x, c.y, r, '#ffe39a', 2.5);
-        ctx.fillStyle = '#ffffff'; ctx.fillRect(snap(c.x) - PX * 2, snap(c.y) - PX * 2, PX * 4, PX * 4);
-        ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(c.x, c.y, r * 0.5 + 8 * k, r + 16 * k, 0, -1.1, 1.1); ctx.stroke();
-      }
+      } else struck(c, soft);
       ctx.restore();
     }
     if (welding && weldAt) {   // the arc where the welder touches: a flickering blue-white point and the hot seam beside it
@@ -722,7 +735,7 @@ export function createGearFx(h) {
     booms = booms.filter(function (e) { return e.t < e.life; });
     for (const k of knocks) k.t += dt;
     knocks = knocks.filter(function (k) { return k.t < k.life && !k.e.dead; });
-    if (puffs.length) { const vx = h.groundVx(); for (const p of puffs) { p.t += dt; p.x += vx * dt * 0.9; } puffs = puffs.filter(function (p) { return p.t < p.life; }); }
+    if (puffs.length) { const vx = h.groundVx(); for (const p of puffs) { p.t += dt; p.x += vx * dt * 0.9 + 70 * Math.max(0, 1 - p.t / p.life) * dt; } puffs = puffs.filter(function (p) { return p.t < p.life; }); }
     if (flame) { flame.t -= dt; if (flame.t <= 0) flame = null; }
     const b = h.battle();
     if (!b) return;
@@ -965,7 +978,7 @@ export function createGearFx(h) {
 
   const api = { reset: reset, update: update, drawLit: drawLit, rim: rim, lit: lit, drawMount: drawMount, drawBox: drawBox, drawWelder: drawWelder, drawLamp: drawLamp,
                 drawBeam: drawBeam, lamplit: lamplit, drawMark: drawMark, spray: spray, drawFlame: drawFlame, drawRope: drawRope, drawRopeFront: drawRopeFront, drawDart: drawDart, hasRope: hasRope, drawGusts: drawGusts, drawLob: drawLob, boom: boom, drawScorch: drawScorch, drawBooms: drawBooms,
-                muzzleTime: muzzleTime, drawMuzzle: drawMuzzle, drawLeak: drawLeak, contact: contact, drawContacts: drawContacts };
+                muzzleTime: muzzleTime, drawMuzzle: drawMuzzle, drawLeak: drawLeak, contact: contact, drawContacts: drawContacts, jolt: jolt };
   Object.keys(api).forEach(function (k) { const f = api[k]; api[k] = function () { ctx = h.ctx(); return f.apply(null, arguments); }; });
   return api;
 }

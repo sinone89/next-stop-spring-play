@@ -1,6 +1,6 @@
-import { treeSprite } from './hd3dwarm.js?v=0.18';
-import { drawDustCloud, dustSize } from './dustpic.js?v=0.18';
-import { loadPic, loadData } from './load.js?v=0.18';
+import { treeSprite } from './hd3dwarm.js?v=0.19';
+import { drawDustCloud, dustSize } from './dustpic.js?v=0.19';
+import { loadPic, loadData } from './load.js?v=0.19';
 import { SIDE as SW, setSideTrack, trackRange } from './sidetrack.js';
 
 const W = 1280, H = 720;
@@ -1256,6 +1256,7 @@ function puff(x, y, r, life, fs, opt) {
   puffs.push(Object.assign({ x, y, r, n: (puffN = (puffN + 1) % 3), life, max: life, fs, vx: 0, vy: -6, grow: 10, col: [150, 140, 128], a: 0.55, swirl: 0 }, opt || {}));
 }
 export function footDust(x, y, row, share) { puff(x, y, 2 + FXR() * 2, 0.32 + FXR() * 0.15, share || sAt(y), { foot: row || 0 }); }
+export function roofDust(x, y) { puff(x, y, 2 + FXR() * 2, 0.32 + FXR() * 0.15, 0, { foot: 'roof' }); }
 const FOOT_DUST = [178, 142, 112];
 export function drawFootDust(row, strong) {
   const was = ctx.globalAlpha;

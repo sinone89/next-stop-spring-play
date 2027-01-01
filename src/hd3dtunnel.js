@@ -1,4 +1,4 @@
-import * as ART from './hd3dart.js?v=0.18';
+import * as ART from './hd3dart.js?v=0.19';
 
 export const BAY = 420, SHEET = 12, CY = -60, FLOOR = 600;
 const SHEETS = {

@@ -42,6 +42,10 @@
 
   S3.bandFaceSy = function (face, h) { return face ? Math.max(0, face[1] + face[3] + 8 - h) : 0; };
 
+  S3.lineFor = function (line, who) {
+    if (who === 'hordea') return line.text;
+    return (line.by && line.by[who]) || line.plain || line.text;
+  };
   S3.makeTalk = function (id, lines) {
     return { id: id, lines: lines, i: 0, chars: 0, lineT: 0, done: false, finished: false, skipped: false, exprChangeT: -1, lastExpr: lines.length ? lines[0].expr : 'neutral' };
   };
@@ -56,6 +60,47 @@
     }
   };
   S3.talkShown = function (t) { return S3.talkLine(t).text.slice(0, Math.floor(t.chars)); };
+  S3.talkWrap = function (text, maxW, measure) {
+    const out = [];
+    let at = 0;
+    text.split('\n').forEach(function (para) {
+      const words = [];
+      const re = /[^ ]+/g;
+      let m;
+      while ((m = re.exec(para))) {
+        let from = m.index;
+        while (from < m.index + m[0].length) {
+          let to = m.index + m[0].length;
+          while (to > from + 1 && measure(para.slice(from, to)) > maxW) to--;
+          words.push([from, to]); from = to;
+        }
+      }
+      const width = function (i, j) { return measure(para.slice(words[i][0], words[j - 1][1])); };
+      const n = words.length;
+      let k = 0;
+      for (let i = 0; i < n; k++) { let j = i + 1; while (j < n && width(i, j + 1) <= maxW) j++; i = j; }
+      if (k > 1) {
+        const even = width(0, n) / k, stop = maxW * 0.35, comma = maxW * 0.2;
+        const best = [{ cost: 0, cut: [] }];   // best[i] = the cheapest way to set the first i words
+        for (let line = 1; line <= k; line++) {
+          const next = [];
+          for (let j = line; j <= n; j++) for (let i = line - 1; i < j; i++) {
+            if (!best[i] || width(i, j) > maxW) continue;
+            const end = para.charAt(words[j - 1][1] - 1);
+            let cost = best[i].cost + Math.pow(width(i, j) - even, 2);
+            if (j < n && '.?!…'.indexOf(end) >= 0) cost -= stop * stop / 2;
+            else if (j < n && end === ',') cost -= comma * comma / 2;
+            if (j === n && j - i === 1) cost += maxW * maxW / 4;   // a lone word on the last line
+            if (!next[j] || cost < next[j].cost) next[j] = { cost: cost, cut: best[i].cut.concat([[i, j]]) };
+          }
+          best.length = 0; next.forEach(function (v, j) { best[j] = v; });
+        }
+        best[n].cut.forEach(function (c) { out.push([at + words[c[0]][0], at + words[c[1] - 1][1]]); });
+      } else out.push(n ? [at + words[0][0], at + words[n - 1][1]] : [at, at]);
+      at += para.length + 1;
+    });
+    return out;
+  };
   S3.talkAdvance = function (t) {
     if (t.finished) return 'end';
     if (!t.done) { t.chars = S3.talkLine(t).text.length; t.done = true; return 'full'; }

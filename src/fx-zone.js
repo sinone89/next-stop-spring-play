@@ -334,6 +334,19 @@
     return { id, x, y, w, h };
   }
 
+  function farTower(c, hz, at, t, haze, air = haze) {
+    const im = art('tower', haze, air);
+    if (!im) return null;
+    const w = Math.round(im.width * at.s), h = Math.round(im.height * at.s), x = Math.round(at.x), y = Math.round(hz + 4 - h);
+    const smooth = c.imageSmoothingEnabled, alpha = c.globalAlpha;
+    c.imageSmoothingEnabled = false; c.globalAlpha = at.a;
+    c.drawImage(im, x, y, w, h);
+    c.globalAlpha = at.a * (0.6 + 0.4 * Math.sin(t * 2.4)); c.fillStyle = '#ffd590';   // one warm lamp, so the eye finds it
+    c.fillRect(x + Math.round(31 * at.s), y + Math.round(9 * at.s), 3, 3);
+    c.imageSmoothingEnabled = smooth; c.globalAlpha = alpha;
+    return { x, y, w, h };
+  }
+
   function lamps(zid, nth, trainX, t, z, calm) {
     if (zid !== 'star' || nth < 2) return [];
     return [0, 1].map((i) => {
@@ -359,5 +372,5 @@
     }
   }
 
-  window.I4ZONE = { visit, landmarkOf, sky, landmark, lamps, fixtures, HOME, LATE };
+  window.I4ZONE = { visit, landmarkOf, sky, landmark, farTower, lamps, fixtures, HOME, LATE };
 })();

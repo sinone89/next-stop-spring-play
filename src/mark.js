@@ -8,32 +8,37 @@
   D.MARK = {
     zones: { home: ['boar', 'crow', 'bear'], sand: ['ant'], storm: ['cart', 'bike', 'truck'], star: ['shield', 'drone', 'patrol'], warm: ['boar', 'crow'] },
     firstSee: 0.6,                                 // 그 지역 첫날, 그 종류를 처음 만날 때 더 주는 시간(초)
-    atOnce: [[1, 1], [6, 2], [16, 3]],             // [날, 한꺼번에 뜨는 표식 수]
+    atOnce: [[1, 1], [4, 2], [16, 3]],             // [날, 한꺼번에 뜨는 표식 수]
     first: 7, gap: [8, 12], stopBefore: 4,         // 첫 표식까지(초) · 표식 사이(초) · 도착 직전에는 새로 내지 않는다
+    gapHot: [5, 7],                                // 몰아치기와 마지막 고비의 표식 사이(초). 숨 고르기에는 새로 내지 않는다
     callOut: 20, callIn: 40,                       // 부른 몸은 화면 오른쪽 끝에서 callOut 밖에 나타나, 끝에서 callIn 안으로 들어오면 표식을 받는다
     hit: { pistol: 1, rifle: 2, harpoon: 3, shotgun: 0.5 },   // 총알 한 발이 깎는 표식 체력
     aimPad: 10,                                    // 조준점이 고리에서 이만큼 안이면 그 총알은 표식까지 간다
     day1Mul: 0.5, fenceCut: 0.3,
-    landSec: 0.95,   // 까마귀·큰곰: 고리가 다 조인 뒤 부딪힐 때까지 걸리는 시간의 윗값(초). 멀리 있으면 그만큼 빨리 움직인다
+    runSec: 0.55,   // 까마귀·드론: 고리가 다 조인 뒤 떨어뜨릴 자리까지 날아가는 시간의 윗값(초). 멀리 있으면 그만큼 빨리 움직인다. 그다음 fall 초 동안 떨어진다
     boar: { rule: 'charge', broke: 'fall', r: 30, hp: 5, speed: 185, firstSpeed: 155, phoneMul: 0.88, fromX: 1325, size: 1.5, stag: [0.12, 0.3], dust: 0.2, dmgMul: 3, hurt: 0.07, stun: 0.6, fallR: 220, slide: 170, skid: 0.7, hpMul: 12 },
-    crow: { rule: 'carry', type: 'swift', r: 27, hp: 2, dur: 2.6, minX: 620, maxX: 1180, dropX: [300, 440], drop: [0, 26], hurt: 0.04, plateDmg: 18, runSpeed: 620, dipV: 320, fall: 0.4, stunR: 40, bounceR: 110, hpMul: 6 },
+    crow: { rule: 'carry', type: 'swift', r: 27, hp: 2, dur: 2.6, minX: 620, maxX: 1180, dropX: [300, 440], drop: [0, 26], hurt: 0.04, plateDmg: 18, runSpeed: 620, dipV: 320, fall: 0.6, stunR: 40, bounceR: 110, hpMul: 6 },
     bear: { rule: 'bear', r: 34, hp: 8, dur: 3, range: 240, dmgMul: 3, hurt: 0.13, down: 3, rest: 0.6, at: [22, -103], tip: [-145, -25] },
     scorpion: { rule: 'bear', big: 1, r: 34, hp: 8, dur: 3, range: 240, dmgMul: 3, hurt: 0.13, down: 3, rest: 0.6, at: [53, -226], tip: [-143, -28] },
     hooktruck: { rule: 'bear', big: 1, r: 34, hp: 8, dur: 3, range: 240, dmgMul: 3, hurt: 0.13, down: 3, rest: 0.6, at: [-159, -140], tip: [-277, -30] },
     gate: { rule: 'bear', big: 1, r: 34, hp: 8, dur: 3, range: 240, dmgMul: 3, hurt: 0.13, down: 3, rest: 0.6, at: [-46, -103], tip: [-206, -102] },
+    gatecall: { rule: 'call', as: 'gate', say: 'hint.door', r: 34, hp: 8, dur: 3, down: 3, out: 0.6, open: 2.6, max: 3, doorDx: 90, gap: 70, at: [-84, -150] },
+    bearcharge: { rule: 'rush', as: 'bear', say: 'hint.legs', saySide: true, r: 34, hp: 8, dur: 3.1, stand: 1.5, run: 1.6, down: 3, hop: 330, hopSec: 0.6, dmgMul: 3, hurt: 0.13, at: [8, -52] },
+    barrel: { rule: 'toss', as: 'bear', say: 'hint.barrel', r: 34, hp: 8, dur: 3.1, lift: 2, fly: 1.1, down: 3, dmgMul: 3, hurt: 0.13, deck: [-60, -120], high: [-159, -215], arc: 110, boom: 70 },
+    burrow: { rule: 'burrow', as: 'bear', say: 'hint.burrow', r: 34, hp: 8, dur: 3.5, dive: 0.5, run: 3, rise: 0.25, hit: 0.45, moundH: 40, down: 3, dmgMul: 3, hurt: 0.13, at: [0, -34] },
     truck: { type: 'truck', rule: 'charge', broke: 'skid', r: 34, hp: 5, speed: 185, see: 3.2, phoneMul: 0.9, size: 1, at: [0, -88], stag: [0.12, 0.45], dmgMul: 3, hurt: 0.09, stun: 0.6, fallR: 220, slide: 170, skid: 0.7, hpMul: 4 },
     cart: { type: 'cart', rule: 'blast', r: 28, hp: 3, speed: 200, see: 3.35, phoneMul: 0.9, size: 1.48, at: [17, -68], stag: [0.12, 0.35], dmgMul: 3, hurt: 0.07, boomR: 190, hpMul: 8 },
     bike: { type: 'bike', rule: 'shoot', r: 28, hp: 3, speed: 260, see: 3.1, phoneMul: 0.9, size: 1.15, at: [7, -99], muzzle: [-46, -145], x: [900, 1040], sway: 16, after: 1, hurt: 0.05, hpMul: 8 },
     slug: { r: 24, hp: 1, dur: 1.8, arc: 46, plateDmg: 7 },
     ant: { type: 'ant', rule: 'blast', r: 26, hp: 3, speed: 200, see: 3.35, phoneMul: 0.9, size: 1.16, at: [17, -23], stag: [0.12, 0.35], dmgMul: 3, hurt: 0.06, boomR: 170, hpMul: 14 },
     shield: { type: 'shield', rule: 'charge', broke: 'open', r: 32, hp: 5, speed: 175, see: 3.3, phoneMul: 0.9, size: 1, at: [22, -94], stag: [0.12, 0.3], dust: 0.22, dmgMul: 3, hurt: 0.08, stun: 0.6, down: 2.5, recoil: 24, hpMul: 12 },
-    drone: { type: 'flyer', rule: 'carry', as: 'crow', r: 28, hp: 2, dur: 2.6, glide: 150, size: 1.33, minX: 660, dropX: [320, 450], drop: [-2, 68], hurt: 0.05, plateDmg: 18, runSpeed: 620, dipV: 320, fall: 0.45, stunR: 40, bounceR: 110, hpMul: 5 },
+    drone: { type: 'flyer', rule: 'carry', as: 'crow', r: 28, hp: 2, dur: 2.6, glide: 150, size: 1.33, minX: 660, dropX: [320, 450], drop: [-2, 68], hurt: 0.05, plateDmg: 18, runSpeed: 620, dipV: 320, fall: 0.6, stunR: 40, bounceR: 110, hpMul: 5 },
     patrol: { type: 'patrol', rule: 'shoot', r: 26, hp: 3, speed: 230, see: 3.1, phoneMul: 0.9, size: 1.3, at: [0, -45], muzzle: [-62, -80], x: [900, 1040], sway: 14, after: 1, hurt: 0.04, hpMul: 16 },
   };
   const M = D.MARK;
   const FIELD_RULES = { home: 1, warm: 1 };   // 이 지역은 떼 속의 멧돼지·까마귀를 골라 쓴다
   const isCharge = function (k) { return !!M[k] && (M[k].rule === 'charge' || M[k].rule === 'blast'); };   // 고리 = 기차까지 남은 거리
-  const isMoving = function (k) { return k === 'slug' || isCharge(k) || (!!M[k] && M[k].rule === 'shoot'); };   // 겨눠 쏜 총알이 고리를 따라간다
+  const isMoving = function (k) { return k === 'slug' || isCharge(k) || (!!M[k] && (M[k].rule === 'shoot' || M[k].rule === 'rush' || M[k].rule === 'toss' || M[k].rule === 'burrow')); };   // 겨눠 쏜 총알이 고리를 따라간다
 
   let env = null;
   function use(e) { env = e; }
@@ -84,7 +89,7 @@
     if (who === 'slug') return m;   // 날아오는 탄의 고리는 큰 공격 수에 넣지 않는다
     b.markSeen += 1;
     b.stats.marks.shown += 1;
-    b.events.push({ t: 'markShow', id: m.id, kind: kind, x: m.x, y: m.y, r: m.r, dur: dur });
+    b.events.push({ t: 'markShow', id: m.id, kind: kind, x: m.x, y: m.y, r: m.r, dur: dur, say: c.say, side: c.saySide });
     return m;
   }
 
@@ -101,8 +106,10 @@
   function free(e) { return !e.dead && !e.pat && !(e.hold > 0) && !(e.frozen > 0) && !e.under; }
   function canBoar(b, e) { return free(e) && e.type === 'runner' && e.st === 'walk' && (e.charger || e.x >= M.boar.fromX); }
   function canCrow(b, e) { return free(e) && e.type === 'swift' && e.mode === 'approach' && e.x >= M.crow.minX && e.x <= (e.caller ? D.SCREEN.W - M.callIn : M.crow.maxX); }
-  function canBear(b, e) { const c = M[e.type]; return !!c && c.rule === 'bear' && free(e) && (e.st === 'walk' || e.st === 'cling') && e.x <= stopXOf(b, e) + c.range; }
-  function canHomeBear(b, e) { return e.type === 'bear' && canBear(b, e); }   // 큰곰만 감독의 차례를 따른다
+  function canBear(b, e) {
+    if (e.intro > 0) return false;   // 강한 적의 등장 장면
+    const c = M[e.type]; return !!c && c.rule === 'bear' && free(e) && (e.st === 'walk' || e.st === 'cling') && e.x <= stopXOf(b, e) + c.range; }
+  function canHomeBear(b, e) { return e.type === 'bear' && e.slamNext === undefined && canBear(b, e); }   // 등장한 강한 곰은 bigSlams 가 맡는다   // 큰곰만 감독의 차례를 따른다
   function pickOf(b, can) {
     const list = b.enemies.filter(function (e) { return can(b, e); });
     return list.length ? list[Math.floor(b.markRng() * list.length)] : null;
@@ -256,6 +263,128 @@
     if (e.hooked) e.hooked = false;   // 갈고리 팔로 추를 치켜드니 걸었던 사슬은 풀린다. 내려친 뒤 다시 건다
     e.pat.mark = add(b, k, e, c.at[0], c.at[1], c.dur);
   }
+  function canAlt(b, e) { return !(e.intro > 0) && free(e) && (e.st === 'walk' || e.st === 'cling') && e.x + e.w / 2 <= D.SCREEN.W; }
+  function startCall(b, e, who) {
+    const c = M[who];
+    e.pat = { kind: who, state: 'call', t: 0 };
+    e.mode = 'wind'; e.kb = 0; e.doorOpenT = 0;
+    e.pat.mark = add(b, who, e, c.at[0], c.at[1], c.dur);
+  }
+  function startRush(b, e, who) {
+    const c = M[who];
+    e.pat = { kind: who, state: 'paw', t: 0, puff: 0 };
+    e.mode = 'wind'; e.kb = 0;
+    e.pat.mark = add(b, who, e, c.at[0], c.at[1], c.dur);
+  }
+  function rush(b, e, p, def, dt, edt) {
+    const c = M[p.kind];
+    e.kb = 0; p.t += edt;
+    if (p.state === 'paw') {
+      e.mode = 'wind'; p.puff -= edt;
+      if (p.puff <= 0) { p.puff = 0.3; b.events.push({ t: 'boarPaw', x: e.x - e.w * 0.3, y: e.y }); }
+      if (p.t >= c.stand) { p.state = 'rush'; p.t = 0; p.x0 = e.x; e.mode = 'walk'; p.puff = 0; }
+    } else if (p.state === 'rush') {
+      const at = wallOf(b, e), stop = Math.min(at.x, p.x0), q = Math.min(1, p.t / c.run);
+      e.mode = 'walk'; e.y += Math.max(-40 * dt, Math.min(40 * dt, F.rowY[0] - e.y));
+      e.x = p.x0 + (stop - p.x0) * q * q;
+      p.puff -= edt;
+      if (p.puff <= 0) { p.puff = 0.14; b.events.push({ t: 'boarPaw', x: e.x + e.w * 0.35, y: e.y }); }
+      if (q < 1) return;
+      if (p.mark && !p.mark.dead) missMark(b, p.mark);
+      const dmg = def.wallDmg * c.dmgMul, block = at.block;
+      if (block) {
+        block.hp -= dmg; block.flash = 0.08; b.stats.marks.blocked += 1;
+        if (block.hp <= 0) { block.dead = true; b.events.push({ t: 'barricadeBreak', x: block.x, y: F.groundY - block.h / 2 }); }
+      } else {
+        bigBlow(b, e, p.kind, dmg, F.carRightX, F.groundY - e.h * 0.6, 'charge');
+        b.stats.marks.landed += 1;
+      }
+      b.events.push({ t: 'boarCrash', x: e.x - e.w / 2, y: e.y - e.h / 2 });
+      p.state = 'bounce'; p.t = 0; p.x0 = e.x;
+    } else {   // bounce
+      const q = Math.min(1, p.t / c.hopSec);
+      e.mode = 'attack';
+      e.x = p.x0 + c.hop * q * (2 - q);
+      if (q >= 1) { e.pat = null; e.mode = 'walk'; e.atkT = def.hitInterval; }
+    }
+  }
+  function startToss(b, e, who) {
+    const c = M[who];
+    e.pat = { kind: who, state: 'lift', t: 0, bx: c.deck[0], by: c.deck[1], spin: 0 };
+    e.mode = 'wind'; e.kb = 0;
+    e.pat.mark = add(b, who, e, c.deck[0], c.deck[1], c.dur);
+  }
+  function toss(b, e, p, def, edt) {
+    const c = M[p.kind];
+    e.kb = 0; p.t += edt;
+    if (p.state === 'lift') {
+      const q = Math.min(1, p.t / c.lift), s = q * q * (3 - 2 * q);
+      e.mode = 'wind';
+      p.bx = c.deck[0] + (c.high[0] - c.deck[0]) * s; p.by = c.deck[1] + (c.high[1] - c.deck[1]) * s;
+      if (p.t >= c.lift) { p.state = 'toss'; p.t = 0; }
+    } else {
+      const q = Math.min(1, p.t / c.fly), tx = F.carRightX - 20, ty = F.groundY - 100;
+      e.mode = 'attack';
+      p.bx = c.high[0] + (tx - e.x - c.high[0]) * q;
+      p.by = c.high[1] + (ty - e.y - c.high[1]) * q - Math.sin(Math.PI * q) * c.arc;
+      p.spin = -q * Math.PI * 3;
+      if (q >= 1) {
+        if (p.mark && !p.mark.dead) missMark(b, p.mark);
+        b.events.push({ t: 'explosion', x: tx, y: ty, r: c.boom, src: 'skill', look: 'barrel' });
+        bigBlow(b, e, p.kind, def.wallDmg * c.dmgMul, F.carRightX, F.groundY - e.h * 0.6, 'charge');
+        b.stats.marks.landed += 1;
+        e.pat = null; e.mode = 'walk'; e.atkT = def.hitInterval;
+        return;
+      }
+    }
+    if (p.mark && !p.mark.dead) { p.mark.dx = p.bx; p.mark.dy = p.by; }
+  }
+  function startBurrow(b, e, who) {
+    const c = M[who];
+    e.pat = { kind: who, state: 'dive', t: 0, puff: 0 };
+    e.mode = 'wind'; e.kb = 0;
+    e.pat.mark = add(b, who, e, c.at[0], c.at[1], c.dur);
+  }
+  function surface(e) {
+    e.under = false; e.h = Math.round(D.ENEMIES[e.type].h * (e.scale || 1));
+  }
+  function burrow(b, e, p, def, edt) {
+    const c = M[p.kind];
+    e.kb = 0; p.t += edt; p.puff -= edt;
+    if (p.puff <= 0 && p.state !== 'stab') { p.puff = 0.14; b.events.push({ t: 'boarPaw', x: e.x + 30, y: e.y }); }
+    if (p.state === 'dive') {
+      e.mode = 'wind';
+      if (p.t >= c.dive) { p.state = 'tunnel'; p.t = 0; p.x0 = e.x; e.under = true; e.h = c.moundH; e.mode = 'walk'; }
+    } else if (p.state === 'tunnel') {
+      const at = wallOf(b, e), stop = Math.min(at.x, p.x0), q = Math.min(1, p.t / c.run);
+      e.mode = 'walk'; e.x = p.x0 + (stop - p.x0) * q;
+      if (q < 1) return;
+      if (p.mark && !p.mark.dead) missMark(b, p.mark);
+      surface(e);
+      p.state = 'stab'; p.t = 0; e.mode = 'attack';
+      b.events.push({ t: 'boarRoll', x: e.x, y: e.y });
+    } else if (p.t >= c.hit) {
+      const at = wallOf(b, e), dmg = def.wallDmg * c.dmgMul, block = at.block;
+      if (block) {
+        block.hp -= dmg; block.flash = 0.08; b.stats.marks.blocked += 1;
+        if (block.hp <= 0) { block.dead = true; b.events.push({ t: 'barricadeBreak', x: block.x, y: F.groundY - block.h / 2 }); }
+      } else {
+        bigBlow(b, e, p.kind, dmg, F.carRightX, F.groundY - e.h * 0.6, 'slam');
+        b.stats.marks.landed += 1;
+      }
+      b.events.push({ t: 'boarCrash', x: e.x - e.w / 2, y: e.y - e.h / 2 });
+      e.pat = { kind: p.kind, state: 'rest', t: M.scorpion.rest };
+    }
+  }
+  function letOut(b, h, c) {
+    const alive = b.enemies.filter(function (x) { return !x.dead && x.fromGate; }).length;
+    const x = h.x - c.doorDx;
+    for (let i = 0; i < c.max - alive; i++) {
+      const en = env.spawnEnemy(b, { type: 'patrol', seq: -1, row: i % F.rowY.length, alt: 0, hoverX: 0 });
+      en.x = x - i * c.gap; en.fromGate = true;
+    }
+    b.events.push({ t: 'gateOut', x: x, y: h.y });
+  }
   function settle(b, dt) {
     for (const e of b.enemies) {
       if (!(e.slamK > 0) || (e.pat && (e.pat.state === 'slam' || e.pat.state === 'rest'))) continue;
@@ -265,10 +394,19 @@
   function bigSlams(b, dt) {
     if (D.BOSS_DAYS[b.day]) return;
     for (const e of b.enemies) {
-      if (!e.elite || !M[e.type] || !M[e.type].big) continue;
+      if (!e.elite || !M[e.type] || !(M[e.type].big || (D.ELITE.alt[e.type] && e.slamNext !== undefined))) continue;
       e.slamT = (e.slamT || 0) - dt;
-      if (e.slamT > 0 || !canBear(b, e)) continue;
-      startBear(b, e);
+      if (e.slamT > 0) continue;
+      const alt = D.ELITE.alt[e.type];
+      if (alt && e.slamNext === false && !e.hooked) {   // 사슬을 걸고 있으면 던지지 않고 내려친다   // 두 번째 공격이 있는 놈은 내려치기와 번갈아. 등장한 놈의 첫 번은 두 번째 공격
+        if (!canAlt(b, e)) continue;
+        const rule = M[alt].rule;
+        if (rule === 'rush') startRush(b, e, alt); else if (rule === 'toss') startToss(b, e, alt); else if (rule === 'burrow') startBurrow(b, e, alt); else startCall(b, e, alt);
+        e.slamNext = true;
+      } else {
+        if (!canBear(b, e)) continue;
+        startBear(b, e); e.slamNext = false;
+      }
       e.slamT = M.gap[0] + b.markRng() * (M.gap[1] - M.gap[0]);
     }
   }
@@ -295,13 +433,16 @@
     if (b.trip.t <= b.trip.sec - M.stopBefore) bigSlams(b, dt);
     b.markT -= dt;
     if (b.markT > 0 || busy(b) >= atOnce(b.day) || b.trip.t > b.trip.sec - M.stopBefore) return;
+    const beat = env.beatOf(b);
+    if (beat === 'rest') return;   // 숨 고르기에는 새 빨간 표식을 내지 않는다
+    const span = beat === 'surge' || beat === 'final' ? M.gapHot : M.gap;
     if (!FIELD_RULES[b.zone]) {   // 정한 순서로, 늘 화면 밖에서 데려온다
       if (env.quiet(b)) return;   // 파도 사이 숨 돌릴 때와 마지막 파도 뒤에는 새로 부르지 않는다
       const list = M.zones[b.zone], next = list[b.markTurn % list.length];
       launch(b, next);
       b.markTurn += 1;
       b.markLast = next;
-      b.markT = M.gap[0] + b.markRng() * (M.gap[1] - M.gap[0]);
+      b.markT = span[0] + b.markRng() * (span[1] - span[0]);
       return;
     }
     let e = M.zones[b.zone].indexOf('bear') >= 0 ? pickOf(b, canHomeBear) : null;
@@ -319,7 +460,7 @@
     else if (kind === 'crow') startCrow(b, e);
     else startBear(b, e);
     b.markLast = kind;
-    b.markT = M.gap[0] + b.markRng() * (M.gap[1] - M.gap[0]);
+    b.markT = span[0] + b.markRng() * (span[1] - span[0]);
   }
 
   function hurtPts(b, m, pts) {
@@ -335,6 +476,7 @@
     m.dead = true;
     if (m.kind !== 'slug') b.stats.marks.broken += 1;
     b.events.push({ t: 'markBreak', id: m.id, kind: m.kind, x: m.x, y: m.y, r: m.r });
+    if (m.host) m.host.guard = false;   // 강한 적의 첫 공격이 끝났다
     const h = m.host, hero0 = b.stats.dmg.hero, c = M[m.who];
     if (m.kind === 'slug') {          // 날아오던 탄을 쏴 떨어뜨렸다
       h.dead = true;
@@ -381,6 +523,24 @@
       b.events.push({ t: 'boarRoll', x: x, y: y, r: c.fallR });
     } else if (c.rule === 'carry') {
       letGo(b, h, true);
+    } else if (c.rule === 'call') {   // 문이 걸려 아무것도 안 나오고 열린 채 멈춘다(약점)
+      h.pat = { kind: m.who, state: 'jam', t: c.down, dur: c.down };
+      h.weakT = c.down; h.mode = 'down'; h.kb = 0;
+      b.events.push({ t: 'bearDown', id: h.id, x: h.x, y: h.y });
+    } else if (c.rule === 'toss') {   // 통이 그 자리에서 터지고 트럭이 멈춘다(약점)
+      b.events.push({ t: 'explosion', x: m.x, y: m.y, r: c.boom, src: 'skill', look: 'barrel' });
+      h.pat = { kind: m.who, state: 'down', t: c.down, dur: c.down };
+      h.weakT = c.down; h.mode = 'down'; h.kb = 0;
+      b.events.push({ t: 'bearDown', id: h.id, x: h.x, y: h.y });
+    } else if (c.rule === 'burrow') {   // 뒤집힌 채 튀어나온다(약점: 앞 갑옷 없음, 세 배)
+      surface(h);
+      h.pat = { kind: m.who, state: 'down', t: c.down, dur: c.down };
+      h.weakT = c.down; h.mode = 'down'; h.kb = 0;
+      b.events.push({ t: 'bearDown', id: h.id, x: h.x, y: h.y });
+    } else if (c.rule === 'rush') {   // 다리가 풀려 앞으로 넘어진다(약점)
+      h.pat = { kind: m.who, state: 'down', t: c.down, dur: c.down };
+      h.weakT = c.down; h.mode = 'down'; h.kb = 0;
+      b.events.push({ t: 'bearDown', id: h.id, x: h.x, y: h.y });
     } else if (c.rule === 'bear') {
       h.pat = { kind: m.who, state: 'down', t: c.down, dur: c.down };
       h.weakT = c.down; h.mode = 'down'; h.kb = 0;
@@ -394,22 +554,24 @@
     m.dead = true;
     b.stats.marks.missed += 1;
     b.events.push({ t: 'markMiss', id: m.id, kind: m.kind, x: m.x, y: m.y });
-    if (isCharge(m.who)) return;   // 고리가 다 조인 순간이 곧 부딪힌 순간이다(enemy 의 charge)
+    if (m.host) m.host.guard = false;
+    if (isCharge(m.who) || M[m.who].rule === 'rush' || M[m.who].rule === 'toss' || M[m.who].rule === 'burrow') return;   // 고리가 다 조인 순간이 곧 부딪힌 순간이다(enemy 의 charge)
     const h = m.host, c = M[m.who];
     if (c.rule === 'shoot') {      // 쏘고 나서 잠깐 더 나란히 달리다가 평소처럼 다가온다
       h.pat.mark = null; h.pat.after = c.after;
       shoot(b, h, m.who);
       return;
     }
+    if (c.rule === 'call') { letOut(b, h, c); h.pat = { kind: m.who, state: 'out', t: c.out }; return; }
     h.lock = { doom: null };
     if (c.rule === 'bear') { h.pat.state = 'slam'; h.pat.t = 0.18; h.mode = 'attack'; }
-    else { h.pat.state = 'run'; h.pat.v = Math.max(c.runSpeed, (h.x - h.pat.dropX) / (M.landSec - c.fall)); }
+    else { h.pat.state = 'run'; h.pat.v = Math.max(c.runSpeed, (h.x - h.pat.dropX) / M.runSec); }
   }
   function land(b, d) {
     d.dead = true;
     const c = M[d.who];
     if (!d.mine) {
-      b.events.push({ t: 'scrapHit', x: d.x, y: d.y });
+      b.events.push({ t: 'scrapHit', x: d.x, y: d.y, fall: true });   // fall: game.js 가 착지 고리를 띄운다 (쏜 납탄의 scrapHit 와 구별)
       if (Math.abs(b.hero.x - d.x) <= c.stunR) b.hero.stunT = Math.max(b.hero.stunT, D.HERO.stunTime);
       bigBlow(b, d.from, d.who, c.plateDmg, d.x, d.y, 'scrap');
       b.stats.marks.landed += 1;
@@ -455,6 +617,14 @@
       if (e.x < e.hoverX) e.x = Math.min(e.hoverX, e.x + 220 * edt);
       e.y = e.alt + Math.sin(b.time * 6 + e.bob) * 4;
       if (e.x >= e.hoverX && p.t >= 0.4) e.pat = null;
+    } else if (p.state === 'paw' || p.state === 'rush' || p.state === 'bounce') {
+      rush(b, e, p, def, dt, edt);
+    } else if (p.state === 'lift' || p.state === 'toss') {
+      toss(b, e, p, def, edt);
+    } else if (p.state === 'dive' && p.kind === 'burrow' || p.state === 'tunnel' || p.state === 'stab') {
+      burrow(b, e, p, def, edt);
+    } else if (p.state === 'call') {
+      e.kb = 0; p.t += edt;
     } else if (p.state === 'wind') {
       e.kb = 0;
     } else if (p.state === 'skid') {

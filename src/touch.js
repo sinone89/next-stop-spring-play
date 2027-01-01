@@ -112,8 +112,11 @@
     '#pad .skill{background:rgba(17,19,26,.76)}#pad .skill svg{display:block;width:100%;height:100%;overflow:visible}' +
     '#pad .skill canvas{position:absolute;left:8%;top:21%;width:84%;height:auto;image-rendering:pixelated}' +
     '#pad .skill b{position:absolute;top:100%;left:50%;transform:translateX(-50%);margin-top:3px;font-size:12px;line-height:14px;font-weight:800;white-space:nowrap;text-shadow:0 1px 3px #000,0 0 3px #000}' +
+    '#pad .skill .sec{position:absolute;left:0;right:0;top:50%;transform:translateY(-50%);text-align:center;color:#fff;font-style:normal;font-weight:900;font-size:20px;line-height:24px;text-shadow:0 1px 3px #000,0 0 3px #000}' +
     '#pad .skill.wait canvas{opacity:.4}#pad .skill.down circle.bg{fill:rgba(123,227,176,.5)}' +
     '#pad .skill.ready{animation:padready .5s ease-out 1}@keyframes padready{0%{transform:scale(1);box-shadow:0 0 0 0 rgba(255,210,122,.95)}45%{transform:scale(1.12);box-shadow:0 0 0 7px rgba(255,210,122,.5)}100%{transform:scale(1);box-shadow:0 0 0 12px rgba(255,210,122,0)}}' +
+    '#pad .skill em{display:none;position:absolute;top:-9px;left:50%;transform:translateX(-50%);padding:0 6px;border-radius:8px;background:#ffd23f;color:#161925;font-size:11px;line-height:15px;font-weight:900;font-style:normal;white-space:nowrap}' +
+    '#pad .skill.charged{box-shadow:0 0 0 3px #ffd23f}#pad .skill.charged em{display:block}' +
     '#pad>div.off{display:none}' +
     '#pad .fire,#pad .load,#pad .skill{transition:opacity .15s}#pad>div.under{opacity:.45}' +
     '#pad .pause{border-radius:12px;background:rgba(17,19,26,.78);border:2px solid #3a4260;flex-direction:column;gap:2px}' +
@@ -135,14 +138,15 @@
       '<text class="word" x="36" y="55" text-anchor="middle" fill="#fff" font-size="15" font-weight="800"></text></svg></div>' +
       '<div class="skill off"><svg viewBox="0 0 72 72"><circle class="bg" cx="36" cy="36" r="33" fill="none" stroke="rgba(255,255,255,.26)" stroke-width="5"/>' +
       '<circle class="fill" cx="36" cy="36" r="33" fill="none" stroke="#ffd27a" stroke-width="6" stroke-dasharray="0 ' + RING + '" transform="rotate(-90 36 36)"/></svg>' +
-      '<canvas width="56" height="40"></canvas><b></b></div>' +
+      '<canvas width="56" height="40"></canvas><b></b><em></em><i class="sec"></i></div>' +
       '<div class="pause"><span><i></i><i></i></span><b></b></div>';
     doc.body.appendChild(el);
     const q = function (s) { return el.querySelector(s); };
     const stick = q('.stick'), knob = q('.knob'), fire = q('.fire'), load = q('.load'), pause = q('.pause');
     const ring = q('.left'), now = q('.now'), max = q('.max');
-    const skillBtn = q('.skill'), skillRing = q('.skill .fill'), skillName = q('.skill b'), skillPic = q('.skill canvas');
+    const skillBtn = q('.skill'), skillRing = q('.skill .fill'), skillName = q('.skill b'), skillPic = q('.skill canvas'), skillSec = q('.skill .sec');
     q('.stick b').textContent = words.move; fire.textContent = words.fire; q('.word').textContent = words.load; q('.pause b').textContent = words.pause;
+    q('.skill em').textContent = words.charged || '';
     const last = {};
     const set = function (key, v, write) { if (last[key] !== v) { last[key] = v; write(v); } };
     const box = function (node, c, r) {
@@ -167,17 +171,19 @@
         }
         set('skillOn', !!(skill && L && L.skill), function (v) { skillBtn.classList.toggle('off', !v); });
         if (skill) {
-          set('skillName', skill.name, function (v) {
-            skillName.textContent = v;
+          set('skillName', skill.name, function () {
             const c = skillPic.getContext('2d');
             c.clearRect(0, 0, skillPic.width, skillPic.height);
             if (!skill.pic(c)) delete last.skillName;   // (the sheet is not there yet: draw it next time)
           });
           const f = clamp(skill.frac, 0, 1);
+          set('skillLabel', skill.name + (f >= 1 && words.ready ? ' ' + words.ready : ''), function (v) { skillName.textContent = v; });
+          set('skillSecs', f < 1 && words.secs ? words.secs(Math.ceil(skill.left)) : '', function (v) { skillSec.textContent = v; });
           set('skillRing', Math.round(f * 100), function (v) { skillRing.setAttribute('stroke-dasharray', (RING * v / 100).toFixed(1) + ' ' + RING.toFixed(1)); });
           set('skillWait', f < 1, function (v) { skillBtn.classList.toggle('wait', v); });
           set('skillFlash', !!skill.flash, function (v) { skillBtn.classList.toggle('ready', v); });
           set('skillDown', !!r.skill, function (v) { skillBtn.classList.toggle('down', v); });
+          set('skillCharged', skill.cut > 0, function (v) { skillBtn.classList.toggle('charged', v); });
         }
         set('knob', r.knobX + ',' + r.knobY, function () { knob.style.transform = 'translate(' + r.knobX + 'px,' + r.knobY + 'px)'; });
         set('fire', r.fireBtn, function (v) { fire.classList.toggle('down', v); });

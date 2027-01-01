@@ -2,7 +2,7 @@
   'use strict';
   const D = {};
 
-  D.VER_TAG = '0.18';                     // v0.7: the one place to bump per release; index.html's ?v= tags must match (a test checks it)
+  D.VER_TAG = '0.19';                     // v0.7: the one place to bump per release; index.html's ?v= tags must match (a test checks it)
   D.VERSION = 'v' + D.VER_TAG;
 
   D.SAVE_VERSION = 4;   // v0.8b: village.stats / village.unlocked (version 3 saves are migrated once, see core.migrateSaves)
@@ -71,6 +71,7 @@
     companionRowLift: 6,   // v0.7.2: companions stand one row behind the hero (feet 6 px higher)
     bulletKillX: 1320,     // bullets past this are removed
     walkMul: 0.85,         // ground-walk speed factor: the walk is 860 px now (was 1020), so time-to-contact stays the same
+    runIn: { mul: 1.9, max: 130, toX: 640, ease: 160, gap: 40, cadence: 0.45, bossDays: false, days: [[1, 1], [6, 1.9]] },
     climbDelay: 1.8,       // s a clinging enemy needs before it climbs onto the deck (ENEMIES[kind].climbDelay overrides; null = never)
     rowY: [600, 588, 576], // v0.6: feet y of the three depth rows of ground enemies (row 0 = front, drawn last; same x = same place)
     deckCap: 6,            // at most this many enemies on the deck at once (others keep clinging) (v0.6: 4 -> 6, the swarm)
@@ -88,7 +89,7 @@
 
   D.DAYS_TOTAL = 30;
   D.SEG_DAYS = 5;
-  D.ELITE_DAYS = [5, 10, 20, 25];
+  D.ELITE_DAYS = [5, 10, 13, 20, 25];
   D.BOSS_DAYS = { 15: 'digger', 30: 'raid' };
 
   D.DIFF = {
@@ -105,10 +106,10 @@
     mix: { grunt: 3, runner: 2, flyer: 2, beetle: 1, swift: 3.5 },
     rampDays: 4,   // a newly unlocked type shows up once on its first day, then its weight grows to full over 4 days
   };
-  D.UNLOCK = { rat: 1, grunt: 1, runner: 2, flyer: 3, beetle: 6, swift: 3 };   // first day a type can appear (v0.6: rat = the day-1 swarm filler)
+  D.UNLOCK = { rat: 1, grunt: 1, runner: 1, flyer: 3, beetle: 6, swift: 3, locust: 3 };   // first day a type can appear (v0.6: rat = the day-1 swarm filler). 01-01 초반 난이도: 멧돼지는 1일부터, 메뚜기 떼는 들판에도 3일부터
 
   D.TRIP = { baseSec: 60, perDay: 0.6, maxSec: 75, eliteExtra: 10, kmPerSec: 0.1, bossStopFrac: 0.92, bossAppearFrac: 0.10, arriveSlowSec: 1.2,
-             clearSec: 0.8, diggerFallSec: 3.6 };
+             clearSec: 0.8, diggerFallSec: 3.6, early: [5, 0.9] };   // 01-01 초반 난이도: early = [며칠까지, 하루 길이 배]
   D.SWARM = {
     counts: [[1, 280], [3, 400], [4, 470], [5, 676], [10, 876], [20, 1000], [29, 1126]],   // 12-28: all x2 (weak swarms, D.DIFF.swarmHp). 12-24: x1.25 from day 5. v0.6.1: 60/260/300 -> 140/350/450, the added share is mostly rats
     toughShareBase: 0.07, toughSharePerDay: 0.0075,     // tough (flyer, beetle) share of the day's count
@@ -117,16 +118,29 @@
     weights: { rat: 3, grunt: 8, runner: 4, swift: 1.0, flyer: 2.5, beetle: 2, ant: 6, locust: 5, digworm: 3, cart: 6, bike: 4, glider: 2.5, truck: 1.2, patrol: 6, lamp: 0.7, shield: 1.2 },   // per group / per single pick (groups differ in size, so the head count share differs)
     aliveCap: 100,                                      // spawning is held while this many enemies are alive
     aliveNormal: [35, 55], aliveWave: [70, 100],        // design targets for the bot report (not enforced)
-    floor: { from: 0.5, day1: 16, day10: 30, day20: 36, zoneX: 1030, maxMul: 4, gap: 0.3, lead: 3.5, minSpeed: 80, drip1: 1.2, drip20: 0.6, warm: 3, warmMinX: 1150, lateFrom: 5, lateMul: 1.25 },
+    floor: { from: 0.5, day1: 22, day10: 30, day20: 36, zoneX: 1030, maxMul: 4, gap: 0.3, lead: 3.5, minSpeed: 80, drip1: 1.2, drip20: 0.6, warm: 3, warmMinX: 1150, lateFrom: 5, lateMul: 1.25 },
   };
-  D.SWARM.countMul = [[1, 0.9], [4, 0.75], [6, 1]];   // 12-29 들판 시험판: 새 적 움직임이 있는 1~5일만 등장 수를 줄인다(1~3일 0.9배, 4~5일 0.75배, 6일부터 예전 수). 줄을 지우면 모두 예전 수
+  D.SWARM.countMul = [[1, 0.95], [4, 0.8], [6, 1], [10, 1.06], [15, 0.85], [16, 1.08]];   // 01-01 초반 난이도(뛰어 들어오기 위에 맞춤): 1~3일 0.95배, 4~5일 0.8배 (12-29 에는 0.9·0.75). 6~9일째 예전 수. 12-31 난이도 2걸음: 10~14일 1.06배, 16일부터 1.08배, 15일(굴착 기계 날)은 함께 나오는 적 0.85배. 줄을 지우면 모두 예전 수
   D.WAVES = {
     firstSpawn: 0.5, endMargin: 3,                      // v0.6.1: first spawn at 0.5 s (was 1.0); no spawn in the last 3 s before the bar is full (they would only fall away)
     trickleSec: 1.5, waveEvery: 10, waveLenBase: 5, waveLenPerDay: 0.08, waveLenMax: 10,   // v0.6.1: 5 / 15 / 7 -> 1.5 / 10 / 5
     lastStartFrac: 0.82, lastStartJitter: 0.04,         // the biggest wave starts at 75-90% of the run
     lastWeight: 2.0, weightGrow: 0.12, waveShare: 0.45, // the last wave counts x2.0, 45% of the day's enemies come inside waves (v0.6: 75%)
     warnSec: 1.5,                                       // waveWarn event this many seconds before a wave starts
-    restSec: 3.5, trickleKeep: 0.6, surgeFrac: 0.66,
+    restSec: 3.5, trickleKeep: 0.6,
+    beats: {
+      warm: { to: 0.18, share: 0.12, floor: 0.5 },
+      surge: { to: 0.45, share: 0.35, floor: 1 },
+      rest: { to: 0.58, share: 0.08, floor: 0.35 },     // to = 마지막 고비가 시작하는 때
+      final: { to: 0.80, share: 0.45, floor: 1.15 },
+    },
+    beatJitter: 0.015,        // 마지막 고비가 시작하는 때는 날마다 조금 다르다
+    surgeTrickle: 0.25,       // 몰아치기 몫 가운데 묶음 사이에 드문드문 나오는 것
+    surgeThree: 20,           // 몰아치기 구간이 이 초보다 길면 묶음이 셋
+    beatGap: 1.5,             // 네 박자 날에 묶음·마지막 고비 앞의 빈틈(초). 보스 날은 위의 restSec 그대로
+    weak: ['rat', 'ant', 'patrol'],   // 몸풀기와 숨 고르기에 먼저 쓰는 약한 적
+    introGap: 3.5,            // 처음 나오는 적이 혼자 걸어오는 시간(초)
+    finalCurve: [[0.25, 0, 0.3], [0.75, 0.34, 0.62], [1, 0.66, 1]],
   };
   D.SPAWN = { startDelay: 2.0, clusterGap: 0.35, flockGap: 0.12, flockMin: 4, flockMax: 7 };
 
@@ -191,7 +205,7 @@
       'gear_parts/shelf_turret_shadow': 2, 'gear_parts/steel_plate_folded': 2, 'gear_parts/welder_arm': 2, 'gear_parts/welder_base': 2, 'proj/barrier': 2,
       'proj/bullet_l': 2, 'proj/bullet_s': 2, 'proj/fuelcan': 2, 'proj/grenade': 2, 'proj/harpoon': 2, 'proj/mine': 2, 'proj/oil_puddle': 2,
       'icons/gun_harpoon': 2, 'icons/gun_pistol': 2, 'icons/gun_rifle': 2, 'icons/gun_shotgun': 2, 'icons/icons_1': 2, 'icons/icons_2': 2,
-      'icons/icons_3': 2, 'icons/icons_4': 2, 'gear_parts/barrier_b': 2,
+      'icons/icons_3': 2, 'icons/icons_4': 2, 'icons/icons_5': 2, 'gear_parts/barrier_b': 2,
     },
     gearBottom: 23, gearRear: 62, gearGunRear: 18, gearStep: 104, gearMinX: 68,   // v0.9a: gearMinX = the front-most gear centre never goes left of this (half the widest gear picture).v0.7.3: gearBottom 34 -> 28 (gear drawn before companions/hero, so it no longer hides planks/feet). gear pictures hang on the car's side: bottom edge = deckY + gearBottom, slot 0 centre = carRightX - gearRear, each next slot gearStep to the left
     gearLegRoom: { harpoonL: { half: 31, boot: 2 } },
@@ -240,6 +254,8 @@ D.ART.gearMouth = { grenade: [26, -27], harpoonL: [49, -5] };
                 zoom: 1.012, zoomIn: 0.22, zoomOut: 0.5, zoomKills: 6, zoomGap: 8,   // zoom on big explosions only, at most once per zoomGap s (12-24: was 3 % on every blast)
                 slowT: 0.4, slowK: 0.3,                                       // boss kill slow motion
                 debrisMin: 3, debrisMax: 5, debrisCap: 60, corpseCap: 40,
+                knock: { vx: 170, vxStep: 30, vy: 230, vyStep: 35, heavy: 0.6, tilt: 0.55,
+                         burst: { n: 14, dark: 4, speed: 360, life: 0.5, crowd: 300, ring: 42 } },
                 wreckBaseW: 64, wreckScale: [0.5, 1.6],
                 wreckColor: { rat: '#6b5f5c', grunt: '#5e5a66', runner: '#6e625f', swift: '#423d48', flyer: '#857a80', beetle: '#58495a', patrol: '#9a827a', lamp: '#9a827a', shield: '#9a827a', gate: '#9a827a', bear: '#6e625f', other: '#6a6268' },
                 boomBaseW: 72, boomScale: [0.8, 3.5], boomRate: { fuelcan: 0.62, mine: 0.9, grenade: 1.45 } };
@@ -248,7 +264,7 @@ D.ART.gearMouth = { grenade: [26, -27], harpoonL: [49, -5] };
   D.WARN = { glowPx: 60, glowA: 0.45, glowHz: 2, arrows: 3, arrowStep: 0.16, arrowCycle: 0.6, shakePx: 2, airY: 250, groundY: 560, midY: 400 };
   D.CUTIN = { inT: 0.25, stay: 1.4, outT: 0.25, bossStay: 1.7, bossWait: 1.1, bossBandY: 150, darkT: 0.3, darkA: 0.45, stampBig: 0.08, stampShake: 0.14, faceSx: 0, faceSy: 0, faceW: 222, faceH: 112, faceX: 128, bandY: 280, bandH: 84, arriveStay: 0.8, arriveFade: 0.4 };
   D.HIT5 = { bigFrac: 0.04, pushT: 0.12, flashT: 0.12, lean: 3, leanH: 100, tintA: 0.45, brace: 7, braceHold: 0.12, braceDustT: 0.22, braceFoot: 10, vigHp: 0.25, vigHz: 1, vigA: 0.55 };
-  D.STOPFEEL = { endK: 0.1, lurchPx: 2, lurchT: 0.28, stopAt: 0.92, soundLag: 0.4, clunkAt: 0.92 };   // clunkAt: s into the stop sound where the car jerks, with the clunk   // soundLag: s from the jolt to the start of the stop sound, whose clunk (0.92-0.98 s into the file) then falls where the train stands (3D view: 2.4-2.55 s after the bar is full)
+  D.STOPFEEL = { endK: 0.1, lurchPx: 2, lurchT: 0.28, stopAt: 0.92, soundLag: 0.4, hdLag: 0.75, clunkAt: 0.92 };   // clunkAt: s into the stop sound where the car jerks, with the clunk   // soundLag: s from the jolt to the start of the stop sound, whose clunk (0.92-0.98 s into the file) then falls 2.4-2.55 s after the arrival (the flat view, as before); hdLag: added in the 3D view, where the stop rolls in from off the screen and the train stands about 3.2 s after the arrival
   D.GROUND = { px: 760, ref: 380, boost: 1, laneK: 1, slow: 0.22, ease: 1.6 };
   D.ART.gearKick = { px: 2, t: 0.08 };
   D.ART.gearRecoil = { turret: [1, 0.05], grenade: [6, 0.22], harpoonL: [7, 0.25], flame: [1, 0.06], fuelcan: [4, 0.18], mine: [4, 0.18] };
@@ -261,7 +277,10 @@ D.ART.gearMouth = { grenade: [26, -27], harpoonL: [49, -5] };
   };
   D.ART.v76 = {
     meta: ['train/tail_body', 'train/front_seed', 'train/front_passenger', 'station/station_strip', 'station/station_bay', 'station/station_plate'],
-    plain: ['train/bogie_g', 'train/wheel_g', 'train/coupler_g', 'train/chain_g', 'train/track_strip_dry', 'train/track_strip_green', 'pose/hordea_items', 'gear_aim/harpoonL_head_empty', 'fx/storm_front', 'fx/storm_mass', 'fx/whirl'],
+    plain: ['train/title_seed', 'train/bogie_g', 'train/wheel_g', 'train/coupler_g','train/chain_g', 'train/track_strip_dry', 'train/track_strip_green', 'pose/hordea_items', 'gear_aim/harpoonL_head_empty', 'fx/storm_front', 'fx/storm_mass', 'fx/whirl',
+      'scene/road/pole', 'scene/road/signal', 'scene/road/lamp', 'scene/road/pillar_concrete', 'scene/road/pillar_steel', 'scene/road/sign_warning', 'scene/road/sign_arrow', 'scene/road/fence', 'scene/road/rail', 'scene/road/sleepers',
+      'scene/ruin/apartment', 'scene/ruin/factory', 'scene/ruin/chimney', 'scene/ruin/shop', 'scene/ruin/house',
+      'proj/rock_1', 'proj/rock_2', 'proj/rock_3', 'scene/desert/park'],
     pose: ['pose/hordea_pose', 'pose/aparine_pose', 'pose/ignea_pose', 'pose/puncta_pose', 'pose/natans_pose'],
     gearAim: ['turret', 'grenade', 'flame', 'oil', 'harpoonL'],   // gear_aim/<id>_base.png + _head.png + <id>.json
     need: { meta: ['size'], pose: ['frames', 'cell', 'anchor', 'shoulder', 'acts'], gearAim: ['base', 'head', 'mount', 'pivot', 'muzzle', 'aimMin', 'aimMax'] },
@@ -299,7 +318,7 @@ D.ART.gearMouth = { grenade: [26, -27], harpoonL: [49, -5] };
     wake: { rate: 46, cap: 60, roll: 30, rollV: 420, rollCap: 36 },   // roll = low dust puffs a second dragged behind the car at full speed (none below rollV px/s)
     lines: { count: 18, minV: 300, span: 400, maxLen: 150, ash: 70 },   // wind streaks: none under 300 px/s, about 20 at full speed (so a slowed train is plain to see)
     wind: { amp: 3.2, rows: 34, hz: 11 },
-    arrive: { sw: 560, signDx: 70, signSc: 1.0, lane: 0.9, stopFrac: 0.35, stopX: 240, dur: 1.2, hold: 3.0, skipAfter: 0.7, cam: { s: 1.2, inT: 0.7, fromX: 260, toX: 900, y: 430, panAt: 0.5, panT: 2.3 }, plateDx: 320, plateChainCut: 20,   // v0.7.7: platform right end = stopX+sw/2 = 520 = tail rear (480) + 40; the name plate is moved clear of the hero (plateDx), the platform is not
+    arrive: { sw: 560, signDx: 70, signSc: 1.0, lane: 0.9, stopFrac: 0.35, stopX: 240, dur: 1.2, hold: 3.6, skipAfter: 0.7, cam: { s: 1.2, inT: 0.7, fromX: 260, toX: 900, y: 430, panAt: 0.5, panT: 2.9 }, plateDx: 320, plateChainCut: 20,   // v0.7.7: platform right end = stopX+sw/2 = 520 = tail rear (480) + 40; the name plate is moved clear of the hero (plateDx), the platform is not
       bayPitch: 212, stripDy: -22, bayDy: 4, plateDy: 30, plateTextDy: 42 },   // v0.7.6 art: bays overlap by 30 px so the shared pillar lines up; plate hangs under the roof between them
     drift: { tileW: 1280, n: 6, h: 110, ry: [14, 30], y1: 60, y2: 170, sp1: 0.12, sp2: 0.22, a1: 0.5, a2: 0.55, wind: 6, hiMix: 0.5, loMix: 0.45, veilMix: 0.45, veilH: 130, veilA: 0.25 },   // v0.7.6 code sky haze (no sky art needed)
     foot: { stride: 150, dustMinV: 150, maxHz: 4.4 },   // ground-beast run: px of ground that pass under the feet in one run cycle (at most maxHz cycles a second); dust only above this ground speed
@@ -383,33 +402,36 @@ D.ART.gearMouth = { grenade: [26, -27], harpoonL: [49, -5] };
   D.GUN_ORDER = ['pistol', 'shotgun', 'rifle', 'harpoon'];
 
   D.ENEMIES = {
-    rat:    { name: '쥐 떼',   kind: 'ground', role: 'swarm', hp: 14, speed: 92,  w: 55, h: 26, top: 28, reach: 28, wallDmg: 5, hitInterval: 0.8, reward: 0, cost: 0.4, pushMul: 1.8, climbDelay: 0.8 },
-    grunt:  { name: '들개 떼', kind: 'ground', role: 'swarm', hp: 38, speed: 48,  w: 101, h: 53, top: 63, reach: 74, wallDmg: 14, hitInterval: 1.0, reward: 0, cost: 1, pushMul: 1.0, climbDelay: 1.0 },
-    runner: { name: '멧돼지', kind: 'ground', role: 'swarm', hp: 26, speed: 118, w: 91, h: 56, top: 62, reach: 51, wallDmg: 7, hitInterval: 0.5, reward: 0, cost: 1, pushMul: 1.6, climbDelay: 0.6 },
+    rat:    { name: '쥐 떼',   kind: 'ground', role: 'swarm', hp: 14, speed: 92,  w: 55, h: 26, top: 28, reach: 28, wallDmg: 5, hitInterval: 0.8, reward: 0, cost: 0.4, pushMul: 1.8, climbDelay: 0.8, eyes: [[-20, -13]] },
+    grunt:  { name: '들개 떼', kind: 'ground', role: 'swarm', hp: 38, speed: 48,  w: 101, h: 53, top: 63, reach: 74, wallDmg: 14, hitInterval: 1.0, reward: 0, cost: 1, pushMul: 1.0, climbDelay: 1.0,
+              drag: { each: 0.05, max: 0.15 }, eyes: [[-44, -43]] },   // 12-31: each dog hanging on the rear end (or on the roof) slows the train by `each`, `max` at most
+    runner: { name: '멧돼지', kind: 'ground', role: 'swarm', hp: 26, speed: 118, w: 91, h: 56, top: 62, reach: 51, wallDmg: 7, hitInterval: 0.5, reward: 0, cost: 1, pushMul: 1.6, climbDelay: 0.6, eyes: [[-31, -30]] },
     flyer:  { name: '감시 드론', kind: 'air',    role: 'tough', hp: 14, speed: 80,  w: 74, h: 76, top: 35, reward: 2, cost: 2, pushMul: 0.6,
               altMin: 180, altMax: 290, hoverMin: 400, hoverMax: 640,   // v0.9a: 176 = the drone and its HP bar stay below the distance bar at the top
-              bombEvery: 2.2, firstBomb: 0.8, bombs: 3, bombDmg: 7, diveSpeed: 270, diveDmg: 12 },
+              bombEvery: 2.2, firstBomb: 0.8, bombs: 3, bombDmg: 7, diveSpeed: 270, diveDmg: 12, eyes: [[-19, 2]] },
     beetle: { name: '딱정벌레', kind: 'ground', role: 'tough', hp: 54, speed: 28, w: 172, h: 97, top: 108, reach: 76, wallDmg: 14, hitInterval: 1.2, reward: 1, cost: 3, pushMul: 0.3,
-              frontArmor: 0.5, climbDelay: null },   // climbDelay null = a beetle never climbs (it clings and keeps hitting the rear end)
+              frontArmor: 0.5, climbDelay: null, eyes: [[-66, -33]] },   // climbDelay null = a beetle never climbs (it clings and keeps hitting the rear end)
     swift:  { name: '까마귀 떼', kind: 'air',    role: 'swarm', hp: 8, speed: 240, w: 82, h: 59, top: 26, reward: 0, cost: 1, pushMul: 0.8,
               altMin: 170, altMax: 300, hoverMin: 0, hoverMax: 0,   // swift never hover (hoverX is always 0)
-              peckDmg: 10 },
-    ant:     { name: '개미 떼', kind: 'ground', role: 'swarm', hp: 12, speed: 82, w: 56, h: 30, top: 32, reach: 15, wallDmg: 5, hitInterval: 0.8, reward: 0, cost: 0.4, pushMul: 1.8, climbDelay: 0.8 },   // like rat
-    locust:  { name: '메뚜기 떼', kind: 'ground', role: 'swarm', hp: 24, speed: 122, w: 71, h: 34, top: 37, reach: 30, wallDmg: 7, hitInterval: 0.8, reward: 0, cost: 1, pushMul: 1.6, climbDelay: 0.6 },   // like runner
+              peckDmg: 10,
+              stone: { every: 2, ahead: 36, hr: 12, g: 380 }, eyes: [[-34, -9]] },   // 12-31: every 2nd crow (by id) drops a stone from above (dmg peckDmg, can be shot) instead of pecking
+    ant:     { name: '개미 떼', kind: 'ground', role: 'swarm', hp: 12, speed: 82, w: 56, h: 30, top: 32, reach: 15, wallDmg: 5, hitInterval: 0.8, reward: 0, cost: 0.4, pushMul: 1.8, climbDelay: 0.8, eyes: [[-15, -17]] },   // like rat
+    locust:  { name: '메뚜기 떼', kind: 'ground', role: 'swarm', hp: 24, speed: 122, w: 71, h: 34, top: 37, reach: 30, wallDmg: 7, hitInterval: 0.8, reward: 0, cost: 1, pushMul: 1.6, climbDelay: 0.6,   // like runner
+              leap: { near: 90, dist: 170, height: 96, sec: 0.55, every: 1.4, from: 1180 }, eyes: [[-26, -17]] },   // 12-31: left of x `from` (on screen) it jumps over a walker less than `near` px ahead; can be hit in the air
     digworm: { name: '땅굴 벌레', kind: 'ground', role: 'swarm', hp: 32, speed: 55, w: 121, h: 41, top: 45, reach: 89, wallDmg: 14, hitInterval: 1.2, reward: 0, cost: 1, pushMul: 0.8, climbDelay: null,
-               burrow: { moundH: 18, emergeAt: 120, riseSec: 0.35 } },   // like grunt
+               burrow: { moundH: 18, emergeAt: 120, riseSec: 0.35 }, eyes: [[-29, -33]] },   // like grunt
     scorpion: { name: '큰 전갈', kind: 'ground', role: 'tough', big: true, hp: 52, speed: 24, w: 231, h: 159, top: 176, reach: 108, wallDmg: 24, hitInterval: 2.0, reward: 3, cost: 6, pushMul: 0.15,
-                climbDelay: null, frontArmor: 0.6, openOnAttack: true },   // like an elite beetle
+                climbDelay: null, frontArmor: 0.6, openOnAttack: true, eyes: [[-40, -73], [-27, -71]] },   // like an elite beetle
     bear:    { name: '큰 곰', kind: 'ground', role: 'tough', big: true, hp: 28, speed: 36, w: 223, h: 146, top: 163, reach: 145, wallDmg: 22, hitInterval: 1.8, reward: 3, cost: 6, pushMul: 0.15,
-               climbDelay: null },
+               climbDelay: null, eyes: [[-104, -87]] },
     cart:    { name: '폭탄차', kind: 'ground', role: 'swarm', hp: 26, speed: 105, w: 100, h: 63, top: 69, reach: 45, wallDmg: 14, hitInterval: 0.8, reward: 0, cost: 1, pushMul: 1.4, climbDelay: null,
-               boom: { r: 90 } },
+               boom: { r: 90 }, eyes: [[-30, -50]] },
     bike:    { name: '오토바이', kind: 'ground', role: 'swarm', hp: 26, speed: 150, w: 161, h: 105, top: 116, reach: 75, wallDmg: 7, hitInterval: 0.8, reward: 0, cost: 1, pushMul: 1.0, climbDelay: null,
-               hitRun: { shots: 2, back: 140 } },
+               hitRun: { shots: 2, back: 140 }, ranged: { x: [780, 880], every: 1.2, flight: 1.6, g: 420 }, eyes: [[-19, -95]] },
     glider:  { name: '글라이더', kind: 'air', role: 'tough', hp: 18, speed: 95, w: 156, h: 132, top: 74, reach: 96, wallDmg: 7, hitInterval: 1.2, reward: 2, cost: 2, pushMul: 2.0,
-               glide: { startY: 150, run: 420, dy: 6, minY: 110, lift: 0.5 } },
+               glide: { startY: 150, run: 420, dy: 6, minY: 110, lift: 0.5 }, eyes: [[-23, 36]] },
     truck:   { name: '장갑 트럭', kind: 'ground', role: 'tough', hp: 67, speed: 36, w: 246, h: 126, top: 139, reach: 118, wallDmg: 14, hitInterval: 1.2, reward: 1, cost: 3, pushMul: 0.2, climbDelay: null,
-               plate: { mul: 0.2, top: 0.24, wheel: 0.3 } },
+               plate: { mul: 0.2, top: 0.24, wheel: 0.3 }, eyes: [[-12, -91]] },
     patrol: { name: '순찰 로봇', kind: 'ground', role: 'swarm', hp: 10, speed: 90, w: 58, h: 66, top: 72, reach: 34, wallDmg: 5, hitInterval: 0.8, reward: 0, cost: 0.4, pushMul: 1.8, climbDelay: 0.8,
               eyes: [[-18, -38]] },
     lamp:   { name: '조명 로봇', kind: 'ground', role: 'tough', hp: 28, speed: 34, w: 142, h: 125, top: 138, reach: 103, wallDmg: 10, hitInterval: 1.4, reward: 1, cost: 2, pushMul: 0.5, climbDelay: null,
@@ -419,9 +441,11 @@ D.ART.gearMouth = { grenade: [26, -27], harpoonL: [49, -5] };
     gate:   { name: '문지기 로봇', kind: 'ground', role: 'tough', big: true, hp: 34, speed: 30, w: 291, h: 210, top: 232, reach: 179, wallDmg: 22, hitInterval: 2.6, reward: 3, cost: 6, pushMul: 0.12, climbDelay: null,
               door: { mul: 0.2, every: 4.5, open: 1.6, before: 0.45, after: 0.34 }, eyes: [[-65, -222], [1, -226]] },
     hooktruck: { name: '갈고리 트럭', kind: 'ground', role: 'tough', big: true, hp: 80, speed: 30, w: 341, h: 158, top: 175, reach: 267, wallDmg: 14, hitInterval: 1.4, reward: 3, cost: 6, pushMul: 0.12,
-               climbDelay: null, hook: { slow: 0.5, rethrow: 5, chainHp: 0.15, tug: 0.4, rect: [-267, -170, -150, -80] } },
+               climbDelay: null, hook: { slow: 0.5, rethrow: 5, chainHp: 0.15, tug: 0.4, rect: [-267, -170, -150, -80] }, eyes: [[-101, -161], [-54, -152]] },
   };
   D.BIG = { twoHp: 1.0 };   // 12-28: 1.5 -> 1.0, the gate and the scorpion of days 20 / 25 were never shot down before arrival
+  D.RANGED = { max: 3 };    // 12-31: how many enemies shoot from afar at once (drones over the train + bikes at their spot)
+  D.ESCORT = { guards: ['beetle', 'truck', 'shield'], with: ['rat', 'ant', 'patrol'], n: [4, 8], lead: 80, gap: 26, window: 10 };
   D.ENEMY_ORDER = ['rat', 'grunt', 'runner', 'flyer', 'beetle', 'swift', 'ant', 'locust', 'digworm', 'scorpion', 'cart', 'bike', 'glider', 'truck', 'hooktruck', 'patrol', 'lamp', 'shield', 'gate', 'bear'];
   D.FOE_ART = { rat: 'rat', grunt: 'dog', runner: 'boar', swift: 'crow', flyer: 'drone', beetle: 'beetle',
     ant: 'ant', locust: 'locust', digworm: 'digworm', scorpion: 'scorpion',
@@ -438,7 +462,8 @@ D.ART.gearMouth = { grenade: [26, -27], harpoonL: [49, -5] };
   });
   D.ART.enemyAct.flyer_load = 'enemies/drone_load'; D.ART.sheet.push('enemies/drone_load');   // 감시 드론이 떨어뜨리는 짐
 
-  D.ELITE = { scale: 1.4, hpMul: 4, reward: 15, count: { 5: 1, 10: 1, 20: 2, 25: 2 }, at: [0.20, 0.45], spread: 0.05 };
+  D.ELITE = { scale: 1.4, hpMul: 4, reward: 15, count: { 5: 1, 10: 1, 13: 1, 20: 2, 25: 2 }, at: [0.20, 0.45], bigAt: 0.59, alt: { gate: 'gatecall', bear: 'bearcharge', hooktruck: 'barrel', scorpion: 'burrow' }, introSec: 2.5, introIn: 1.6, introGap: 70, phoneGap: { bear: 190, scorpion: 190 }, floor: 0.5, bandAt: 0.6, bandY: 98,
+    sounds: { bear: 'bear', scorpion: 'scorpion', hooktruck: 'horn', gate: 'weld' }, spread: 0.05 };
   D.BOSSES = {
     shark: { name: '거대 지렁이', hp: 350, w: 160, h: 56, alt: 210, xMin: 640, xMax: 1160, speed: 150,
              chaseSpeed: 150, chaseT: 1.2, markMin: 100, markMax: 260,
@@ -457,7 +482,7 @@ D.ART.gearMouth = { grenade: [26, -27], harpoonL: [49, -5] };
 
   D.ZONES = {
     home:  { name: '잿빛 들판',   desc: '늘 다니던 들판이다. 날씨는 맑다.', weather: 'none', pearlMul: 1, rarityAdd: {}, mixAdd: {},
-             roster: ['rat', 'grunt', 'runner', 'swift'], big: 'bear', filler: 'rat',
+             roster: ['rat', 'grunt', 'runner', 'swift', 'locust'], big: 'bear', filler: 'rat',
              sky: ['#22252a', '#4a4640'], hills: '#34312d', ground: '#3b362e', groundLine: '#544c3f' },
     sand:  { name: '모래사막',   desc: '모래 회오리가 총알을 막는다.\n도착·획득 고철 +15%.', weather: 'sand', pearlMul: 1.15, rarityAdd: {}, mixAdd: { beetle: 2 },
              roster: ['ant', 'beetle', 'locust', 'digworm'], big: 'scorpion', filler: 'ant',
@@ -472,23 +497,87 @@ D.ART.gearMouth = { grenade: [26, -27], harpoonL: [49, -5] };
              roster: ['rat', 'grunt', 'runner', 'swift'], mixPassed: true, filler: 'rat',
              sky: ['#2d3a34', '#b49a68'], hills: '#44574a', ground: '#4a3f30', groundLine: '#6b5a42' },
   };
+  D.DAYPLAN = {
+    leadShare: 0.3, sideShare: 0.12,
+    heads: { beetle: [12, 4], truck: [10, 3], shield: [10, 3], lamp: [8, 2], bike: [24, 6] },
+    plainShare: 0.45, mixedShare: 0.65, mixed: ['warm'],   // mixed = a bit of everything, heavy ones too
+    home: [
+      { side: ['grunt', 'runner'], sideShare: 0.3 },
+      { lead: ['runner'], side: ['grunt'], intro: 'runner' },
+      { lead: ['swift'], side: ['locust'], sideShare: 0.06, intro: 'swift' },   // 01-01 the first locust day brings only a few
+      { lead: ['locust'], side: ['swift'], intro: 'locust' },
+      { side: ['locust', 'grunt'], sideShare: 0.2 },                    // the big bear
+    ],
+    sand: [
+      { lead: ['locust'], intro: 'locust' },
+      { lead: ['digworm'], side: ['locust'], intro: 'digworm' },
+      { lead: ['beetle'], side: ['digworm'], intro: 'beetle' },
+      { lead: ['locust'], side: ['beetle'], leadShare: 0.45 },
+      { side: ['beetle', 'locust'], sideShare: 0.24 },                  // the big scorpion
+    ],
+    storm: [
+      { lead: ['cart'], intro: 'cart' },
+      { lead: ['bike'], side: ['cart'], intro: 'bike' },
+      { lead: ['glider'], side: ['bike'], intro: 'glider' },
+      { lead: ['truck'], side: ['bike'], intro: 'truck' },
+      { side: ['bike', 'truck'], sideShare: 0.24 },                     // the hook truck
+    ],
+    star: [
+      { lead: ['patrol'] },
+      { lead: ['flyer'], intro: 'flyer' },
+      { lead: ['lamp'], side: ['flyer'], intro: 'lamp' },
+      { lead: ['shield'], side: ['lamp'], intro: 'shield' },
+      { lead: ['lamp'], side: ['shield'] },                             // the gate keeper
+    ],
+    warm: [
+      { zones: [0, 1] },                                                // the protagonists of two regions passed
+      { zones: [2, 1] },                                                // another pair
+      { lead: ['grunt', 'runner'], side: ['swift'], leadShare: 0.4, mul: 1.15 },   // the biggest swarm
+      { lead: ['runner', 'grunt'], side: ['swift'], surge: 0.45 },      // three short fierce surges
+      {},                                                               // day 30: the raid, as it is
+    ],
+    sig: { home: ['grunt'], sand: ['locust', 'beetle'], storm: ['bike', 'truck'], star: ['shield', 'flyer'] },
+    again: {
+      sand: [
+        { lead: ['beetle', 'locust'], side: ['digworm'] },
+        { lead: ['digworm', 'locust'], side: ['beetle'] },
+        { lead: ['beetle', 'digworm'], side: ['locust'] },
+        { lead: ['locust', 'beetle'], side: ['digworm'], leadShare: 0.45 },
+        { side: ['beetle', 'digworm'], sideShare: 0.24 },
+      ],
+      storm: [
+        { lead: ['truck', 'bike'], side: ['cart'] },
+        { lead: ['glider', 'cart'], side: ['truck'] },
+        { lead: ['truck', 'cart'], side: ['glider'] },
+        { lead: ['bike', 'glider'], side: ['truck'] },
+        { side: ['truck', 'bike'], sideShare: 0.24 },
+      ],
+      star: [
+        { lead: ['shield', 'flyer'], side: ['lamp'] },
+        { lead: ['lamp', 'flyer'], side: ['shield'] },
+        { lead: ['shield', 'lamp'], side: ['flyer'] },
+        { lead: ['flyer', 'shield'], side: ['lamp'] },
+        { lead: ['lamp'], side: ['shield', 'flyer'] },
+      ],
+    },
+  };
   D.ZONE_ORDER = ['home', 'sand', 'storm', 'star', 'warm'];
   D.ZONE_POOL = ['sand', 'storm', 'star'];
   D.ROUTE = { width: [1, 2, 3, 3, 3, 3, 1] };
-  D.WEATHER = { sandX: 900, whirl: { first: 8, life: 6, rest: 6, x0: 1180, speed: 80, half: 50, top: 200, grow: 0.7, fade: 1.0 }, gust: { calm: 4, blow: 3, max: 45, rise: 1.2, fall: 1.0, warn: 0.5 },
-    dark: { x0: 520, x1: 1000, max: 0.95, half: 15, soft: 3, far: 900, farFade: 0.25 },
-    darkBodyA: 0.42, darkRimA: 0.6, darkRim: { color: '#b9c8e6', d: 1, hollow: true },
+  D.WEATHER = { sandX: 900, whirl: { first: 8, life: 6, rest: 6, x0: 1180, speed: 80, half: 50, top: 200, grow: 0.7, fade: 1.0, out: 0.9 }, gust: { calm: 4, blow: 3, max: 90, phoneMax: 65, rise: 0.3, fall: 1.0, warn: 0.8 },
+    dark: { x0: 180, x1: 1180, max: 0.95, half: 15, soft: 3, far: 900, farFade: 0.25 },
+    darkBodyA: 0, darkRimA: 0, eyeAt: 0.25, darkRim: { color: '#b9c8e6', d: 1, hollow: true },
     antSee: { body: 0.34, glow: 0.5, dust: 0.32 } };
 
   D.CHARMS = {
     windReload: { name: '송풍기', desc: '장전을 시작하면 가까운 땅 위의 적이 조금 밀려난다', radius: 160, push: 50 },
-    pearlKill:  { name: '고철 자루', desc: '정예(드론 등) 8마리마다 고철 +1 (하루 최대 4)', every: 8, cap: 4 },
+    pearlKill:  { name: '고철 자루', desc: '적 8마리 처치 시 고철 +1 (하루 최대 4)', every: 8, cap: 4 },
     lastShot:   { name: '철갑탄', desc: '탄창 마지막 한 발의 피해 x3', mul: 3 },
     tuneUp:     { name: '스패너',   desc: '장비 대기 시간 -10%', intervalCut: 0.10 },
     luckyWall:  { name: '행운의 말발굽', desc: '꼬리칸이 맞을 때 15% 확률로 피해 0', chance: 0.15 },
     thickWall:  { name: '두꺼운 철판', desc: '꼬리칸 최대 내구도 +100 (바로 100 수리)', maxAdd: 100, heal: 100 },
     quickHands: { name: '작업 장갑',   desc: '장전 시간 -15%', reloadCut: 0.15 },
-    sharpEye:   { name: '돋보기',     desc: '강한 적과 보스에게 주는 피해 +25%', mul: 0.25 },
+    sharpEye:   { name: '돋보기',     desc: '정예와 보스에게 주는 피해 +25%', mul: 0.25 },
   };
   D.CHARM_ORDER = ['windReload', 'pearlKill', 'lastShot', 'tuneUp', 'luckyWall', 'thickWall', 'quickHands', 'sharpEye'];
   D.CHARM_PICKS = 3;
@@ -602,7 +691,7 @@ D.ART.gearMouth = { grenade: [26, -27], harpoonL: [49, -5] };
       desc: '체력이 가장 많은 적을 꿰어 {hold}초 붙잡는다' },
     { id: 'marker',   name: '조명등',      kind: 'support', tags: ['precision'], rarity: 'common', interval: 6,    scale: 'mul', scaleKeys: ['mark'],
       eff: { mark: 0.5, dur: 6 },
-      desc: '강한 적에게 빛을 비춘다. 빛을 받은 적은 피해를 {mark}% 더 입는다' },
+      desc: '체력이 가장 많은 적에게 빛을 비춘다. 빛을 받은 적은 피해를 {mark}% 더 입는다' },
     { id: 'horn',     name: '경적',           kind: 'support', tags: ['explosion'], rarity: 'common', interval: 14,   scale: 'faster',
       eff: { slow: 0.5, dur: 4, push: 80 },
       desc: '{interval}초마다 적을 밀어내고 느리게 만든다' },
@@ -655,7 +744,9 @@ D.ART.gearMouth = { grenade: [26, -27], harpoonL: [49, -5] };
       ['barrier', 'aparine', 'ignea', 'puncta', 'natans', 'wind', 'scrapsack', 'lastshot', 'tuneup', 'horseshoe', 'ironplate', 'quickhands', 'sharpeye', 'tag_explosion', 'tag_fire', 'tag_pierce'],
       ['tag_precision', 'room_sleep', 'room_workshop', 'room_signal', 'room_engine', 'room_weapon', 'room_gun', 'room_green', 'room_dining', 'room_range', 'prep_repair', 'prep_fire', 'prep_sniper', 'prep_harpoon', 'scrap', 'seedbox'],
       ['st_tank', 'st_market', 'st_mine', 'st_tower', 'st_green', 'st_vault', 'st_valley', 'tree', 'durability', 'kills', 'distance', '', '', '', '', ''],
+      ['stat_dmg', 'stat_rate', 'stat_reload', 'stat_mag'],   // 12-31: the four abilities of the shooting range (one row)
     ],
+    stat: { dmg: 'stat_dmg', rate: 'stat_rate', reload: 'stat_reload', mag: 'stat_mag' },
     card: { grenade: 'grenade', mine: 'mine', fuelcan: 'fuelcan', flame: 'flame', oil: 'oil', turret: 'turret', harpoonL: 'harpoon', scope: 'scope', marker: 'marker', sight: 'sight',
             piercer: 'piercer', incend: 'incend', barrel: 'barrel', belt: 'belt', welder: 'welder', horn: 'horn', barrier: 'barrier', sniper: 'puncta', gunner: 'ignea', natans: 'natans', aparine: 'aparine' },
     charm: { windReload: 'wind', pearlKill: 'scrapsack', lastShot: 'lastshot', tuneUp: 'tuneup', luckyWall: 'horseshoe', thickWall: 'ironplate', quickHands: 'quickhands', sharpEye: 'sharpeye' },
@@ -722,22 +813,21 @@ D.ART.gearMouth = { grenade: [26, -27], harpoonL: [49, -5] };
                 acts: { ammo: { name: '특수탄 고르기', desc: '다음 역까지 내 총알을 특수탄으로 바꾼다' } } },
     blow:     { name: '기관실', desc: '디젤 기관이 도는 칸. 장비 연료를 채운다', base: true,
                 acts: { fuel: { name: '연료 채우기', desc: '5일 동안 장비 대기 시간 -15%' } } },   // the number is D.EQUIP.fuelCut
-    workshop: { name: '무기칸', desc: '총의 수명을 채우고 단계를 올리는 칸', costs: [30, 60],
+    workshop: { name: '무기칸', desc: '총, 장비 기능을 강화하는 칸', costs: [30, 60],
                 lvDesc: ['정차 중 "총 정비"를 할 수 있다', '상점에 희귀·최고급 장비가 더 자주 나온다'],
                 rarityAdd: [{}, { rare: 8, epic: 4 }],   // added to D.RARITY weights at workshop level 2
                 acts: { tune: { name: '총 정비', desc: '지금 든 총의 수명을 가득 채우거나 단계를 하나 올린다 (권총은 단계만)',
                                 opts: { life: {}, level: {} } } } },
-    yard:     { name: '방어칸', desc: '꼬리칸 앞을 지킬 장치를 싣는 칸', costs: [40, 80],
-                lvDesc: ['정차 중 "방어 장치 놓기", 자리 2개', '자리 3개, 작은 포탑이 조금 세진다'],
-                slots: [2, 3],
-                acts: { place: { name: '방어 장치 놓기', desc: '꼬리칸 앞에 바리케이드나 작은 포탑을 놓는다 (5일 동안)' } } },
-    farm:     { name: '고물칸', desc: '주워 온 고물을 뜯는 칸', costs: [30, 60],
-                lvDesc: ['정차 중 "뜯기" (고철 10), 출발 때 고철 +20', '뜯기가 고철 16'],
+    yard:     { name: '충전칸', desc: '내 스킬을 빨리 다시 채우는 칸', costs: [40, 80],
+                lvDesc: ['정차 중 "충전하기", 스킬이 다시 차는 시간 -{p}%', '스킬이 다시 차는 시간 -{p}%'],   // {p}: the person's own cut (game.js fillCut)
+                acts: { charge: { name: '충전하기', desc: '다음 5일 동안 내 스킬이 빨리 다시 찬다', cdCut: [0.30, 0.45] } } },
+    farm:     { name: '고물칸', desc: '주워 온 고물을 분해해 고철을 얻는 칸', costs: [30, 60],
+                lvDesc: ['정차 중 "고물 분해" (고철 10), 출발할 때 고철 +20', '"고물 분해"로 고철 16'],
                 startMoney: 20,   // lv1 (and lv2): scrap added at run start
-                acts: { harvest: { name: '뜯기', desc: '주워 온 고물을 뜯어 고철을 얻는다', scrap: [10, 16] } } },
-    fire:     { name: '식당칸', desc: '동료와 둘러앉는 칸', costs: [50, 100],
-                lvDesc: ['정차 중 "동료와 이야기" (동료 단계 +1)', '출발 때 동료 하나를 고르고 떠난다'],
-                acts: { talk: { name: '동료와 이야기', desc: '동료 한 명의 단계 +1 (최대 3). 동료가 있어야 할 수 있다' } } },
+                acts: { harvest: { name: '고물 분해', desc: '주워 온 고물을 분해해 고철을 얻는다', scrap: [10, 16] } } },
+    fire:     { name: '식당칸', desc: '동료를 영입하고 강화하는 칸', costs: [50, 100],
+                lvDesc: ['정차 중 "동료 강화" (동료 단계 +1)', '출발할 때 동료 1명을 골라 함께 간다'],
+                acts: { talk: { name: '동료 강화', desc: '동료 1명의 단계 +1 (최대 3). 동료가 있어야 한다' } } },
     training: { name: '사격장', desc: '총과 꼬리칸의 능력치를 올리는 곳', base: true, acts: {} },
   };
   D.FAC_ORDER = ['hut', 'sail', 'tower', 'blow', 'workshop', 'yard', 'farm', 'fire', 'training'];
@@ -757,17 +847,6 @@ D.ART.gearMouth = { grenade: [26, -27], harpoonL: [49, -5] };
     },
     bonus: { pierce: 1, rateCut: 0.15, rateSec: 0.6, equipHaste: 0.25, magCastGap: 3, wallSafeSec: 1.5 },
   };
-  D.YARD = {
-    slotX: [540, 620, 700],
-    kinds: ['barricade', 'turret'],
-    barricade: { hp: 220, w: 26, h: 70 },
-    turret: [ { dmg: 8, interval: 0.6, range: 600, speed: 1600 },
-              { dmg: 12, interval: 0.5, range: 650, speed: 1700 } ],
-    mounts: { bracket: [ { dx: 14, dy: -27 }, { dx: -30, dy: -27 }, { dx: -74, dy: -27 } ] },
-    gunLift: 13,
-    art: { k: 0.5, bottomDy: -24, kick: 0.8 },
-  };
-
   D.NIGHT = { lanterns: 3 };   // lanterns = stop time (3 slots) at a station stop
   D.STATION = {
     tank:   { name: '물탱크역', act: '물 채우기', days: 5, repairMul: 0.5,
@@ -777,7 +856,7 @@ D.ART.gearMouth = { grenade: [26, -27], harpoonL: [49, -5] };
     mine:   { name: '폐광역', act: '고철 캐기', days: 5, scrapBase: 14, scrapPerDay: 0, countMul: 1.1,
               desc: '지금 고철 14를 얻는다. 대신 다음 5일 동안 적이 10% 더 온다' },
     signal: { name: '신호탑역', act: '무전 듣기', scoutSegs: 2, keyMul: 0.25,
-              desc: '다음 강한 적·보스에게 주는 피해 +25%.\n앞길의 덤과 약점도 알려 준다' },
+              desc: '다음 정예·보스에게 주는 피해 +25%.\n앞길의 덤과 약점도 알려 준다' },
     green:  { name: '온실역', act: '온실 일 돕기', healFrac: 0.4, scrap: 14,
               desc: '셋 중 하나: 꼬리칸 40% 수리 / 고철 +14 / 다음 상점 카드 한 장 공짜' },
   };
@@ -831,7 +910,7 @@ D.ART.gearMouth = { grenade: [26, -27], harpoonL: [49, -5] };
 
   D.GUESTS = {
     raft:      { name: '길 잃은 피난민', desc: '지친 사람들이 철길 옆에 서 있다. 고철을 내면 열차에 태울 수 있다.\n태운 사람은 도착할 때마다 일을 거든다.', cost: 20, villagers: 1, pay: 2 },
-    whaleTown: { name: '스쳐 가는 다른 열차', desc: '다른 열차가 옆 철길을 지나간다. 가진 장비 하나를 주운 물건 하나와 바꿔 준다 (고철은 돌려받지 못한다).' },
+    whaleTown: { name: '스쳐 가는 다른 열차', desc: '다른 열차가 옆 철길을 지나간다. 가진 장비 하나를 전리품 하나와 바꿔 준다 (고철은 돌려받지 못한다).' },
     kite:      { name: '아이가 잃어버린 연', desc: '승강장 아이가 연을 잃어버렸다. 행동력 1을 써서 찾아 주면 내일 날아오는 적이 줄어든다.' },
     merchant:  { name: '수상한 상인', desc: '고철을 듬뿍 준다고 한다. 대신 꼬리칸 철판을 떼어 가 최대 내구도가 줄어든다.', pearls: 40, wallMaxLoss: 60 },
   };
@@ -849,13 +928,13 @@ D.ART.gearMouth = { grenade: [26, -27], harpoonL: [49, -5] };
       'blow.fuel': '연료를 채웠다. 5일 동안 장비 대기 시간이 짧아진다.',
       'workshop.life': '총을 정비했다. 이제 {n}일 동안 쓸 수 있다.',
       'workshop.level': '총을 정비했다. 총이 한 단계 올랐다.',
-      'yard.place': '방어 장치를 놓았다. 5일 동안 꼬리칸 앞을 지켜 준다.',
-      'farm.harvest': '고물을 뜯었다. 고철 +{n}',
+      'yard.charge': '충전했다. 5일 동안 내 스킬이 빨리 다시 찬다.',
+      'farm.harvest': '고물을 분해했다. 고철 +{n}',
       'fire.talk': '둘러앉아 이야기했다. {who} 단계 +1 (지금 {n}단계)',
       raft: '지친 사람들을 태웠다. 고맙다며 손을 흔든다. (고철 -{n})',
       kite: '아이가 웃었다. 내일은 날아오는 적이 줄어든다.',
       merchant: '거래했다. 고철 +{n}, 대신 꼬리칸 최대 내구도 -{m}',
-      swap: '{card}{eul} 내주고 물건 하나를 받았다: 「{charm}」\n{desc}',
+      swap: '{card}{eul} 내주고 전리품 하나를 받았다: 「{charm}」\n{desc}',
       decline: '그냥 보냈다. 역 사람이 손을 흔든다.',
     },
   };
@@ -987,6 +1066,7 @@ D.ART.gearMouth = { grenade: [26, -27], harpoonL: [49, -5] };
       weld:       { src: 'E4_weld', max: 1, vol: 0.7 },
       hit:        { src: 'E5_hitFlesh', metal: 'E5_hitMetal' },
       kill:       { src: 'E5_killFlesh', metal: 'E5_killMetal', vol: 1.35, jitter: 0.01, streak: { gap: 1.2, step: 0.04, max: 6 } },
+      killThud:   { src: 'E5_bump', vol: 1.1, rate: 0.72, jitter: 0.05, max: 2 },   // under a kill that throws the body: the low knock, slowed down
       wallHit:    { src: 'E5_wallHit' },
       frontHit:   { src: 'E5_frontHit' },
       cling:      { src: 'E5_cling' },
@@ -1080,6 +1160,7 @@ D.ART.gearMouth = { grenade: [26, -27], harpoonL: [49, -5] };
       resume: 30,
       song: { title: 'title', vault: 'rest', stop: 'rest', spring: 'home', boss: 'big' },
       zone: { home: 'field', sand: 'desert', storm: 'canyon', star: 'tunnel', warm: 'gate' },
+      boss: { digger: 'digger', raid: 'raid' },
       list: {
         title: { src: 'assets/music/title_v2.mp3', loopStart: 29.816, loopEnd: 124.416, gain: 0.6 },
         rest: { src: 'assets/music/rest_v2.mp3', loopStart: 23.907, loopEnd: 85.840646, gain: 0.555 },
@@ -1088,7 +1169,9 @@ D.ART.gearMouth = { grenade: [26, -27], harpoonL: [49, -5] };
         canyon: { src: 'assets/music/canyon_v2.mp3', loopStart: 23.797, loopEnd: 118.204, gain: 0.6 },
         tunnel: { src: 'assets/music/tunnel_v2.mp3', loopStart: 25.267, loopEnd: 134.743, gain: 0.585 },
         gate: { src: 'assets/music/gate_v2.mp3', loopStart: 9.497146, loopEnd: 83.062729, gain: 0.6 },
-        big: { src: 'assets/music/big_v2.mp3', loopStart: 31.716, loopEnd: 126.231, gain: 0.63 },
+        big: { src: 'assets/music/big_v2.mp3', loopStart: 31.716, loopEnd: 126.231, gain: 0.63, skipIn: true, fadeIn: 0.6 },
+        digger: { src: 'assets/music/digger_v2.mp3', loopStart: 33.857, loopEnd: 76.672, gain: 0.63 },
+        raid: { src: 'assets/music/raid_v2.mp3', loopStart: 20.797, loopEnd: 70.81, gain: 0.665 },
         home: { src: 'assets/music/home_v1.mp3', once: true, gain: 0.6 },
       },
     },
@@ -1211,28 +1294,38 @@ D.ART.gearMouth = { grenade: [26, -27], harpoonL: [49, -5] };
     'title.seed': '씨앗',
     'title.seedHint': '비우면 무작위',
     'title.saved': '저장된 운행',
-    'title.start': '일째 시작',
-    'title.wipe': '금고역 지우기',
-    'title.wipeConfirm1': '금고역에 쌓은 것(기차표·지은 칸·기록)을 모두 지웁니다. 계속할까요?',
-    'title.wipeConfirm2': '정말 지울까요? 되돌릴 수 없습니다.',
-    'title.wipeDone': '금고역을 지웠다',
+    'title.start': '일차 시작',
+    'title.wipe': '진행 초기화',
+    'title.wipeConfirm1': '진행 상황을 초기화하고 처음부터 새로 시작합니다.\n기차표, 시설, 기록이 모두 사라집니다. 계속할까요?',
+    'title.wipeConfirm2': '정말 초기화할까요? 되돌릴 수 없습니다.',
+    'title.wipeDone': '진행 상황을 초기화했다',
     'title.village': '금고역',
     'title.toEve': '금고역으로',
 
-    'hud.day': '일째',
+    'hud.day': '일차',
+    'hud.ofDays': '일',
     'hud.left': '남은 적',
     'hud.money': '고철',
     'hud.wall': '꼬리칸',
     'hud.reloading': '장전 중',
+    'hud.reloadNote': '장전', 'hud.ammoLeft': '탄 {n}',
     'hud.stun': '휘청!',
+    'hud.drag': '속도 −{n}%',
     'hud.retries': '다시 한 횟수',
-    'hud.dayStart': '일째 — 도착하면 하루 끝',
+    'hud.dayStart': '일차 — 도착하면 하루 끝',
     'hud.win': '막아냈다!',
     'hud.ammo': '탄',
-    'hud.charms': '주운 물건',
-    'hud.elite': '강한 적',
-    'hud.eliteDay': '강한 적이 온다',
+    'hud.charms': '전리품',
+    'hud.elite': '정예',
+    'hud.eliteIn': '정예가 온다',
+    'hud.eliteDay': '정예가 온다',
     'hud.bossDay': '보스가 온다',
+    'hit.block': '막힘',
+    'hit.hide': '숨음',
+    'hint.door': '문 안쪽!',
+    'hint.legs': '다리를 쏴!',
+    'hint.barrel': '통을 쏴!',
+    'hint.burrow': '흙을 쏴!',
     'hud.bossDown': '격파',
     'raid.turret': '앞 포탑',
     'raid.missile': '미사일',
@@ -1244,7 +1337,7 @@ D.ART.gearMouth = { grenade: [26, -27], harpoonL: [49, -5] };
 
     'run.migration': '번째 운행',
     'run.seg': '구간',
-    'run.dayOf': '일째',
+    'run.dayOf': '일차',
 
     'pause.title': '멈춤',
     'pause.resume': '계속 (Esc)',
@@ -1254,7 +1347,7 @@ D.ART.gearMouth = { grenade: [26, -27], harpoonL: [49, -5] };
     'pause.streetControls':'A/D 걷기 · E 들어가기·말 걸기 · 마우스 눌러서 가기 · Esc 멈춤',
 
     'set.title': '설정',
-    'set.volume': '소리 크기',
+    'set.volume': '효과음',
     'set.music': '배경음악',
     'set.volumeOff': '꺼짐',
     'set.shake': '화면 흔들림',
@@ -1264,9 +1357,9 @@ D.ART.gearMouth = { grenade: [26, -27], harpoonL: [49, -5] };
     'set.fullscreen': '전체 화면',
     'set.on': '켬',
     'set.no': '끔',
-    'set.guide': '첫날 안내',
+    'set.guide': '튜토리얼',
     'set.guideAgain': '다시 보기',
-    'set.guideOn': '다음 출발 첫날에 나온다',
+    'set.guideOn': '다음에 출발하면 다시 나온다',
     'set.close': '닫기 (Esc)',
 
     'guide.aim': '마우스로 겨누고, 누르고 있으면 계속 쏩니다.',
@@ -1279,11 +1372,11 @@ D.ART.gearMouth = { grenade: [26, -27], harpoonL: [49, -5] };
     'guide.gear': '장비는 저절로 움직입니다. 아래 칸이 차면 다시 나갑니다.',
     'guide.climb': '올라탄 적부터 쏘세요! 꼬리칸이 부서지면 끝납니다.',
     'guide.settle': '고철로 상점에서 카드를 사세요. 적을 잡을수록 더 받습니다.',
-    'guide.shop': '가진 고철만큼 살 수 있습니다. 총은 수명이 다하면 권총으로 바뀝니다.',
-    'guide.shopPals': '가진 고철만큼 살 수 있습니다. 동료와 짝이 맞는 장비가 더 잘 나옵니다.',
+    'guide.shop': '보유 고철만큼 살 수 있습니다. 총은 수명이 다하면 권총으로 바뀝니다.',
+    'guide.shopPals': '보유 고철만큼 살 수 있습니다. 동료와 짝이 맞는 장비가 더 잘 나옵니다.',
     'guide.eve': '져도 기차표는 남습니다. 기차표로 더 강해지세요.',
 
-    'start.heroLockedHint': '{name} — 금고역 식당칸에서 기차표 {n}장으로 열 수 있다',
+    'start.heroLockedHint': '{name} — 금고역 식당칸에서 기차표 {n}장으로 영입할 수 있다',
     'shop.repairFull': '수리할 곳이 없다',
     'lose.next': '다음에 써 볼 카드: {name} — {why}',
     'lose.why.rat': '몰려오는 떼를 한꺼번에 잡는다',
@@ -1312,15 +1405,16 @@ D.ART.gearMouth = { grenade: [26, -27], harpoonL: [49, -5] };
     'lose.cause': '가장 큰 피해',
     'lose.toFinal': '운행 결과',
 
-    'settle.title': '일째 결과',
+    'settle.title': '일차 결과',
     'settle.kills': '처치 보상',
     'settle.swarmKills': '떼를 잡은 보상',
     'settle.fellAway': '떨어뜨린 적',
-    'settle.eliteKills': '강한 적 처치 보상',
+    'settle.eliteKills': '정예 처치 보상',
     'settle.bossKill': '보스 처치 보상',
     'settle.win': '도착 보상',
     'settle.killShare': '처치 보상',
-    'shop.gunSwap': '이 총으로 바꾼다. 지금 총은 없어진다',
+    'shop.gunSwap': '지금 총은 없어진다',
+    'shop.lack': '{n} 모자람',
     'shop.gunOverPistol': '권총 대신 든다. 수명이 다하면 다시 권총을 든다',
     'shop.gunUp': '수명 가득 + {n}단계',
     'shop.gunFull': '수명 가득',
@@ -1331,7 +1425,7 @@ D.ART.gearMouth = { grenade: [26, -27], harpoonL: [49, -5] };
     'stat.rate.bonus': '적을 잡으면 0.6초 동안 더 빨리 쏜다',
     'stat.reload.bonus': '장전하는 동안 장비 대기 시간이 빨리 줄어든다',
     'stat.mag.bonus': '탄창을 비우면 장비 하나가 바로 한 번 더 나간다 (3초에 한 번)',
-    'stat.wall.bonus': '하루 한 번, 부서지기 직전에 버티고 1.5초 동안 피해를 받지 않는다',
+    'stat.wall.bonus': '하루 1번, 부서질 공격을 받아도 내구도 1로 버티고 1.5초 동안 무적',
     'stat.bonus': '5단계 추가 효과',
     'stat.bonusOn': '5단계 추가 효과 켜짐',
     'stat.max': '다 올렸다',
@@ -1365,21 +1459,21 @@ D.ART.gearMouth = { grenade: [26, -27], harpoonL: [49, -5] };
     'hud.nextStop': '다음 역',
     'hud.trip': '운행',
     'hud.tripFrom': '출발',
-    'hud.signalPost': '일째 신호기',
+    'hud.signalPost': '일차 목적지',
     'hud.finalStop': '푸른골',
-    'hud.killScrap': '처치 {n} · 고철 +{x}',
     'battle.waveWarn': '몰려온다!',
-    'battle.yardCount': '포탑 +{n}',
-    'settle.eliteDay': '강한 적이 온 날 보상',
+    'battle.charged': '충전', 'battle.chargedTip': '충전: 내 스킬이 다시 차는 시간 -{p}%',
+    'battle.skillReady': '준비', 'battle.sec': '{n}초',
+    'settle.eliteDay': '정예가 온 날 보상',
     'settle.bossDay': '보스를 물리친 보상',
-    'settle.pearlKill': '고철 자루 (정예 8마리마다 +1, 하루 최대 4)',
+    'settle.pearlKill': '고철 자루 (적 8마리 처치마다 +1, 하루 최대 4)',
     'settle.zone': '구간 보너스',
     'settle.noDamage': '꼬리칸 무피해 보너스',
     'settle.repair': '꼬리칸 수리비',
     'settle.repairNote': '피해',
     'settle.repairDone': '수리',
     'settle.repairShort': '고철이 모자라 일부만 수리',
-    'settle.total': '가진 고철',
+    'settle.total': '보유 고철',
     'settle.next': '다음 날 나올 적',
     'settle.few': '조금',
     'settle.many': '많이',
@@ -1388,7 +1482,7 @@ D.ART.gearMouth = { grenade: [26, -27], harpoonL: [49, -5] };
     'settle.others': '그 밖에',
     'settle.kinds': '종',
     'settle.toShop': '상점으로',
-    'settle.toCharm': '주운 물건 고르기',
+    'settle.toCharm': '전리품 고르기',
     'settle.toFinal': '운행 결과',
     'settle.wall': '꼬리칸 내구도',
 
@@ -1408,11 +1502,12 @@ D.ART.gearMouth = { grenade: [26, -27], harpoonL: [49, -5] };
     'shop.hire': '함께 가기',
     'shop.maxed': '최고 단계',
     'shop.empty': '살 수 있는 카드가 없다',
-    'shop.night': '일째 정차',
+    'shop.night': '일차 정차',
     'shop.buy': '사기',
     'shop.replaceHint': '자리가 차서 한 명과 바꾼다',
     'shop.soldOut': '샀음',
     'supply.title': '다음 전투 보급',
+    'supply.next': '다음 전투',
     'supply.ammo': '피해 +25%',
     'supply.ammo.desc': '다음 전투 한 번, 모든 공격의 피해 +25%. 살 때마다 값이 오른다',
     'supply.plate': '철판 한 겹',
@@ -1423,9 +1518,9 @@ D.ART.gearMouth = { grenade: [26, -27], harpoonL: [49, -5] };
     'replace.title': '동료 자리가 다 찼다. 누구와 바꿀까요?',
     'replace.cancel': '사지 않기',
 
-    'charm.title': '주운 물건 하나를 고르세요',
-    'charm.sub': '고른 물건은 이번 운행 내내 남는다',
-    'charm.none': '더 고를 물건이 없다',
+    'charm.title': '전리품 하나를 고르세요',
+    'charm.sub': '고른 전리품은 이번 운행 동안 유지된다',
+    'charm.none': '더 고를 전리품이 없다',
     'charm.toNight': '역 정차로',
 
     'night.title': '역 정차',
@@ -1452,15 +1547,12 @@ D.ART.gearMouth = { grenade: [26, -27], harpoonL: [49, -5] };
     'night.workshop.whyPistol': '권총은 닳지 않는다',
     'night.workshop.whyFull': '수명이 이미 가득하다',
     'night.workshop.whyMax': '이미 {n}단계다',
-    'night.yard.barricade': '바리케이드',
-    'night.yard.turret': '작은 포탑',
-    'night.yard.empty': '비움',
-    'night.farm.harvest.scrap': '고물 뜯기',
+    'night.farm.harvest.scrap': '고물 분해',
 
     'guest.accept': '받아들인다',
     'guest.decline': '그냥 보내기',
     'guest.raft.accept': '고철 20 내고 태우기.\n도착할 때마다 고철 +2 (도착 10번이면 본전)',
-    'guest.whaleTown.accept': '장비 하나를 주운 물건과 바꾸기',
+    'guest.whaleTown.accept': '장비 하나를 전리품과 바꾸기',
     'guest.kite.accept': '연 찾아 주기 (행동력 1)',
     'guest.merchant.accept': '거래하기 (고철 +40, 꼬리칸 최대 내구도 -60)',
     'guest.gone': '역 사람이 떠났다',
@@ -1484,31 +1576,32 @@ D.ART.gearMouth = { grenade: [26, -27], harpoonL: [49, -5] };
     'reason.fullHp': '멀쩡함',
     'reason.wallFloor': '뗄 철판이 없다',
     'reason.badLoadout': '이 조합으로는 떠날 수 없습니다',
-    'reason.noCharm': '받을 물건이 남지 않았다',
+    'reason.noCharm': '받을 전리품이 없다',
     'reason.done': '이미 끝난 일이다',
     'reason.noShells': '기차표가 모자란다',
-    'reason.maxed': '이미 다 지었다',
-    'reason.owned': '이미 가진 물건이다',
-    'reason.notOffered': '지금 고를 수 없는 물건이다',
+    'reason.maxed': '이미 모두 완료했다',
+    'reason.owned': '이미 가진 전리품이다',
+    'reason.notOffered': '지금은 고를 수 없는 전리품이다',
 
     'final.titleLose': '금고역으로 돌아왔다',
     'final.titleArrive': '다음 역은, 봄',
     'final.loseText': '봄이 연착되고 있습니다. 구조 기관차가 금고역까지 데려왔고, 씨앗은 무사합니다.',
     'final.arriveText': '이번 역은 푸른골입니다. 씨앗 상자를 모두 내려 주세요.',
     'final.days': '버틴 날',
-    'final.elites': '물리친 강한 적',
+    'final.elites': '정예 처치',
     'final.midBoss': '굴착 기계',
     'final.arrival': '도착',
-    'final.boxes': '씨앗 상자 보너스',
+    'final.boxes': '난이도 보너스',
     'final.pearls': '남은 고철 보너스',
     'final.kills': '처치 수',
-    'final.total': '번 기차표',
+    'final.total': '획득 기차표',
     'final.shells': '기차표',
-    'final.have': '가진 기차표',
+    'final.have': '보유 기차표',
     'final.time': '걸린 시간 {n}분',
     'final.toEve': '금고역으로',
 
     'eve.title': '금고역',
+    'eve.home': '처음 화면', 'eve.afterFirst': '첫 출발 뒤', 'eve.canUp': '강화', 'eve.trip': '{n}번째 · {days}일 여정 · 역 {k}곳',
     'eve.sub': '기차표로 칸을 짓고 능력치를 올린다 · 총은 사격장, 꼬리칸은 왼쪽 정비칸',
     'eve.shells': '기차표',
     'eve.canBuild': '지을 수 있음',
@@ -1516,16 +1609,16 @@ D.ART.gearMouth = { grenade: [26, -27], harpoonL: [49, -5] };
     'eve.cost': '기차표',
     'hud.gunLife': '수명',
     'eve.level': '단계',
-    'eve.heroUnlock': '함께 일할 사람 (한 번 열면 주인공으로도, 동료로도 함께 간다)',
-    'eve.heroDone': '함께 일하는 중',
-    'eve.heroOpen': '기차표 {n}장으로 열기',
+    'eve.heroUnlock': '동료 영입 (영입하면 주인공이나 동료로 데려갈 수 있다)',
+    'eve.heroDone': '영입 완료',
+    'eve.heroOpen': '기차표 {n}장으로 영입',
     'eve.heroShort': '기차표 {n}장 모자람',
-    'eve.heroOpened': '{name} · 이제 함께 갈 수 있다',
-    'eve.maxed': '다 지었다',
-    'eve.built': '지었다',
+    'eve.heroOpened': '{name} 영입! 이제 함께 갈 수 있다',
+    'eve.maxed': '모두 완료',
+    'eve.built': '완료',
     'eve.depart': '출발',
-    'eve.startComp': '함께 갈 동료',
     'eve.noComp': '혼자 간다',
+    'eve.iGo': '내가 간다', 'eve.compGo': '같이 가기', 'eve.compOn': '같이 간다', 'eve.compWith': '{name} 같이 간다', 'eve.oneComp': '한 명까지 같이 갈 수 있다', 'eve.hireAt': '식당칸에서 영입',
     'eve.runs': '지금까지 운행',
     'eve.best': '가장 멀리 간 날',
     'eve.arrivals': '도착한 횟수',
@@ -1556,7 +1649,7 @@ D.ART.gearMouth = { grenade: [26, -27], harpoonL: [49, -5] };
     'tune.money': '고철 +50 (시험용)',
     'tune.breakWall': '꼬리칸 0 (시험용)',
     'tune.skipDay': '이 날 건너뛰기 (이긴 것으로)',
-    'tune.jumpKey': '다음 강한 적·보스 날로 건너뛰기',
+    'tune.jumpKey': '다음 정예·보스 날로 건너뛰기',
     'tune.shells': '기차표 +100 (시험용)',
     'tune.retryDay': '그날 다시 (시험용)',
     'tune.reset': '기본값으로',
@@ -1564,22 +1657,23 @@ D.ART.gearMouth = { grenade: [26, -27], harpoonL: [49, -5] };
     'title.look': '금고역 둘러보기',
     'title.wipeCancel': '그만두기',
     'title.back': '처음 화면으로',
-    'title.newNote': '새로 떠나면 하던 운행은 사라지고 기차표도 받지 못한다',
+    'title.newNote': '새로 떠나면 하던 운행은 끝나고, 진행한 만큼 기차표를 받는다',
     'title.enter': '게임 시작',
     'title.to': '푸른골',   // 12-26: the far end of the line (title ticket, lost and planting screens)
     'lose.far': '푸른골 · {n}일',
     'eve.continue': '이어 하기',
-    'eve.continueAt': '{d}일째 · {z}',
+    'eve.continueAt': '{d}일차 · {z}',
     'eve.growth': '성장',
     'eve.allies': '동료',
     'eve.rooms': '시설',
     'eve.roomsDesc': '한번 지은 칸은 다음 운행에도 그대로 있다',
-    'eve.roomOpen': '열기',
-    'eve.tile.training': '성장', 'eve.tile.fire': '동료', 'eve.tile.workshop': '무기', 'eve.tile.yard': '방어', 'eve.tile.farm': '고물', 'eve.tile.sail': '꼬리칸',
+    'eve.roomOpen': '보기',
+    'eve.tile.training': '성장', 'eve.tile.fire': '동료', 'eve.tile.workshop': '무기', 'eve.tile.yard': '충전','eve.tile.farm': '고물', 'eve.tile.sail': '꼬리칸',
     'eve.log': '기록', 'eve.logTitle': '운행 기록',
     'eve.roomWall': '꼬리칸 최대 내구도',
-    'eve.newAsk': '지금 운행을 그만두고 새로 떠날까요?',
-    'eve.newAskNote': '출발하면 지금 운행은 사라지고, 기차표는 받지 못합니다.',
+    'eve.newAsk': '지금 운행을 취소할까요?',
+    'eve.newAskNote': '새로 시작합니다. 기차표는 지금까지 진행한 만큼 받습니다.',
+    'eve.newYes': '취소하고 새로 시작',
     'eve.newNo': '돌아가기',
     'eve.locked': '첫 운행에서 돌아오면 성장·동료·시설이 열린다',
     'eve.opened': '성장·동료·시설이 열렸습니다. 받은 기차표를 써 보세요.',
@@ -1589,11 +1683,9 @@ D.ART.gearMouth = { grenade: [26, -27], harpoonL: [49, -5] };
     'ui.back': '돌아가기',
     'phase.day': '아침',
     'phase.shop': '상점',
-    'phase.charm': '주운 물건 고르기',
+    'phase.charm': '전리품 고르기',
     'phase.night': '역 정차',
     'night.cost': '정차 1칸',
-    'night.slot': '자리',
-    'night.yard.confirm': '이대로 놓기',
     'night.fire.pick': '누구와 이야기할까요?',
     'night.dock': '승강장',
     'eve.press': 'E 로 보기',
@@ -1620,6 +1712,7 @@ D.ART.gearMouth = { grenade: [26, -27], harpoonL: [49, -5] };
     'equip.sec': '초',
     'equip.passive': '항상',
     'equip.slotAdded': '장비 칸이 하나 늘었다',
+    'equip.newSeat': '새 칸',
     'equip.slotNow': '지금 칸 수',
     'equip.maxLv': '최고 단계 (더 나오지 않는다)',
     'equip.levelUp': '한 단계 올림 (칸은 그대로)',
@@ -1648,7 +1741,7 @@ D.ART.gearMouth = { grenade: [26, -27], harpoonL: [49, -5] };
     'equip.keep': '그대로',
     'shop.tailTitle': '꼬리칸 수리',
     'shop.tags': '묶음 효과',
-    'guest.pickCard': '주운 물건과 바꿀 장비를 고르세요 (고철은 돌려받지 못한다)',
+    'guest.pickCard': '전리품과 바꿀 장비를 고르세요 (고철은 돌려받지 못한다)',
     'guest.noCard': '바꿀 장비가 없다',
     'loadout.compPick': '식당칸 동료',
     'loadout.go': '이 사람으로 출발',
@@ -1673,7 +1766,7 @@ D.ART.gearMouth = { grenade: [26, -27], harpoonL: [49, -5] };
     'cheat.busyA': '봇이 ',
     'cheat.busyB': '일째 달리는 중',
     'cheat.win': '오늘 이기기',
-    'cheat.boss': '강한 적·보스 날로',
+    'cheat.boss': '정예·보스 날로',
     'cheat.speed': '빨리 감기',
     'cheat.godOff': '무적 켜기',
     'cheat.godOn': '무적 끄기 (켜짐)',
@@ -1699,10 +1792,10 @@ D.ART.gearMouth = { grenade: [26, -27], harpoonL: [49, -5] };
     'eve.treeNext': '다음 열림',
     'eve.treeAll': '모두 열렸다',
     'eve.delivered': '도착시킨 상자 누계',
-    'eve.boxTitle': '싣는 씨앗 상자',
-    'eve.boxHint': '많이 실을수록 적이 세지고, 도착하면 기차표와 꽃밭이 늘어난다',
+    'eve.diff': '난이도', 'eve.diff1': '이지', 'eve.diff2': '노멀', 'eve.diff3': '하드', 'eve.diffShut': '꽃밭 {n}곳이면 열림',
+    'eve.boxHint': '높을수록 적이 세지고, 도착하면 기차표와 꽃밭이 늘어난다',
     'eve.boxLocked': '꽃밭이 {n}곳이 되면 열림',
-    'eve.boxStat': '적 체력 ×{hp} · 적 수 ×{count} · 기차표 ×{token} · 꽃밭 +{tree}곳',
+    'eve.statHp': '적 체력', 'eve.statCount': '적 수', 'eve.statToken': '기차표', 'eve.statTree': '꽃밭', 'eve.statPlaces': '+{n}곳',
     'eve.mapStart': '금고역',
     'eve.mapEnd': '푸른골',
     'route.now': '지금',
@@ -1725,11 +1818,11 @@ D.ART.gearMouth = { grenade: [26, -27], harpoonL: [49, -5] };
     'route.market.b': '{n}일 동안 {a}장 → {b}장',
     'route.mine.a': '고철 +{n}',
     'route.mine.b': '{n}일 동안 적 +{p}%',
-    'route.signal.a': '강한 적에게 피해 +{p}%',
+    'route.signal.a': '정예·보스 피해 +{p}%',
     'route.signal.b': '앞길 {n}일의 덤·약점',
     'route.green.a': '셋 중 하나 고르기',
     'route.green.b': '수리 · 고철 · 카드',
-    'route.boss': '{n}일째에 만남',
+    'route.boss': '{n}일차에 등장',
     'start.locked': '꽃밭이 {n}곳이 되면 열림',
     'start.heroLocked': '식당칸 · 기차표 {n}장',
     'night.stationTitle': '이 역',
@@ -1737,7 +1830,6 @@ D.ART.gearMouth = { grenade: [26, -27], harpoonL: [49, -5] };
     'night.stationNext': '다음 역',
     'night.stationDone': '이번 정차에 했다',
     'night.routeStation': '구간 끝 역',
-    'story.depart': '씨앗을 보관하는 금고역을 출발합니다. 철길 끝 푸른골까지는 30일 걸립니다.',
     'story.midboss': '굴착 기계를 물리쳤습니다. 이제 푸른골까지 절반 남았습니다.',
     'station.hello.tank': '물은 넉넉해요. 열차도 한 모금 해요.',
     'station.hello.market': '어서 와요! 오늘은 볼 게 많아요.',
@@ -1766,9 +1858,9 @@ D.ART.gearMouth = { grenade: [26, -27], harpoonL: [49, -5] };
     'station.chip.scrap': '고철 +{n}',
     'station.chip.foes': '적 +{p}% · {n}일',
     'station.chip.ahead': '앞길 {n}일 덤·약점',
-    'station.chip.key': '강한 적·보스 피해 +{p}%',
+    'station.chip.key': '정예·보스 피해 +{p}%',
     'station.segUnit': '구간',
-    'station.keyBuff': '다음 강한 적·보스에게 주는 피해 +25%',
+    'station.keyBuff': '다음 정예·보스에게 주는 피해 +25%',
     'night.folkShort': '태운 사람',
     'night.nextShort': '다음',
     'night.talkShort': 'E 말 걸기',
@@ -1784,13 +1876,13 @@ D.ART.gearMouth = { grenade: [26, -27], harpoonL: [49, -5] };
     'night.tower.ammo.short': '특수탄 고르기',
       'night.sub.ammo': '실은 탄: {n}',
     'night.blow.fuel.short': '5일 동안 장비 대기 -15%',
-    'night.yard.place.short': '5일 동안 꼬리칸 앞을 지킨다',
+    'night.yard.charge.short': '5일 동안 내 스킬이 빨리 찬다',
     'night.timeLeft': '{n}칸 남음',
     'night.timeOut': '다 썼음',
     'night.timeTip': '할 일 하나에 행동력 한 칸',
     'night.none': '없음',
     'night.gearShort': '장비',
-    'night.charmShort': '물건',
+    'night.charmShort': '전리품',
     'night.compShort': '동료',
     'night.tile.blow': '장비 -{p}%',
     'night.tile.tower': '특수탄',
@@ -1801,13 +1893,14 @@ D.ART.gearMouth = { grenade: [26, -27], harpoonL: [49, -5] };
     'night.tile.farm': '고철 +{n}',
     'night.tile.gun': '수명 {n}일',
     'night.tile.pistol': '닳지 않음',
-    'night.tile.yard': '빈자리 {n}',
+    'night.tile.yard': '스킬 -{p}%',
     'night.tile.green': '셋 중 하나',
     'night.tip.fire': '동료 한 명의 단계를 올린다',
-    'night.tip.farm': '고물을 뜯어 고철 +{n}',
+    'night.tip.farm': '고물을 분해해 고철 +{n}',
     'night.tip.sail': '꼬리칸을 수리하거나 철판을 보강한다',
     'night.tip.workshop': '총 수명을 채우거나 단계를 올린다',
     'night.op.blow': '장비 대기 -{p}%',
+    'night.op.charge': '스킬 대기 -{p}%',
     'night.op.hut': '장전 시간 -{p}%',
     'night.op.tower': '다음 {n}일 특수탄',
     'night.op.heal': '수리',
@@ -1820,12 +1913,12 @@ D.ART.gearMouth = { grenade: [26, -27], harpoonL: [49, -5] };
     'night.sub.next': '다음 {n}일',
     'night.sub.gun': '{gun} {n}단계',
     'night.sub.left': '{n}일 남음',
-    'night.pickShort': '장비 하나를 넘기고 주운 물건 받기',
+    'night.pickShort': '장비 하나를 주고 전리품 받기',
     'guest.swap': '맞바꾸기',
-    'guest.found': '주운 물건',
+    'guest.found': '전리품',
     'guest.noRefund': '넘긴 장비의 고철은 돌려받지 못한다',
     'night.guest.raft': '고철 {n}에 태우기',
-    'night.guest.whaleTown': '장비를 물건과 바꾸기',
+    'night.guest.whaleTown': '장비를 전리품과 바꾸기',
     'night.guest.kite': '연 찾아 주기',
     'night.guest.merchant': '고철 +{n} 거래',
     'night.deal.raft': '태운다',
@@ -1867,38 +1960,37 @@ D.ART.gearMouth = { grenade: [26, -27], harpoonL: [49, -5] };
     'pair.short': '{who}와 짝',
     'loadout.title.short': '출발 준비',
     'loadout.startMoney.short': '시작 고철',
-    'eve.boxLocked.short': '꽃밭 {n}',
     'stat.sub.short': '올리면 되돌릴 수 없다',
-    'stat.dmg.bonus.short': '하나 더 뚫기',
-    'stat.rate.bonus.short': '처치하면 빨라짐',
-    'stat.reload.bonus.short': '장비 대기 감소',
-    'stat.mag.bonus.short': '장비 한 번 더',
-    'stat.wall.bonus.short': '하루 한 번 버티기',
-    'fac.workshop.lv1.short': '총 정비',
-    'fac.workshop.lv2.short': '좋은 장비 더 자주',
-    'fac.yard.lv1.short': '방어 장치 자리 2개',
-    'fac.yard.lv2.short': '방어 장치 자리 3개',
-    'fac.farm.lv1.short': '뜯기 10 · 출발 고철 +20',
-    'fac.farm.lv2.short': '뜯기 16',
-    'fac.fire.lv1.short': '동료와 이야기',
-    'fac.fire.lv2.short': '동료 데리고 출발',
-    'eve.heroUnlock.short': '함께 일할 사람',
-    'eve.heroOpen.short': '열기',
-    'settle.gain.short': '얻은 고철',
+    'stat.dmg.bonus.short': '관통 +1',
+    'stat.rate.bonus.short': '처치하면 잠깐 연사 증가',
+    'stat.reload.bonus.short': '장전 중 장비 대기 단축',
+    'stat.mag.bonus.short': '탄창을 비우면 장비 추가 발동',
+    'stat.wall.bonus.short': '하루 1번 파괴 방지 (1.5초 무적)',
+    'fac.workshop.lv1.short': '정비 · 정차역에서 총 정비, 강화 가능',
+    'fac.workshop.lv2.short': '총포상 · 상점에서 희귀·최고급 장비 등장 확률 증가',
+    'fac.yard.lv1.short': '스킬 대기 -{p}%',
+    'fac.yard.lv2.short': '스킬 대기 -{p}%',
+    'fac.farm.lv1.short': '정차역에서 분해 가능 고철 +10 · 출발 시 고철 20개 보유',
+    'fac.farm.lv2.short': '정차역에서 분해 가능 고철 +16',
+    'fac.fire.lv1.short': '정차역 내 동료 강화 가능',
+    'fac.fire.lv2.short': '동료와 함께 출발',
+    'eve.heroUnlock.short': '동료 영입',
+    'eve.heroOpen.short': '영입',
+    'settle.gain.short': '획득 고철',
     'equip.swapTitle': '장비 바꾸기',
     'equip.newItem': '새 장비',
     'equip.swapThis': '이것과 바꾸기',
     'replace.swapTitle': '동료 바꾸기',
     'replace.newItem': '새 동료',
     'replace.swapThis': '이 동료와 바꾸기',
-    'charm.one': '하나만 고를 수 있다',
-    'charm.have': '가진 주운 물건',
+    'charm.one': '1개 선택',
+    'charm.have': '보유 전리품',
     'settle.win.short': '도착',
     'settle.killShare.short': '처치',
     'settle.kills.short': '처치',
     'settle.swarmKills.short': '떼 처치',
-    'settle.eliteKills.short': '강한 적',
-    'settle.eliteDay.short': '강한 적',
+    'settle.eliteKills.short': '정예',
+    'settle.eliteDay.short': '정예',
     'settle.bossKill.short': '보스',
     'settle.bossDay.short': '보스',
     'settle.pearlKill.short': '고철 자루',
@@ -1916,13 +2008,12 @@ D.ART.gearMouth = { grenade: [26, -27], harpoonL: [49, -5] };
     'lose.next.short': '다음엔 {name}',
     'lose.text.short': '씨앗은 무사합니다',
     'final.daysN': '{n}일',
-    'final.elites.short': '강한 적',
+    'final.elites.short': '정예 처치',
     'final.boxes.short': '상자',
     'final.pearls.short': '남은 고철',
-    'final.total.short': '번 기차표',
+    'final.total.short': '획득 기차표',
     'final.kills.short': '처치',
     'final.time.short': '{n}분',
-    'final.canDo.short': '살 수 있는 것',
     'eve.treeNext.short': '다음',
     'plant.title': '씨앗을 푸른골에 심었다',
     'plant.tag': '새 꽃밭',
@@ -1983,7 +2074,7 @@ D.ART.gearMouth = { grenade: [26, -27], harpoonL: [49, -5] };
     cool: { surprise: 20, worry: 45, gritted: 60, smile: 12, radio: 60, arrive: 60 },
     hitFrac: 0.08, hitWindow: 1.0, lowFrac: 0.3, killsNeeded: 10, killWindow: 4,
   };
-  D.TALKFX = { cps: 40, slideIn: 24, slideT: 0.18, jiggleT: 0.12, jigglePx: 2, darkA: 0.45, boxH: 170, boxMargin: 40, boxBottom: 24, markBob: 2, listenerBright: 0.6, listenerDropPx: 6, portraitK: 4 / 3,   // 4/3: exactly 2x on a 1920x1080 screen
+  D.TALKFX = { cps: 40, slideIn: 24, slideT: 0.18, jiggleT: 0.12, jigglePx: 2, darkA: 0.45, boxH: 170, boxMargin: 40, boxBottom: 24, textSize: 30, textStep: 42, markBob: 2, listenerBright: 0.6, listenerDropPx: 6, portraitK: 4 / 3,   // 4/3: exactly 2x on a 1920x1080 screen
     bustK: 2, bustSink: 16 };   // 12-24 expressions: the above-chest picture (256 cell) stands behind the box, its cut edge `bustSink` px below the box's top
   D.FACE_ZOOM = 4 / 3;   // 12-31: the new sheets draw heads about 3/4 as big; places that cut a cell dot for dot zoom by this (exactly 2x on a 1920x1080 screen)
   D.WHO = {   // portrait file, symbol colour (nameplate text)
@@ -1991,18 +2082,28 @@ D.ART.gearMouth = { grenade: [26, -27], harpoonL: [49, -5] };
     aparine: { color: '#c9a4e0' }, ignea: { color: '#ff8f5a' }, puncta: { color: '#b98cf0' }, natans: { color: '#7fd0d6' },
   };
   D.COMP_WHO = { sniper: 'puncta', gunner: 'ignea', hordea: 'hordea', natans: 'natans', aparine: 'aparine' };
+  D.PORTRAIT_LOW = { hordea: 181, natans: 170, arguta: 182, bicola: 200, drosera: 184, aparine: 181, ignea: 186, puncta: 202 };
   D.SKYBANDS = { high: 0.15, cumulus: 0.35, dust: 0.7, bandY: { high: 30, cumulus: 70, dust: 150 }, highGap: [120, 420], highCopies: 6, orbTint: '#cccccc' };   // speeds = factor against the far hills (JSON speed_hint wins)
   D.ZTINT = { home: '#bfd7eb', sand: '#ebcd9b', storm: '#968caf', star: '#646eaa', warm: '#f0b48c' };
   D.TITLE = { zoomTo: 1.02, zoomSec: 20, smoke: 14, motes: 3, dropT: 0.35, floatGap: 0.08,
     zones: ['home', 'sand', 'storm'], zoneReached: 'warm',   // behind the first screen (3D): the furthest region been to (core.titleZone), the Green Valley only after an arrival; zoomTo..motes belong to the flat picture kept for computers without 3D
     hd: {   // train positions are picture px at 1:1 (loco at x 0); scale/left/railY place the whole train on the screen
       cars: ['train/front_seed', 'train/front_passenger'], carX: [311, 782], tailX: 1253, gap: 11,
+      seedArt: 'train/title_seed',   // the first car as the glass seed house, on this screen only (fights and stops keep the scrap car)
       scale: 2 / 3, left: 50, railY: 522, artW: 1760, artH: 270, artPad: 20, artTop: 290,
       heroAt: 340, friendAt: [262, 412], chimney: [215, 356], headlight: [13, 418], lamp: [448, 21],
       sparkAt: [70, 209, 438, 610, 909, 1081, 1380, 1607],
       scroll: 46, descendSec: 2.6, descendPx: 300, sway: 3, smoke: 22, ash: 34, sparks: 1.6, shadeY: 532, ruinMist: 0.4,
       birdFirst: 6, birdEvery: 17, birdCross: 9, birdY: 214,
     } };
+  D.TITLE.cab = {
+    dir: 'assets/title/cab_', at: { stand: [41.4, 115.7], driver: [53.8, 86.1] }, dot: 0.4, hole: [46, 80, 114, 165], deep: 34,
+    motion: { driver: [   // chest = [x, y, width, height] in picture dots; the reaching arm rises less towards the fist, so it only tilts
+      { every: 3.3, lag: 0.7, lift: 3, chest: [56, 0, 69, 100], hair: [] },
+      { every: 3.3, lag: 0.7, lift: 2, chest: [40, 70, 16, 26], hair: [] },
+      { every: 3.3, lag: 0.7, lift: 1, chest: [26, 70, 14, 26], hair: [] },
+    ] },
+  };
   D.TITLE.seats = {
     dir: 'assets/title/seat_', deck: 83, gunScale: 0.85,
     sharpen: 0.35,   // after bringing a picture down to its size on screen (0 = none)
@@ -2023,6 +2124,12 @@ D.ART.gearMouth = { grenade: [26, -27], harpoonL: [49, -5] };
     },
   };
   D.TALK = {
+    depart: [
+      { who: 'arguta', expr: 'soft', radio: true, text: '출발했구나. 금고역에서도 무전이 잘 들려.' },
+      { who: 'bicola', expr: 'neutral', text: '푸른골까지 30일이야. 쉬지 말고 가 보자.' },
+      { who: 'arguta', expr: 'worry', radio: true, text: '적은 뒤에서 따라붙을 거야. 꼬리칸을 잘 부탁해.' },
+      { who: 'drosera', expr: 'smile', radio: true, text: '무전은 계속 켜 둘게요. 푸른골에서 만나요!' },
+    ],
     firstEve: [
       { who: 'drosera', expr: 'neutral', radio: true, text: '금고역, 들리시나요? 여기는 푸른골이에요. 얼마 전에 땅에서 싹이 자라났어요.\n금고역의 씨앗을 가져와 주실 수 있나요?' },
       { who: 'arguta', expr: 'surprise', text: '여기는 금고역. 하늘에서 잿빛 눈이 내린 뒤로 50년 동안 한 번도 없던 일인데…' },
@@ -2036,11 +2143,13 @@ D.ART.gearMouth = { grenade: [26, -27], harpoonL: [49, -5] };
       { who: 'drosera', expr: 'smile', radio: true, text: '무사히 오고 계신가요? 싹이 그새 손가락 한 마디만큼 컸어요.' },
       { who: 'bicola', expr: 'neutral', text: '아직은 순항 중이야. 푸른골에는 사람이 몇 명이나 살아?' },
       { who: 'drosera', expr: 'soft', radio: true, text: '저 혼자예요. 그래서 요즘은 하루 종일 무전을 켜 둬요.' },
-      { who: 'hordea', hero: true, expr: 'smile', text: '조금만 더 기다려 주세요. 꼭 갈게요!', plain: '조금만 더 기다려. 꼭 갈게.' },
+      { who: 'hordea', hero: true, expr: 'smile', text: '조금만 더 기다려 주세요. 꼭 갈게요!', plain: '조금만 더 기다려. 꼭 갈게.',
+        by: { puncta: '무전은 나도 계속 듣고 있어. 곧 갈게.', ignea: '금방 갈게! 가서 실컷 떠들자!', natans: '늦어도 꼭 갈게. 물 잘 챙기고.', aparine: '꼭 갈게. 대신 가면 밥 한 끼 사.' } },
     ],
     station10: [
       { who: 'arguta', expr: 'neutral', radio: true, text: '옛 기록에서 잿빛 눈이 내린 날의 기록을 찾았어. 아마 금고역으로 피난 온 사람 같아.' },
-      { who: 'hordea', hero: true, expr: 'surprise', text: '뭐라고 적혀 있어요?', plain: '뭐라고 적혀 있는데?' },
+      { who: 'hordea', hero: true, expr: 'surprise', text: '뭐라고 적혀 있어요?', plain: '뭐라고 적혀 있는데?',
+        by: { puncta: '읽어 줘. 잘 듣고 있어.', ignea: '진짜? 얼른 읽어 줘!', natans: '그래? 천천히 읽어 줘.', aparine: '혹시 보물 얘기라도 있어?' } },
       { who: 'arguta', expr: 'soft', radio: true, text: '"세상이 어두워지고, 사람들은 미래를 위해 씨앗부터 금고에 넣었다." 그래서 우리 역에 씨앗이 남아 있던 거야.' },
       { who: 'bicola', expr: 'smile', text: '그 사람들이 아껴 둔 씨앗이네. 꼭 푸른골까지 무사히 가져가자.' },
     ],
@@ -2053,7 +2162,8 @@ D.ART.gearMouth = { grenade: [26, -27], harpoonL: [49, -5] };
     ],
     station15: [
       { who: 'bicola', expr: 'neutral', text: '사실 나도 여기서부터는 처음 가 보는 길이야.' },
-      { who: 'hordea', hero: true, expr: 'surprise', text: '기관사인데도요?', plain: '기관사인데도?' },
+      { who: 'hordea', hero: true, expr: 'surprise', text: '기관사인데도요?', plain: '기관사인데도?',
+        by: { puncta: '의외네. 이유가 있어?', ignea: '처음이라고? 신난다!', natans: '그랬구나. 왜 못 가 봤어?', aparine: '초행길? 헤매면 손해인데!' } },
       { who: 'bicola', expr: 'soft', text: '늘 굴착 기계 때문에 돌아가야 했거든. 이 앞은 어떤 역이 있는지 늘 궁금했어.' },
       { who: 'drosera', expr: 'smile', radio: true, text: '이 앞부터는 모두 처음 가는 길인 거네요!' },
     ],
@@ -2061,12 +2171,14 @@ D.ART.gearMouth = { grenade: [26, -27], harpoonL: [49, -5] };
       { who: 'drosera', expr: 'worry', radio: true, text: '얼마 전부터 푸른골 근처에서 낯선 무리가 큰 기계들을 옮기는 걸 봤어요.' },
       { who: 'bicola', expr: 'gritted', text: '약탈단이야. 푸른골의 땅에 눈독 들이고 있나 보네.' },
       { who: 'drosera', expr: 'worry', radio: true, text: '위험한 무리군요. 주의할게요. 오는 길에 여러분을 방해할 거 같은데 조심하세요!' },
-      { who: 'hordea', hero: true, expr: 'smile', text: '알려 줘서 고마워요. 씨앗은 꼭 지킬게요.', plain: '알려 줘서 고마워. 씨앗은 꼭 지킬게.' },
+      { who: 'hordea', hero: true, expr: 'smile', text: '알려 줘서 고마워요. 씨앗은 꼭 지킬게요.', plain: '알려 줘서 고마워. 씨앗은 꼭 지킬게.',
+        by: { puncta: '고마워. 오면 내가 먼저 찾아낼게.', ignea: '걱정 마! 오면 다 태워 버릴게!', natans: '알았어. 조심해서 갈게. 너도 조심해.', aparine: '좋은 소식통이네. 씨앗은 한 알도 안 줘!' } },
     ],
     station25: [
       { who: 'bicola', expr: 'neutral', text: '5일 남았어. 내일부터는 푸른골로 가는 마지막 철길이야.' },
       { who: 'arguta', expr: 'smile', radio: true, text: '도착하면 제일 먼저 뭐 할 거야?' },
-      { who: 'hordea', hero: true, expr: 'smile', text: '땅에 난 싹부터 볼 거예요. 진짜인지 계속 궁금했거든요.', plain: '땅에 난 싹부터 봐야지. 진짜인지 계속 궁금했거든.' },
+      { who: 'hordea', hero: true, expr: 'smile', text: '땅에 난 싹부터 볼 거예요. 진짜인지 계속 궁금했거든요.', plain: '땅에 난 싹부터 봐야지. 진짜인지 계속 궁금했거든.',
+        by: { puncta: '싹부터 볼 거야. 그 옆에 잠깐 앉아 있고 싶어.', ignea: '싹부터 보러 뛰어갈 거야!', natans: '흙부터 만져 볼래. 촉촉한지 궁금해.', aparine: '싹부터 세어 볼 거야. 몇 개나 났는지!' } },
       { who: 'arguta', expr: 'soft', radio: true, text: '보고 나면 꼭 말해 줘. 땅이 정말 살아난 건지 궁금해.' },
     ],
     boss30a: [
@@ -2161,8 +2273,10 @@ D.ART.gearMouth = { grenade: [26, -27], harpoonL: [49, -5] };
     finalArrive: ['final_arrive_1', 'final_arrive_2'], finalFail: ['final_fail_1', 'final_fail_2'], finalDrosera: ['final_drosera_1', 'final_drosera_2'],
   };
   D.CUTLINE = {   // face cut-in lines (<= D.FACE.maxChars)
-    surprise: { who: 'hordea', expr: 'surprise', text: '으앗, 꼬리칸이!' }, worry: { who: 'hordea', expr: 'worry', text: '조금만 더 버텨 줘!' },
-    gritted: { who: 'hordea', expr: 'gritted', text: '여긴 못 지나가!' }, arrive: { who: 'hordea', expr: 'smile', text: '도착! 씨앗도 무사해요!' },
+    surprise: { who: 'hordea', expr: 'surprise', text: '으앗, 꼬리칸이!', by: { puncta: '뒤쪽이 맞았어.', ignea: '어, 뒤가 뚫린다!', natans: '어, 많이 맞았네.', aparine: '고치려면 비싼데!' } },
+    worry: { who: 'hordea', expr: 'worry', text: '조금만 더 버텨 줘!', by: { puncta: '뒤가 위험해.', ignea: '이러다 부서지겠어!', natans: '오래 못 버티겠어.', aparine: '이러다 손해 보겠어.' } },
+    gritted: { who: 'hordea', expr: 'gritted', text: '여긴 못 지나가!', by: { puncta: '가까이 못 오게 할게.', ignea: '좋아, 한판 붙자!', natans: '크네. 천천히 해 보자.', aparine: '여기서 지면 헛일이야!' } },
+    arrive: { who: 'hordea', expr: 'smile', text: '도착! 씨앗도 무사해요!', by: { puncta: '도착했어. 씨앗은 멀쩡해.', ignea: '도착! 밥부터 먹자!', natans: '역이네. 물 채우자.', aparine: '도착! 손해 없이 왔네!' } },
     puncta: { who: 'puncta', expr: 'soft', text: '명중이야.' }, ignea: { who: 'ignea', expr: 'smile', text: '싹 태웠어!' },
     aparine: { who: 'aparine', expr: 'smile', text: '이거 남는 장사네!' }, natans: { who: 'natans', expr: 'soft', text: '하나 떨어뜨렸어.' },
     hordea: { who: 'hordea', expr: 'smile', text: '맡겨 주세요!' },
@@ -2188,7 +2302,7 @@ D.ART.gearMouth = { grenade: [26, -27], harpoonL: [49, -5] };
         star: ['터널이에요. 불빛 잘 보세요.', '어두워도 철길은 이어져 있어요.', '뭐가 움직이는 것 같아요.', '터널이에요. 겨눈 쪽만 보여요.'],
         warm: ['풀 냄새! 푸른골이 가까워요.', '날이 따뜻해졌어요.', '여기까지 왔어요. 조금만 더!'],
         station: ['하루만 더 가면 {s}이에요!', '{s}이 코앞이에요. 힘내요!'],
-        elite: ['강한 적이 와요. 조심해요!', '뭔가 큰 게 와요. 긴장해요!'],
+        elite: ['정예가 와요. 조심해요!', '뭔가 큰 게 와요. 긴장해요!'],
         boss: ['엄청 큰 게 와요!', '오늘이 고비예요. 버텨요!'],
         boxes: ['상자가 많아서 적도 더 몰려와요.', '짐이 많네요. 제가 지킬게요!'],
         party: ['같이 있으니까 든든해요!', '뒤는 맡길게요!'],
@@ -2201,7 +2315,7 @@ D.ART.gearMouth = { grenade: [26, -27], harpoonL: [49, -5] };
         star: ['터널은 소리가 두 번 울려.', '어둠 속에서 뭐가 움직여.', '안 보여도 내가 소리로 찾을게.'],
         warm: ['푸른골 무전이 잡혔어.', '바람이 따뜻해졌어.', '거의 다 왔대. 방금 들었어.'],
         station: ['{s}에서 신호가 잡혀.', '하루 더 가면 {s}이야. 쉴 수 있어.'],
-        elite: ['강한 적이 하나 오고 있어.', '큰 게 다가오고 있어. 조심해.', '소리가 무거워. 큰 게 오고 있어.'],
+        elite: ['정예가 하나 오고 있어.', '큰 게 다가오고 있어. 조심해.', '소리가 무거워. 큰 게 오고 있어.'],
         boss: ['뭔가 아주 큰 게 오고 있어.', '무전이 끊겼어. 느낌이 안 좋아.'],
         boxes: ['상자 때문에 적이 더 몰려와.', '짐이 많으면 적도 많아져.'],
         party: ['옆은 내가 볼게.', '여럿이 있으니까 좀 낫네.'],

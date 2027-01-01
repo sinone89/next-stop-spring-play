@@ -1,5 +1,5 @@
 self.document = { createElement: () => new OffscreenCanvas(1, 1) };
-const mods = Promise.all([import('./hd3dart.js?v=0.18'), import('./hd3dwarm.js?v=0.18')]);
+const mods = Promise.all([import('./hd3dart.js?v=0.19'), import('./hd3dwarm.js?v=0.19')]);
 
 self.onmessage = async (e) => {
   const { key, fn, args } = e.data;

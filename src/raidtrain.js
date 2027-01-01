@@ -374,7 +374,7 @@
     let dealt = 0;
     if (part) {
       const p = o.parts[part];
-      if (p.dead || (part === 'furnace' && !o.door)) return 0;
+      if (p.dead || (part === 'furnace' && !o.door)) { blocked(b, x, y, fx); return 0; }
       dealt = Math.min(amount, p.hp);
       p.hp -= amount; p.flash = 0.08;
       if (p.hp <= 1e-9) destroy(b, o, p);
@@ -388,8 +388,10 @@
     }
     o.hp = total(o);
     aimAt(o);
+    if (dealt <= 0) blocked(b, x, y, fx);
     return dealt;
   }
+  function blocked(b, x, y, fx) { if (!fx || !fx.silent) b.events.push({ t: 'bossNo', why: 'block', x: x, y: y }); }
 
   function segNear(ax, ay, bx, by, px, py) {
     const dx = bx - ax, dy = by - ay, l = dx * dx + dy * dy;

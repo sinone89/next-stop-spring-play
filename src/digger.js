@@ -23,8 +23,10 @@
     strikeDmg: 0.15, grindDmg: 0.10,      // 꼬리칸 최대 내구도의 몫
     plate: 66, fenceCut: 0.3,             // 방어벽이 있으면 30% 덜 들어오고 장갑판이 깎인다
     keep: 0.5,                            // 못 끊었을 때 남는 약점 명중
-    restBack: 2, restMiss: 4, restEaseSec: 1.5,   // 숨 돌리기(비틀거림 뒤 / 물어뜯고 난 뒤)
-    swarmGap: 0.55, swarmMax: 7,          // 숨 돌릴 때만 오는 작은 떼
+    restBack: 1.3, restMiss: 2.8, restEaseSec: 1.5,   // 숨 돌리기(비틀거림 뒤 / 물어뜯고 난 뒤)
+    swarmGap: 0.45, swarmMax: 8,          // 숨 돌릴 때 오는 작은 떼
+    swarmTypes: ['locust', 'ant'],        // 숨 돌릴 때 떼의 순서(되풀이)
+    chase: { gap: 3, max: 1, types: ['locust'] },   // 다가올 때 뒤따라오는 적(한 번에 max 마리까지): 굴착 기계와 함께 봐야 한다
     halfAt: 0.5, rockAt: 0.4, rockFlight: [1.4, 1.65, 1.9], rockDmg: 0.03,   // 절반 아래: 오다가 바위를 2~3개 던진다
     lateSec: 80, lateStep: 10, lateCut: 0.2, lateMin: 0.4,   // 80초가 넘으면 필요한 횟수가 20%씩 준다
     flashSec: 3, flashReach: 260, mouthR: 130, skillReach: 200, bombPart: 1 / 3, skillPart: 1 / 4,
@@ -64,6 +66,9 @@
     } else if (o.state === 'approach') {
       const q = clamp01(o.t / o.dur);
       run(o);
+      const C = G.chase;
+      o.chaseT -= dt;
+      if (o.chaseT <= 0 && o.chaseN < C.max) { o.chaseT += C.gap; env.swarm(b, C.types[(o.charge + o.chaseN) % C.types.length]); o.chaseN++; }
       if (o.low && !o.threw && !o.pattern.includes('burrow') && q >= G.rockAt) throwRocks(b, o);
       if (q >= 1) { o.x = G.near; setState(o, 'mark'); b.events.push({ t: 'bossNear', x: o.x, y: o.y }); }
     } else if (o.state === 'mark') {
@@ -92,7 +97,7 @@
     } else if (o.state === 'rest') {
       o.x = o.x0 + (G.far - o.x0) * smooth(o.t / G.restEaseSec);
       o.swarmT -= dt;
-      if (o.swarmT <= 0 && o.swarmN < G.swarmMax) { o.swarmT += G.swarmGap; o.swarmN++; env.swarm(b); }
+      if (o.swarmT <= 0 && o.swarmN < G.swarmMax) { o.swarmT += G.swarmGap; env.swarm(b, G.swarmTypes[o.swarmN % G.swarmTypes.length]); o.swarmN++; }
       if (o.t >= o.restFor) approach(b, o);
     }
     const bobbing = o.state === 'approach', floor = Math.max(182, (b.markMinY || 0) - G.spot.dy);
@@ -114,7 +119,7 @@
   }
   function setState(o, s) { o.state = s; o.t = 0; o.x0 = o.x; o.sink = 0; o.exposed = true; o.leg = 'run'; }
   function approach(b, o) {
-    setState(o, 'approach'); o.dur = o.low ? G.lowApproachSec : G.approachSec; o.threw = false;
+    setState(o, 'approach'); o.dur = o.low ? G.lowApproachSec : G.approachSec; o.threw = false; o.chaseT = G.chase.gap; o.chaseN = 0;
     o.charge++; o.pattern = o.charge < G.mixFrom ? ['weave', 'feint', 'burrow'][o.charge] : o.charge % 2 ? 'weave-feint' : 'burrow-weave';
     const under = o.pattern.includes('burrow');
     const snaps = o.charge >= G.snapTwiceFrom ? under ? G.burrowSnapTwiceAt : G.snapTwiceAt : o.charge >= G.snapFrom ? under ? G.burrowSnapAt : G.snapAt : [];

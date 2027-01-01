@@ -101,7 +101,6 @@
       switch (e.t) {
         case 'shot': {
           if (T.guns.indexOf(name) < 0) return name;   // another sound of the same frame
-          if (e.who === 'turret') return 'turret';
           if (e.who === 'hero') { const h = b && s.D.HEROES[b.heroId]; return (h && h.gun === e.gun && T.person[b.heroId]) || name; }
           return T.person[s.D.COMP_WHO[e.who]] || name;
         }
@@ -166,7 +165,7 @@
       const buf = others[Math.floor(rnd() * others.length)];
       const src = s.ctx.createBufferSource(), g = s.ctx.createGain();
       const jitter = row.jitter === undefined ? T.jitter : row.jitter;
-      const rate = (1 + jitter * (rnd() * 2 - 1)) * streakRate(row, now);
+      const rate = (row.rate || 1) * (1 + jitter * (rnd() * 2 - 1)) * streakRate(row, now);
       src.buffer = buf;
       src.playbackRate.value = rate;
       g.gain.value = Math.min(T.cap, gainOf(row, volume) * (1 + T.jitter * (rnd() * 2 - 1)));
@@ -223,7 +222,7 @@
       if (view.overlay === 'pause' || (view.scene === 'battle' && view.overlay)) return out;
       if (view.scene !== 'battle') { (T.scene[view.scene] || []).forEach(function (n) { out.add(n); }); return out; }
       if (!b) return out;
-      const still = b.trip && b.trip.arrived && b.trip.arriveT >= s.D.TRIP.arriveSlowSec * s.D.STOPFEEL.stopAt;
+      const still = !view.gliding && b.trip && b.trip.arrived && b.trip.arriveT >= s.D.TRIP.arriveSlowSec * s.D.STOPFEEL.stopAt;
       for (const n of T.zone[b.zone] || T.zone.home) if (!(still && (n === 'trainRoll' || n === 'tunnel'))) out.add(n);
       if (s.flameFor === b && b.time - s.flameAt < T.flameHold) out.add('flameLoop');
       for (const name of Object.keys(T.swarm)) {

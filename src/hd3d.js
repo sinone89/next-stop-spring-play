@@ -13,13 +13,14 @@ export function geo(hz) {
   return { hz, d, s, zRail, zNear, zPeople, zFar, zFarRail, deckY, rowZ, scr, world };
 }
 
-import * as ART from './hd3dart.js?v=0.18';
-import * as ST from './hd3dstation.js?v=0.18';
-import * as TNM from './hd3dtunnelmesh.js?v=0.18';
-import * as VA from './hd3dvault.js?v=0.18';
-import * as HUBC from './hd3dhub.js?v=0.18';
-import * as WM from './hd3dwarm.js?v=0.18';
+import * as ART from './hd3dart.js?v=0.19';
+import * as ST from './hd3dstation.js?v=0.19';
+import * as TNM from './hd3dtunnelmesh.js?v=0.19';
+import * as VA from './hd3dvault.js?v=0.19';
+import * as HUBC from './hd3dhub.js?v=0.19';
+import * as WM from './hd3dwarm.js?v=0.19';
 import { SIDE } from './sidetrack.js';
+import { A as PICS } from './art.js?v=0.19';
 const hash = (a, b) => { let h = (a * 374761393 + b * 668265263) | 0; h = (h ^ (h >>> 13)) * 1274126177; return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
 const norm = (v) => { const l = Math.hypot(...v) || 1; return v.map((x) => x / l); };
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
@@ -259,7 +260,8 @@ function depthMap() {
   gl.drawBuffers([gl.NONE]); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   return [tex, fb];
 }
-const texCache = new Map(), modelCache = new WeakMap(), layerCache = new Map();
+const texCache = new Map(), layerCache = new Map();
+let modelCache = new WeakMap();
 let shadowFb2 = null, shadowTex2 = null, bankFrontTex = null, groundAvg = [120, 105, 95];
 let smallTex = null, white = null, built = { key: '' }, laneSet = 4, propsKey = '', propLanes = null, grassTex = null, bankTex = null, plankTex = null, groundTex = null, groundSrc = null, groundAsh = 0;
 export const stats = { draws: 0, tris: 0, ms: 0 };
@@ -388,12 +390,29 @@ export function init() {
     gl = cvs.getContext('webgl2', { antialias: false, alpha: false, premultipliedAlpha: true, preserveDrawingBuffer: true });
     if (!gl) { lost = true; return false; }
     cvs.addEventListener('webglcontextlost', (e) => { e.preventDefault(); lost = true; });
-    [prog, U] = compile(VS, FS); [sprog, SU] = compile(SVS, SFS); [bprog, BU] = compile(BVS, BFS); [pprog, PU] = compile(PVS, PFS);
-    anisoExt = gl.getExtension('EXT_texture_filter_anisotropic');
-    [shadowTex, shadowFb] = depthMap(); [shadowTex2, shadowFb2] = depthMap();
-    white = canvasTex(canvas(1, 1, (x) => { x.fillStyle = '#fff'; x.fillRect(0, 0, 1, 1); }));
+    cvs.addEventListener('webglcontextrestored', () => { try { forget(); setup(); lost = false; } catch (err) { console.error(err); } });
+    setup();
     return true;
   } catch (err) { console.error(err); gl = null; lost = true; return false; }
+}
+function setup() {   // what every later picture leans on: the programs, the shadow maps, the white dot
+  [prog, U] = compile(VS, FS); [sprog, SU] = compile(SVS, SFS); [bprog, BU] = compile(BVS, BFS); [pprog, PU] = compile(PVS, PFS);
+  anisoExt = gl.getExtension('EXT_texture_filter_anisotropic');
+  [shadowTex, shadowFb] = depthMap(); [shadowTex2, shadowFb2] = depthMap();
+  white = canvasTex(canvas(1, 1, (x) => { x.fillStyle = '#fff'; x.fillRect(0, 0, 1, 1); }));
+}
+function forget() {
+  rt = white = dyn = null;
+  smallTex = bankTex = plankTex = groundTex = grassTex = bankFrontTex = groundSrc = null;
+  floorTex = rockTex = dustTex = walkTex = roadTex = spanTex = mistTex = wreckTex = ragTex = hazeTex = null;
+  gravel = parkTex = tunKit = contactTex = contactMesh = dockM = sigM = vaultKept = propLanes = null;
+  built = { key: '' }; wires = { key: '' }; propsKey = '';
+  for (const m of [texCache, ruinMeshes, boardMeshes, ledgeArt]) m.clear();
+  modelCache = new WeakMap(); modelCacheR = new WeakMap();
+  cliffTex.length = duneTex.length = boardSets.length = 0;
+  for (const k of Object.keys(meadowTex)) delete meadowTex[k];
+  for (const l of layerCache.values()) l.tex = l.sent = l.key = null;   // their canvases are painted again too
+  HUBC.forgetSheets();
 }
 
 function canvas(w, h, paint) { const c = document.createElement('canvas'); c.width = w; c.height = h; if (paint) paint(c.getContext('2d')); return c; }
@@ -570,12 +589,12 @@ function sideWall(b, P, z, depth, x, dir, y, e, inner) {
 const freePlate = (p) => { if (p) { free(p.front); free(p.side); free(p.pane); free(p.solid); free(p.dark); } };
 
 const FRONT3D = [
-  { x0: 24, x1: 440, wall: 58, bottom: 124, skin: [186, 74, 258, 104], leaf: [112, 55, 150, 58], lite: [296, 20, 300, 30], metal: [104, 11, 160, 17],
-    holes: [[99, 17, 167, 49, 4], [182, 17, 268, 49, 4], [284, 17, 354, 49, 4], [176, 70, 269, 107, 8]],   // [.., how deep it sits back]
+  { x0: 24, x1: 440, wall: 58, bottom: 124, skin: [186, 74, 258, 104], leaf: [112, 55, 150, 58], lite: [396, 68, 402, 73], metal: [104, 53, 160, 59],
+    holes: [[176, 70, 269, 107, 8]],   // [.., how deep it sits back]; the scrap car has no windows: only the door stands back
     proud: [[35, 62, 45, 107], [74, 62, 83, 107], [146, 62, 156, 107], [296, 62, 306, 107], [362, 62, 372, 107], [421, 62, 431, 107],
       [23, 51, 440, 62], [163, 62, 290, 69], [23, 107, 440, 124], [391, 64, 411, 80]],
-    slopes: [[27, 51, 83, 14], [425, 51, 368, 14]], glass: [284, 18, 354, 32], end: [352, 360],
-    runs: [[[30, 53, 116, 59], [23, 62], [23, 51], [27, 51]], [[30, 53, 116, 59], [425, 51], [441, 51], [441, 62]]] },
+    end: [352, 360],
+    runs: [[[30, 53, 116, 59], [23, 52], [441, 52]]] },   // one run closes the deck under the scrap
   { x0: 24, x1: 440, wall: 48, bottom: 139, skin: [405, 62, 428, 106], leaf: [60, 56, 100, 58], lite: [186, 86, 190, 92], metal: [60, 49, 100, 56],
     holes: [[126, 68, 157, 96, 7], [182, 68, 213, 96, 7], [295, 68, 326, 96, 7], [356, 66, 398, 119, 9]],
     proud: [[64, 62, 107, 68], [64, 96, 107, 102], [120, 62, 126, 102], [157, 62, 163, 102], [126, 62, 157, 68], [126, 96, 157, 102],
@@ -585,6 +604,12 @@ const FRONT3D = [
     end: [413, 420], runs: [[[120, 50, 215, 57], [20, 58], [20, 48], [22, 48]], [[120, 50, 215, 57], [428, 48], [442, 48], [442, 58]]],
     dome: { col: [345, 352], rows: [[48, 0, 22, 429], [37, 0.07, 23.5, 426.5], [28, 0.2, 31.5, 418.5], [23, 0.45, 40.5, 408.5]] } },   // [row, how deep, left end, right end], front half
 ];
+const SEED3D = { x0: 24, x1: 440, wall: 58, bottom: 124, skin: [186, 74, 258, 104], leaf: [112, 55, 150, 58], lite: [296, 20, 300, 30], metal: [104, 11, 160, 17],
+  holes: [[99, 17, 167, 49, 4], [182, 17, 268, 49, 4], [284, 17, 354, 49, 4], [176, 70, 269, 107, 8]],
+  proud: [[35, 62, 45, 107], [74, 62, 83, 107], [146, 62, 156, 107], [296, 62, 306, 107], [362, 62, 372, 107], [421, 62, 431, 107],
+    [23, 51, 440, 62], [163, 62, 290, 69], [23, 107, 440, 124], [391, 64, 411, 80], [438, 53, 452, 59]],   // the last: the red lamp's arm, level with the deck ledge it hangs on
+  end: [352, 360],
+  runs: [[[30, 53, 116, 59], [23, 62], [23, 51], [27, 51]], [[30, 53, 116, 59], [441, 58], [441, 62]]] };
 const LOCO3D = { x0: 6, x1: 282, wall: 99, bottom: 190, skin: [141, 112, 152, 144], leaf: [10, 182, 56, 185], lite: [10, 181, 56, 183], metal: [10, 175, 56, 183],
   holes: [[46, 80, 114, 165, 34], [254, 103, 272, 165, 14]],
   proud: [[133, 108, 191, 158], [192, 108, 251, 158], [142, 81, 150, 97], [185, 81, 193, 97], [232, 81, 240, 97], [262, 81, 267, 97],
@@ -656,27 +681,6 @@ function frontCar3d(g, img, sx, sy, spec, fit = null, size = null) {
     const [ry, rf, rl, rr] = rows[rows.length - 1];   // the flat of the roof
     solid.quad([P(rl, ry, zz(1 - rf)), P(rr, ry, zz(1 - rf)), P(rr, ry, zz(rf)), P(rl, ry, zz(rf))], [0, -1, 0], uvr(rl, ry + 1, rr, ry + 9));
   }
-  if (spec.slopes) {   // the glass house ends lean in: their panes run back across the whole depth
-    spec.slopes.forEach(([ex, ey, tx, ty], s) => {
-      const n = s ? 1 : -1, at = (u) => [ex + (tx - ex) * u, ey + (ty - ey) * u], g0 = spec.glass, m = spec.metal;
-      for (let i = 0; i < 4; i++) {   // two panes across, two up
-        const za = z0 + D * (i & 1) / 2, zb = za + D / 2, [ax, ay] = at((i >> 1) / 2), [bx, by] = at((i >> 1) / 2 + 0.5), [u0, u1] = few(g0[0], g0[2], (ax + bx) / 2, za, zb);
-        pane.quad([P(bx, by, za), P(bx, by, zb), P(ax, ay, zb), P(ax, ay, za)], [n * 0.6, -0.8, 0], uvr(u0, g0[1], u1, g0[3]));
-      }
-      for (const f of [0, 0.34, 0.66, 1]) {   // up the slope
-        const za = z0 + (D - 6 * q) * f, zb = za + 6 * q, [ax, ay] = at(0), [bx, by] = at(1), long = [[m[2] / W, m[1] / H], [m[2] / W, m[3] / H], [m[0] / W, m[3] / H], [m[0] / W, m[1] / H]];
-        solid.quad([P(bx + n * 2, by - 3, za), P(bx + n * 2, by - 3, zb), P(ax + n * 2, ay - 3, zb), P(ax + n * 2, ay - 3, za)], [n * 0.6, -0.8, 0], long);
-        dark.quad([P(bx + n * 2, by - 3, za), P(ax + n * 2, ay - 3, za), P(ax, ay, za), P(bx, by, za)], [0, 0, -1], uvr(m[0], m[3] - 2, m[2], m[3] - 1));
-      }
-      for (const u of [0.03, 0.5, 0.97]) {   // across it
-        const [ax, ay] = at(u - 0.03), [bx, by] = at(u + 0.03), [u0, u1] = few(m[0], m[2], ax, z0, z0 + D);
-        solid.quad([P(bx + n * 2, by - 3, z0), P(bx + n * 2, by - 3, z0 + D), P(ax + n * 2, ay - 3, z0 + D), P(ax + n * 2, ay - 3, z0)], [n * 0.6, -0.8, 0], uvr(u0, m[1] + 1, u1, m[3]));
-        dark.quad([P(ax + n * 2, ay - 3, z0), P(ax + n * 2, ay - 3, z0 + D), P(ax, ay, z0 + D), P(ax, ay, z0)], [n, 0, 0], uvr(u0, m[3] - 2, u1, m[3] - 1));
-      }
-    });
-    const [, , lx, ty] = spec.slopes[0], rx = spec.slopes[1][2], m = spec.metal;
-    solid.quad([P(lx, ty, z0 + D), P(rx, ty, z0 + D), P(rx, ty, z0), P(lx, ty, z0)], [0, -1, 0], uvr(m[0], m[1], m[2], m[3]));
-  }
   let base = img;
   if (fit) {
     const d = q * fit.pk, src = d <= 1 && img.width > W ? fitCanvas(img, W / img.width) : img;
@@ -697,7 +701,7 @@ function frontCar3d(g, img, sx, sy, spec, fit = null, size = null) {
 }
 
 const PITCH = 471;
-const FAR_DX = 22, FAR_DY = 4, FAR_TINT = [0.66, 0.66, 0.74];
+const FAR_DX = 28, FAR_TINT = [0.66, 0.66, 0.74];
 const CLUTTER = 4800;
 function clutterMesh(zBack, avg, grassy) {
   const b = new Builder(), gy = CAM.groundY, col = (k, r = 1, gr = 1, bl = 1) => [Math.min(1, avg[0] / 255 * k * r), Math.min(1, avg[1] / 255 * k * gr), Math.min(1, avg[2] / 255 * k * bl)];
@@ -795,11 +799,39 @@ function smallMesh(g, zBack, bare) {   // bare: underground, where nothing grows
   }
   return { m: mesh(b), rags: mesh(rags) };
 }
+const SCENE_TONE = { ruin: [0.68, 0.84], road: [0.75, 0.8], near: [0.75, 0.84], pillar: [0.6, 0.6], rock: [0.55, 0.85, 0.42, [165, 122, 134]] };
+const sceneCache = new Map();
+function scenePic(name, tone, size = 1) {   // null while there is no such picture: the code drawing stands in
+  const img = typeof PICS !== 'undefined' && PICS.img ? PICS.img['scene/' + name] : null;
+  if (!img) return null;
+  let c = sceneCache.get(name + tone + size);
+  if (!c) {
+    const [sat, lum, mix = 0, far] = SCENE_TONE[tone];
+    c = canvas(Math.round(img.width * size), Math.round(img.height * size));
+    const x = c.getContext('2d', { willReadFrequently: true });
+    x.imageSmoothingQuality = 'high';
+    x.drawImage(img, 0, 0, c.width, c.height);
+    const id = x.getImageData(0, 0, c.width, c.height), d = id.data;
+    for (let i = 0; i < d.length; i += 4) {
+      const l = 0.3 * d[i] + 0.59 * d[i + 1] + 0.11 * d[i + 2];
+      for (let k = 0; k < 3; k++) { const v = (l + (d[i + k] - l) * sat) * lum; d[i + k] = mix ? v + (far[k] - v) * mix : v; }
+    }
+    x.putImageData(id, 0, 0);
+    sceneCache.set(name + tone + size, c);
+  }
+  return c;
+}
 const ruinMeshes = new Map();
-function ruinMesh(item) {   // ['car', n] is the abandoned car
-  const [kind, v, sc] = item, r = kind === 'car' ? ART.car(v) : ART.ruin(kind, v, sc);
-  let m = ruinMeshes.get(r);
-  if (!m) { m = plate({ s: () => 1, hz: 0 }, r.c, -Math.round(r.c.width / 2), -r.c.height, 0, r.depth, 0, r.c.height, kind === 'apartment' || kind === 'factory' || kind === 'shop'); m.w = r.c.width; m.d = r.depth; ruinMeshes.set(r, m); }
+const PIC_DEPTH = { apartment: 42, factory: 60, chimney: 40, shop: 32, house: 36 };
+function ruinMesh(it) {   // it.ruin = [kind, variant, size] (['car', n] is the abandoned car), it.pic = its drawn picture, if it has one
+  const [kind, v, sc] = it.ruin, pic = it.pic ? scenePic('ruin/' + it.pic, 'ruin') : null;
+  const r = pic ? null : kind === 'car' ? ART.car(v) : ART.ruin(kind, v, sc);
+  let m = ruinMeshes.get(pic || r);
+  if (!m) {
+    const c = pic || r.c, depth = pic ? PIC_DEPTH[it.pic] : r.depth;
+    m = plate({ s: () => 1, hz: 0 }, c, -Math.round(c.width / 2), -c.height, 0, depth, 0, c.height, !pic && (kind === 'apartment' || kind === 'factory' || kind === 'shop'));
+    m.w = c.width; m.d = depth; ruinMeshes.set(pic || r, m);
+  }
   return m;
 }
 const foot = new WeakMap();
@@ -818,7 +850,7 @@ function contacts(props) {
   const b = new Builder(), y = CAM.groundY - 0.6;
   for (const it of props) {
     if (it.ruin) {
-      const m = ruinMesh(it.ruin), hw = m.w * it.k * 0.56, cz = it.z + m.d * it.k * 0.5, hd = m.d * it.k * 1.1;
+      const m = ruinMesh(it), hw = m.w * it.k * 0.56, cz = it.z + m.d * it.k * 0.5, hd = m.d * it.k * 1.1;
       b.quad([[it.x - hw, y, cz + hd], [it.x + hw, y, cz + hd], [it.x + hw, y, cz - hd], [it.x - hw, y, cz - hd]], [0, -1, 0], [[0, 0], [1, 0], [1, 1], [0, 1]]);
       continue;
     }
@@ -1079,7 +1111,9 @@ function bridgeMesh(g) {
       const l = bx + w * 0.18, r = bx + w * (0.55 + hash(i, 141 + j) * 0.3), t = GORGE - h;
       const u = 0.08 + hash(i, 151 + j) * 0.35, v = 0.08 + hash(i, 161 + j) * 0.35;
       const uv = [[u, v], [u + 0.45, v], [u + 0.45, v + 0.45], [u, v + 0.45]];
-      b.quad([[l, t, bz], [r, t + h * 0.18, bz], [bx + w, GORGE, bz], [bx, GORGE, bz]], [0, 0, -1], uv, [0.28, 0.19, 0.20]);
+      const sl = GORGE - h * (0.35 + hash(i, 171 + j) * 0.35), sr = GORGE - h * (0.3 + hash(i, 181 + j) * 0.4), a0 = bx - w * 0.06, a1 = bx + w * 1.08;
+      b.quad([[a0, sl, bz], [a1, sr, bz], [bx + w * 0.94, GORGE, bz], [bx + w * 0.04, GORGE, bz]], [0, 0, -1], uv, [0.28, 0.19, 0.20]);
+      b.quad([[l, t, bz], [r, t + h * 0.18, bz], [a1, sr, bz], [a0, sl, bz]], [0, 0, -1], uv, [0.33, 0.23, 0.23]);
       b.quad([[l, t, bz + w * 0.5], [r, t + h * 0.18, bz + w * 0.5], [r, t + h * 0.18, bz], [l, t, bz]], [0, -1, 0], uv, [0.46, 0.32, 0.27]);
     }
   }
@@ -1224,8 +1258,9 @@ function desertMeshes(g) {
     return { m: plateAt(0, row.P, CAM.groundY - row.h, row.z, 0, row.P), tex: duneTex[i], P: row.P };
   });
   const sc = g.s(PARK.z), pw = PARK.w / sc, ph = PARK.h / sc;
-  if (!parkTex) parkTex = canvasTex(ART.park(PARK.w, PARK.h, DUNE_ROWS[1].c));
-  const park = { m: plateAt(PARK.x, PARK.x + pw, CAM.groundY - ph, PARK.z, 1, PARK.P), tex: parkTex, P: PARK.P };
+  const pic = typeof PICS !== 'undefined' && PICS.img ? PICS.img['scene/desert/park'] : null;
+  if (!pic && !parkTex) parkTex = canvasTex(ART.park(PARK.w, PARK.h, DUNE_ROWS[1].c));
+  const park = { m: plateAt(PARK.x, PARK.x + pw, CAM.groundY - ph, PARK.z, 1, PARK.P), tex: pic ? imgTex(pic) : parkTex, P: PARK.P };
   return [rows[0], rows[1], park, rows[2]];
 }
 function dropScene(b) {
@@ -1260,12 +1295,33 @@ export function spunWheel(img) {
 }
 const PASS_P = 5200;
 const PASS = {
-  home: { back: [[0, 'pole'], [1500, 'signal'], [3350, 'sign']], front: [[700, 'stub'], [2900, 'drift'], [4100, 'stub']] },
+  home: { back: [[0, 'pole'], [1500, 'signal'], [3350, 'sign']], front: [[700, 'stub'], [2900, 'drift'], [4100, 'sleepers']] },
   sand: { back: [[200, 'lean'], [1900, 'sign'], [3500, 'lean']], front: [[900, 'drift'], [3100, 'stub']] },
   storm: { back: [[100, 'lamp'], [1750, 'signal'], [3600, 'lamp']], front: [[800, 'rail'], [2600, 'rail'], [4300, 'rail']] },
   star: { back: [[0, 'pillar'], [1350, 'pillar'], [2900, 'pillar'], [4000, 'pillar']], front: [] },
   warm: { back: [[300, 'wood'], [2100, 'sign'], [3700, 'wood']], front: [[1100, 'fence'], [4000, 'fence']] },
 };
+const ROAD_PICS = { pole: ['pole'], signal: ['signal'], lamp: ['lamp'], pillar: ['pillar_concrete', 'pillar_steel'], sign: ['sign_warning', 'sign_arrow'], fence: ['fence'], rail: ['rail'], sleepers: ['sleepers'] };
+const ROAD_COPIES = { rail: 6 };   // a short piece of rail alone reads as a table: it needs a long run
+const boardMeshes = new Map();
+function board(c, n) {   // the picture n times side by side, flat, its foot at 0 (one mesh, kept for good)
+  let m = boardMeshes.get(c)?.[n];
+  if (!m) {
+    const b = new Builder(), W = c.width, H = c.height;
+    for (let i = 0; i < n; i++) { const x = (i - n / 2) * W; b.quad([[x, -H, 0], [x + W, -H, 0], [x + W, 0, 0], [x, 0, 0]], [0, 0, -1], [[0, 0], [1, 0], [1, 1], [0, 1]]); }
+    m = { m: mesh(b), tex: imgTex(c) };
+    boardMeshes.set(c, Object.assign(boardMeshes.get(c) || {}, { [n]: m }));
+  }
+  return m;
+}
+const ROAD_SIZE = { signal: 0.6 };   // the drawn mast at full height stood out over the fight
+function passPiece(g, x, kind, front, turn, zid) {
+  const names = ROAD_PICS[kind] || [], tone = kind === 'pillar' ? 'pillar' : kind === 'signal' && zid === 'storm' ? 'rock' : front ? 'near' : 'road';
+  const pics = names.map((n) => scenePic('road/' + n, tone, ROAD_SIZE[n] || 1));
+  if (!pics.length || pics.includes(null)) return { x, front, m: passMesh(g, kind === 'sleepers' ? 'stub' : kind, front) };
+  const z = front ? -262 : g.zFarRail + 60;
+  return { x, front, z, k: 1 / g.s(z), turn, swap: kind === 'sign', boards: pics.map((c) => board(c, ROAD_COPIES[kind] || 1)) };
+}
 function passMesh(g, kind, front) {
   const b = new Builder(), G = CAM.groundY, z = front ? -262 : g.zFarRail + 60;
   const tone = (c, k) => [c[0] * k, c[1] * k, c[2] * (k > 1 ? k * 0.94 : k * 1.08)];   // warm in the light, cool in the shade
@@ -1368,7 +1424,7 @@ function buildScene(g, F) {
   }
   out.smear = mesh(b);
   const PS = PASS[F.zid];
-  if (PS) out.pass = ['back', 'front'].flatMap((row) => PS[row].map(([x, kind]) => ({ x, front: row === 'front', m: passMesh(g, kind, row === 'front') })));
+  if (PS) out.pass = ['back', 'front'].flatMap((row) => PS[row].map(([x, kind], i) => passPiece(g, x, kind, row === 'front', i, F.zid)));
   b = new Builder();
   for (const zr of [g.zRail, g.zFarRail]) {
     b.box(X0, X1, CAM.railY + 2.4, CAM.bankY - 4, zr - 1.5, zr + 3, [0.30, 0.31, 0.35]);          // web
@@ -1446,8 +1502,11 @@ function buildScene(g, F) {
     out.wheelFast = keep(plate(g, spunWheel(w), wx, wy, g.zRail, 5));
     out.wheelAxle = g.world(640, out.wheelCy, g.zRail);
     out.farZ = 14;
-    out.farY = g.world(640, out.wheelCy - FAR_DY, g.zRail + out.farZ)[1] - out.wheelAxle[1];
     out.farK = 1 / g.s(g.zRail + out.farZ);
+    const farShrink = g.s(g.zFarRail) / g.s(g.zRail), farRail = g.hz + (CAM.railY - g.hz) * g.s(g.zFarRail);
+    out.farQ = g.s(g.zFarRail) * out.farK;
+    out.farY = g.world(640, farRail - R * farShrink, g.zRail + out.farZ)[1] - out.wheelAxle[1] * out.farQ;
+    out.farCut = nearTop - tb.meta.deck_y + tb.meta.beam_bottom - 4;   // screen row of the side sill: nothing of the far wheel above it
     const bg = T.bogieImg, zb = g.zNear + 3;
     out.bogie = keep(plate(g, bg, Math.round(640 - bg.width / 2), Math.round(out.wheelCy - T.bogieTopOff), zb, 8));
     out.kR = kR;
@@ -1481,7 +1540,7 @@ function buildScene(g, F) {
     const fit = { s: H3.s, pk: H3.pk }, depth = (g.zFar - g.zNear) * H3.s, snap = (v) => Math.round(v * H3.pk) / H3.pk;
     out.title = H3.cars.map((c) => {
       const x = snap(c.x), y = snap(c.y);
-      if (c.kind !== 'tail') return { car: keep(frontCar3d(g, c.img, x, y, c.kind === 'loco' ? LOCO3D : FRONT3D[c.spec], fit, c.size)) };
+      if (c.kind !== 'tail') return { car: keep(frontCar3d(g, c.img, x, y, c.kind === 'loco' ? LOCO3D : c.spec === 'seed' ? SEED3D : FRONT3D[c.spec], fit, c.size)) };
       const t3 = tail3d(g, { tail: { img: c.img }, x, deckRight: x + c.deckW * H3.s }, keep, { y: y + 91 * H3.s, depth, z: g.zNear, fit });
       keep({ front: t3.deck });
       return { t3 };
@@ -1520,7 +1579,8 @@ function underMesh(g, bot, c0, c1, tidy) {
   return mesh(b);
 }
 
-const RIM = norm([-0.85, -0.5, -0.15]), RIM_R = norm([0.85, -0.5, -0.15]), modelCacheR = new WeakMap();
+const RIM = norm([-0.85, -0.5, -0.15]), RIM_R = norm([0.85, -0.5, -0.15]);
+let modelCacheR = new WeakMap();
 function modelMesh(m, right) {   // right: the low sun stands on the right (dawn), so the rim moves to that edge
   const cache = right ? modelCacheR : modelCache, edge = right ? 1 : -1;
   let r = cache.get(m); if (r !== undefined) return r;
@@ -1588,18 +1648,21 @@ function bigRow(g, camX, out) {
   for (let i = Math.floor((-1100 / s - camX) / cell), end = Math.ceil((1100 / s - camX) / cell); i <= end; i++) {
     const x = 640 + i * cell + (hash(i, 351) - 0.5) * 240 / s + camX, zz = z + (hash(i, 352) - 0.5) * 80;
     for (let j = out.length - 1; j >= 0; j--) { const it = out[j]; if (it.ruin && RUIN_NAMES.includes(it.ruin[0]) && it.z < 1100 && Math.abs(it.x - x) < 270 / s) out.splice(j, 1); }
-    out.push({ ruin: [mod(i, 3) === 2 ? 'factory' : 'apartment', 140 + mod(i, 9), 1.38], x, z: zz, k: 1 / g.s(zz), mir: false, big: true });
+    const fac = mod(i, 3) === 2, turn = Math.floor(i / 3), name = fac ? 'factory' : 'apartment';
+    const pic = (fac ? mod(turn, 2) === 0 : mod(i, 3) === 0) ? name : null, mir = !!pic && mod(turn, fac ? 4 : 2) === (fac ? 2 : 1);
+    out.push({ ruin: [name, 140 + mod(i, 9), 1.38], pic, x, z: zz, k: 1 / g.s(zz), mir, big: true });
   }
 }
 
-function ruinRow(g, camX, out) {
+function ruinRow(g, camX, out, apartments) {
   const z = 840, s = g.s(z), cell = 390 / s;
   for (let i = Math.floor((-840 / s - camX) / cell), end = Math.ceil((840 / s - camX) / cell); i <= end; i++) {
     const x = 640 + i * cell + (hash(i, 331) - 0.5) * cell * 0.45 + camX;
     if (out.some((it) => it.ruin && RUIN_NAMES.includes(it.ruin[0]) && Math.abs(it.x - x) < 230 / s)) continue;
     const zz = z + (hash(i, 332) - 0.5) * 120;
-    const [shape, v] = ruinAt(i, 6);
-    out.push({ ruin: [shape, v, [0.9, 1.05, 1.2][Math.floor(hash(i, 334) * 3)]], x, z: zz, k: 1 / g.s(zz), mir: false });
+    const [shape, v] = ruinAt(i, 6), step = mod(i, 5);
+    const pic = step === 1 ? 'shop' : step === 4 ? 'chimney' : step === 3 && apartments ? 'apartment' : null;
+    out.push({ ruin: [pic || shape, v, [0.9, 1.05, 1.2][Math.floor(hash(i, 334) * 3)]], pic, x, z: zz, k: 1 / g.s(zz), mir: !!pic && mod(Math.floor(i / 5), 2) === 1 });
   }
 }
 
@@ -1610,7 +1673,8 @@ function midRow(g, camX, out) {
     const zz = z + (hash(i, 341) - 0.5) * 140;
     const x = 640 + i * cell + (hash(i, 342) - 0.5) * cell * 0.35 + camX;
     if (big.some((u) => Math.abs(u - (x - camX - 640) * g.s(zz)) < 270)) continue;   // nothing stands shoulder to shoulder with a big one
-    out.push({ ruin: MID[mod(i, MID.length)], x, z: zz, k: 1 / g.s(zz), mir: false, far: true });
+    const house = mod(i, MID.length) === 0;   // the drawn fallen house: once in a round, which is wider than the screen
+    out.push({ ruin: MID[mod(i, MID.length)], pic: house ? 'house' : null, x, z: zz, k: 1 / g.s(zz), mir: house && mod(Math.floor(i / MID.length), 2) === 1, far: true });
   }
 }
 let maxSize = 0;
@@ -1743,7 +1807,7 @@ function painterOf() {
   painter = false;
   if (typeof Worker !== 'function' || typeof OffscreenCanvas !== 'function') return painter;
   try {
-    painter = new Worker('src/floorpaint.js?v=0.18', { type: 'module' });
+    painter = new Worker('src/floorpaint.js?v=0.19', { type: 'module' });
     painter.onmessage = (e) => {
       const { key, out } = e.data;
       if (key.startsWith('valley|')) { valleyMade.set(key, out); return; }   // bitmaps: drawn as they are
@@ -1890,7 +1954,7 @@ export function render(F) {
   if (!br && !tn) propLanes.forEach((L, i) => { if (L) laneItems(g, L, zs[i], F.camX, props, i); });
   if (!br && !tn) EXTRA.forEach(([i, z, dens], n) => { const L = propLanes[i]; if (L) laneItems(g, Object.assign({}, L, { li: L.li + 50 + n * 7, dens, regular: false, kinds: L.kinds.filter((k) => k[0] !== 'sprout') }), z, F.camX, props, 5 + n); });
   if (!br && F.zid === 'home') bigRow(g, F.camX, props);
-  if (!br && !built.dunes && !tn && !vt) ruinRow(g, F.camX, props);
+  if (!br && !built.dunes && !tn && !vt) ruinRow(g, F.camX, props, F.zid !== 'home');
   if (!br && F.zid === 'home') { midRow(g, F.camX, props); }
   const dk = F.dock ? dockMesh(g, F.dock.id, F.zid, F.dock.id === 'final' ? greenLevel(F.tree) : 4) : null, dockX = dk ? 640 + (F.dock.cx - 640) / g.s(dk.z) - F.dock.rem : 0;
   const sg = F.station ? signalMesh(g, F.station, F.zid) : null, sigX = sg ? -F.station.scroll / g.s(sg.zMid) : 0;
@@ -1980,7 +2044,9 @@ export function render(F) {
       const x = wrap(F.camX + it.x, PASS_P) - 1100;
       if (x < -500 || x > 1900 || (side && !it.front) || (dk && !it.front && Math.abs(x - dockX) < (DOCK_W / 2 + 260) / g.s(dk.z)) || (portalX !== null && x >= portalX - 40)) continue;
       if (F.keep && !it.front && keptClear(F.keep, wrap(F.camX - F.keep.rem + it.x, PASS_P) - 1100 + F.keep.rem, g.s(g.zFarRail + 60))) continue;
-      draw(P, it.m, { view: bgView, off: [x, 0, 0] });
+      if (!it.boards) { draw(P, it.m, { view: bgView, off: [x, 0, 0] }); continue; }
+      const b = it.boards[mod(it.turn + (it.swap ? Math.floor((F.camX + it.x) / PASS_P) : 0), it.boards.length)];
+      draw(P, b.m, { view: bgView, off: [x, CAM.groundY, it.z], scl: [it.k, it.k, it.k], tex: b.tex });
     }
     sleeperRow(P, bgView);
     draw(P, built.rails, { view: bgView });
@@ -2015,7 +2081,7 @@ export function render(F) {
     for (const it of props) {
       if (it.z < 0) continue;   // foreground props are drawn after the boards
       if (it.ruin) {
-        const r = ruinMesh(it.ruin), o = { view: bgView, off: [it.x, CAM.groundY, it.z], scl: [it.mir ? -it.k : it.k, it.k, it.k] };
+        const r = ruinMesh(it), o = { view: bgView, off: [it.x, CAM.groundY, it.z], scl: [it.mir ? -it.k : it.k, it.k, it.k] };
         if (it.far && P === SU) continue;   // half-way row: beyond where a cast shadow could be seen
         if (F.night && it.big) o.tint = [0.83, 0.83, 0.82];   // at night the tall walls floated in front of everything else
         if (F.bigMist && it.big) o.mist = F.bigMist;
@@ -2047,13 +2113,13 @@ export function render(F) {
       };
       const wheels = (car, dx, dips) => {
         const kR = built.kR, ax = built.wheelAxle, W = (F.speed || 0) > SPIN_V ? built.wheelFast : built.wheel;
-        const fz = built.farZ, fy = built.farY, fk = built.farK;
+        const fz = built.farZ, fy = built.farY, fk = built.farK, fq = built.farQ;
         if (built.gear[car.i]) draw(P, built.gear[car.i], { view: trView(0), off: [dx / g.s(g.zRail + 30), 0, 0] });
         for (let j = 0; j < car.wheelX.length; j++) {
           const sx = T.x + car.wheelX[j] - PITCH * car.i + dx, dip = dips ? dips[j < 2 ? 0 : 1] : 0;
           const rot = [-F.trainX / T.hubR, ax[0], ax[1]];
-          if (!sh) { gl.enable(gl.SCISSOR_TEST); gl.scissor(0, 0, ww, Math.round((720 - built.wheelCy + 4) * wh / 720)); }
-          plateDraw(W, { view: trView(dip), off: [(sx + FAR_DX - 640) * fk, fy, fz], rot, tint: FAR_TINT });
+          if (!sh) { gl.enable(gl.SCISSOR_TEST); gl.scissor(0, 0, ww, Math.round((720 - built.farCut) * wh / 720)); }
+          plateDraw(W, { view: trView(dip), off: [640 + (sx + FAR_DX - 640) * fk - 640 * fq, fy, fz], scl: [fq, fq, 1], rot, tint: FAR_TINT });
           if (!sh) gl.disable(gl.SCISSOR_TEST);
           plateDraw(W, { view: trView(dip), off: [(sx - 640) * kR, 0, -1], rot, tint: ONE });
         }

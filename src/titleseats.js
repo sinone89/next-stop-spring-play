@@ -32,7 +32,35 @@ function shifted(src, cuts, make) {
 
 export function pose(still, groups, state, make) {
   const hair = shifted(still, groups.map(function (g, i) { return [state[i][1] ? g.hair : [], state[i][1] === 1 ? 2 : -2]; }), make);
-  return shifted(hair, groups.map(function (g, i) { return [state[i][0] ? [g.chest] : [], 2]; }), make);
+  return shifted(hair, groups.map(function (g, i) { return [state[i][0] ? [g.chest] : [], g.lift || 2]; }), make);   // lift: for a picture drawn with finer dots
+}
+
+export async function loadCab(T, load) {
+  const pics = {};
+  await Promise.all(Object.keys(T.at).map(async function (n) { pics[n] = await load(T.dir + n + '.png'); }));
+  return Object.values(pics).every(Boolean) ? { pics: pics, poses: {} } : null;
+}
+
+export function drawCab(ctx, T, art, o) {
+  const k = o.d * T.dot * o.f, sharpen = o.sharpen || 0;
+  if (!art.fit || art.fit.k !== k || art.fit.sharpen !== sharpen) art.fit = { k: k, sharpen: sharpen, map: {} };
+  const map = art.fit.map;
+  const X = function (v) { return o.x + v * o.d; }, Y = function (v) { return o.y + v * o.d; };
+  const back = function (v, c) { return c + (v - c) * o.f; };
+  const left = Math.round(Math.max(X(T.hole[0]), back(X(T.hole[0]), o.cx))), right = Math.round(Math.min(X(T.hole[2]), back(X(T.hole[2]), o.cx)));
+  const top = Math.round(Math.max(Y(T.hole[1]), back(Y(T.hole[1]), o.cy))), bottom = Math.round(Math.min(Y(T.hole[3]), back(Y(T.hole[3]), o.cy)));
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.imageSmoothingEnabled = false;
+  ctx.beginPath(); ctx.rect(left, top, right - left, bottom - top); ctx.clip();
+  for (const n of Object.keys(T.at)) {
+    const still = art.pics[n], groups = (T.motion && T.motion[n]) || [], state = motionState(groups, o.t), key = n + ':' + state.join();
+    if (!map[key]) {
+      const im = groups.length ? art.poses[key] || (art.poses[key] = pose(still, groups, state, o.make)) : still;
+      map[key] = atSize(im, k, sharpen, o.make);
+    }
+    ctx.drawImage(map[key], Math.round(back(X(T.at[n][0]), o.cx)), Math.round(back(Y(T.at[n][1]), o.cy)));
+  }
+  ctx.restore();
 }
 
 export async function loadSeats(T, load) {

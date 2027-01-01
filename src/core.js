@@ -406,6 +406,7 @@
     const T = D.TRIP;
     let s = Math.min(T.maxSec, T.baseSec + T.perDay * (day - 1));
     if (dayKind(day) === 'elite') s += T.eliteExtra;
+    if (T.early && day <= T.early[0]) s *= T.early[1];   // 01-01 the first days are a little shorter, so they are fuller
     const m = tune && typeof tune.tripMul === 'number' && tune.tripMul > 0 ? tune.tripMul : 1;
     return round3(s * m);
   }
@@ -448,6 +449,40 @@
   }
   function roleOf(t) { return D.ENEMIES[t].role === 'tough' ? 'tough' : 'swarm'; }
 
+  function dayPlanOf(cfg, passed) {
+    const P = D.DAYPLAN;
+    if (!P || cfg.boss) return null;
+    const k = (cfg.day - 1) % D.SEG_DAYS, seg = segOf(cfg.day) - 1;
+    const visit = (passed || []).slice(0, seg + 1).filter(function (z) { return z === cfg.zone; }).length;
+    const table = (visit >= 2 && P.again[cfg.zone]) || P[cfg.zone];
+    const row = table && table[k];
+    if (!row) return null;
+    let lead = row.lead || [];
+    if (row.zones) {
+      const seen = [];
+      for (const z of (passed || []).slice(1)) if (P.sig[z] && seen.indexOf(z) < 0) seen.push(z);
+      if (seen.indexOf('home') < 0) seen.push('home');
+      lead = [];
+      for (const i of row.zones) for (const t of P.sig[seen[i % seen.length]]) if (lead.indexOf(t) < 0) lead.push(t);
+    }
+    const can = function (t) { return cfg.types.indexOf(t) >= 0; };
+    lead = lead.filter(can);
+    const side = (row.side || []).filter(function (t) { return can(t) && lead.indexOf(t) < 0; });
+    const filler = D.ZONES[cfg.zone].filler;
+    const base = can(filler) ? filler : cfg.types.filter(function (t) { return roleOf(t) === 'swarm'; })[0];
+    const later = {};
+    if (visit < 2) for (const r of table.slice(k + 1)) if (r.intro) later[r.intro] = true;
+    const others = cfg.types.filter(function (t) { return lead.indexOf(t) < 0 && side.indexOf(t) < 0 && !later[t]; });
+    const most = {};
+    for (const t in P.heads) most[t] = Math.round((P.heads[t][0] + P.heads[t][1] * seg) * (lead.indexOf(t) >= 0 ? 1 : 0.5));
+    return {
+      lead: lead, side: side, base: base, others: others, most: most, visit: Math.max(1, visit),
+      mixed: P.mixed.indexOf(cfg.zone) >= 0, plainShare: P.mixed.indexOf(cfg.zone) >= 0 ? P.mixedShare : P.plainShare,
+      intro: visit < 2 && row.intro && lead.indexOf(row.intro) >= 0 ? row.intro : null,
+      leadShare: row.leadShare || P.leadShare, sideShare: row.sideShare || P.sideShare, mul: row.mul || 1, surge: row.surge || null,
+    };
+  }
+
   function buildDayLayout(runSeed, day, zone, opts) {
     opts = opts || {};
     const cfg = dayConfig(day, zone, opts.passed);
@@ -456,88 +491,82 @@
     const sec = tripSec(cfg.day, { tripMul: opts.tripMul });
     const span = cfg.boss ? sec * D.TRIP.bossStopFrac : sec;     // a boss day's bar stops here: everything must have spawned
     const lastSpawn = Math.max(W.firstSpawn + 2, span - W.endMargin);
-    const N = Math.max(1, Math.round(cfg.count * pos(opts.swarmMul) * Math.min(1, pos(opts.waveMul))));
+    const dp = dayPlanOf(cfg, opts.passed);
+    const N = Math.max(1, Math.round(cfg.count * pos(opts.swarmMul) * Math.min(1, pos(opts.waveMul)) * (dp ? dp.mul : 1)));
     const rng = makeRng(hashSeed(runSeed, 'day', cfg.day, cfg.zone));
     const lr = makeRng(hashSeed(runSeed, 'waves', cfg.day, cfg.zone));
 
-    const swarmT = cfg.types.filter(function (t) { return roleOf(t) === 'swarm'; });
-    const toughT = cfg.types.filter(function (t) { return roleOf(t) === 'tough'; });
-    let nTough = toughT.length ? Math.round(N * cfg.toughShare) : 0;
-    nTough = Math.min(Math.max(nTough, Math.min(toughT.length, Math.floor(N / 2))), N);
-    let nSwarm = N - nTough;
     const units = [];
     const gsize = function (t) { const g = Sw.groups[t] || [1, 1]; return g[0] + Math.floor(rng() * (g[1] - g[0] + 1)); };
     function fill(n, t) { const a = []; for (let i = 0; i < n; i++) a.push(t); return a; }
-    let left = nSwarm;
-    for (const t of swarmT) { if (left <= 0) break; const n = Math.min(left, (Sw.groups[t] || [1, 1])[0]); units.push(fill(n, t)); left -= n; }   // one of each unlocked type first
-    const swarmOpts = swarmT.filter(function (t) { return (cfg.mix[t] || 0) > 0; }).map(function (t) { return [t, cfg.mix[t]]; });
-    while (left > 0) {
-      const t = swarmOpts.length ? weightedPick(rng, swarmOpts) : swarmT[0];
-      const n = Math.min(left, gsize(t));
-      units.push(fill(n, t)); left -= n;
-    }
-    left = nTough;
-    for (const t of toughT) { if (left <= 0) break; units.push([t]); left--; }
-    const toughOpts = toughT.filter(function (t) { return (cfg.mix[t] || 0) > 0; }).map(function (t) { return [t, cfg.mix[t]]; });
-    while (left > 0) { units.push([toughOpts.length ? weightedPick(rng, toughOpts) : toughT[0]]); left--; }
-    shuffle(rng, units);
-
-    const Lw = Math.min(W.waveLenMax, W.waveLenBase + W.waveLenPerDay * (cfg.day - 1));
-    const breathe = !cfg.boss;   // a boss day keeps its own gaps
-    const lastFrac = breathe ? W.surgeFrac : W.lastStartFrac, lastMin = sec * (breathe ? W.surgeFrac - W.lastStartJitter : 0.75);
-    let lastStart = sec * (lastFrac + lr.range(-W.lastStartJitter, W.lastStartJitter));
-    lastStart = clamp(lastStart, lastMin, Math.max(lastMin, Math.min(sec * 0.9, lastSpawn - Math.min(Lw, 5))));
-    const nW = Math.max(2, Math.round((lastStart - W.trickleSec) / W.waveEvery) + 1);
-    const gap = (lastStart - W.trickleSec) / (nW - 1);
-    const waves = [];
-    for (let i = 0; i < nW; i++) {
-      const start = W.trickleSec + (lastStart - W.trickleSec) * i / (nW - 1);
-      let len = (i === nW - 1) ? Math.min(Lw, lastSpawn - start) : Math.min(Lw, 0.6 * gap);
-      if (breathe && i < nW - 1) len = Math.min(len, gap - W.restSec);
-      waves.push({ i: i, start: round3(start), len: round3(Math.max(1, len)), count: 0 });
-    }
-    const wts = waves.map(function (w, i) { return (1 + W.weightGrow * i) * (i === nW - 1 ? W.lastWeight : 1); });
-    const wSum = wts.reduce(function (a, b) { return a + b; }, 0);
-    const waveTotal = Math.round(N * W.waveShare);
-    const quota = wts.map(function (w) { return Math.floor(waveTotal * w / wSum); });
-    let rest = waveTotal - quota.reduce(function (a, b) { return a + b; }, 0);
-    for (let i = nW - 1; rest > 0; i = (i + nW - 1) % nW, rest--) quota[i]++;
-    quota.push(N - waveTotal);                                   // last slot = the trickle
-    const slotUnits = quota.map(function () { return []; });
-    const got = quota.map(function () { return 0; });
-    for (const u of units) {
-      let best = 0;
-      for (let s = 1; s < quota.length; s++) if (quota[s] - got[s] > quota[best] - got[best]) best = s;
-      slotUnits[best].push(u); got[best] += u.length;
-    }
-    const wins = [[W.firstSpawn, Math.max(W.firstSpawn + 0.5, W.trickleSec)]];
-    const lastEnd = waves[nW - 1].start + waves[nW - 1].len;
-    const rests = breathe ? [] : null;
-    if (breathe) {
-      for (let i = 0; i < nW - 1; i++) {
-        const a = waves[i].start, b = Math.max(a + 1, waves[i + 1].start - W.restSec);
-        wins.push([a, b]);
-        rests.push([round3(b), waves[i + 1].start]);
+    function groupsOf(t, n) { while (n > 0) { const m = Math.min(n, gsize(t)); units.push(fill(m, t)); n -= m; } }
+    const partOf = {};   // type -> 'lead' | 'side' (the rest is the plain enemy of the day)
+    if (dp) {
+      for (const t of dp.side) if (t !== dp.base) partOf[t] = 'side';   // the same goes for a side role that is the plain enemy
+      for (const t of dp.lead) if (t !== dp.base) partOf[t] = 'lead';   // a protagonist that is the plain enemy fills every beat
+      const isTough = function (t) { return roleOf(t) === 'tough'; };
+      const leadT = dp.lead.filter(isTough), sideT = dp.side.filter(isTough);
+      const nTough = leadT.length || sideT.length
+        ? Math.min(Math.round(N * cfg.toughShare * (leadT.length ? 1 : 0.5)), Math.floor(N / 2)) : 0;
+      const got = {};
+      const shownPart = W.waveShare + (1 - W.waveShare) * W.trickleKeep;   // the beats thin the list: head counts are what is seen
+      const room = function (t) { return (dp.most[t] === undefined ? Infinity : Math.round(dp.most[t] / shownPart)) - (got[t] || 0); };
+      const one = function (t) { units.push([t]); got[t] = (got[t] || 0) + 1; };
+      const heavy = function (types, n) {   // turns among the types; returns how many found no room
+        for (let i = 0; n > 0; i++) {
+          const open = types.filter(function (t) { return room(t) > 0; });
+          if (!open.length) break;
+          one(open[i % open.length]); n--;
+        }
+        return n;
+      };
+      const nSide = !sideT.length ? 0 : !leadT.length ? nTough : Math.round(nTough * 0.3);
+      let over = heavy(leadT, nTough - nSide) + heavy(sideT, nSide);
+      const back = dp.others.filter(isTough);
+      if (dp.mixed) for (const t of back) if (over > 0 && room(t) > 0) { one(t); over--; }
+      while (over > 0) {
+        const open = back.filter(function (t) { return room(t) > 0; });
+        if (!open.length) break;
+        one(weightedPick(rng, open.map(function (t) { return [t, cfg.mix[t] || 1]; }))); over--;
       }
-      let seen = 0, kept = 0;
-      slotUnits[nW] = slotUnits[nW].filter(function (u) {
-        seen += u.length;
-        if (kept + u.length / 2 > seen * W.trickleKeep) return false;
-        kept += u.length;
-        return true;
-      });
+      const nSwarm = N - units.length;
+      let plain = nSwarm;
+      const small = function (t, n) { n = Math.max(0, Math.min(plain, n, room(t))); groupsOf(t, n); plain -= n; got[t] = (got[t] || 0) + n; };
+      const share = function (types, part) {
+        for (const t of types) if (t !== dp.base && !isTough(t)) small(t, Math.round(nSwarm * part / types.length));
+      };
+      share(dp.lead, dp.leadShare);
+      share(dp.side, dp.sideShare);
+      const mixT = dp.others.filter(function (t) { return !isTough(t) && t !== dp.base; });
+      let part = mixT.length ? Math.round(plain * dp.plainShare) : 0;
+      for (const t of mixT) { const n = (Sw.groups[t] || [1, 1])[0]; small(t, n); part -= n; }   // at least one group of each
+      while (part > 0 && plain > 0) {
+        const open = mixT.filter(function (t) { return room(t) > 0; });
+        if (!open.length) break;
+        const t = weightedPick(rng, open.map(function (x) { return [x, cfg.mix[x] || 1]; }));
+        const n = Math.min(part, gsize(t));
+        small(t, n); part -= n;
+      }
+      groupsOf(dp.base, plain);
     } else {
-      for (let i = 0; i < nW - 1; i++) { const a = waves[i].start + waves[i].len; if (waves[i + 1].start > a) wins.push([a, waves[i + 1].start]); }
-      if (lastSpawn > lastEnd) wins.push([lastEnd, lastSpawn]);
+      const swarmT = cfg.types.filter(function (t) { return roleOf(t) === 'swarm'; });
+      const toughT = cfg.types.filter(function (t) { return roleOf(t) === 'tough'; });
+      let nTough = toughT.length ? Math.round(N * cfg.toughShare) : 0;
+      nTough = Math.min(Math.max(nTough, Math.min(toughT.length, Math.floor(N / 2))), N);
+      let left = N - nTough;
+      for (const t of swarmT) { if (left <= 0) break; const n = Math.min(left, (Sw.groups[t] || [1, 1])[0]); units.push(fill(n, t)); left -= n; }   // one of each unlocked type first
+      const swarmOpts = swarmT.filter(function (t) { return (cfg.mix[t] || 0) > 0; }).map(function (t) { return [t, cfg.mix[t]]; });
+      while (left > 0) {
+        const t = swarmOpts.length ? weightedPick(rng, swarmOpts) : swarmT[0];
+        const n = Math.min(left, gsize(t));
+        units.push(fill(n, t)); left -= n;
+      }
+      left = nTough;
+      for (const t of toughT) { if (left <= 0) break; units.push([t]); left--; }
+      const toughOpts = toughT.filter(function (t) { return (cfg.mix[t] || 0) > 0; }).map(function (t) { return [t, cfg.mix[t]]; });
+      while (left > 0) { units.push([toughOpts.length ? weightedPick(rng, toughOpts) : toughT[0]]); left--; }
     }
-    const winLen = wins.reduce(function (a, w) { return a + (w[1] - w[0]); }, 0);
-    let winEnd = 0;   // end of the window inWindows last picked
-    function inWindows(u) {
-      let x = u * winLen;
-      for (const w of wins) { const l = w[1] - w[0]; winEnd = w[1]; if (x < l) return w[0] + x; x -= l; }
-      return wins[wins.length - 1][1];
-    }
-    function fit(u, t, from, to) { return breathe ? Math.max(from, Math.min(t, to - (u.length - 1) * Sw.memberGap[1])) : t; }
+    shuffle(rng, units);
 
     let list = [];
     let order = 0;
@@ -561,14 +590,153 @@
         list.push(s);
       });
     }
-    for (let s = 0; s < nW; s++) {
-      const k = slotUnits[s].length;
-      const to = s < nW - 1 ? waves[s + 1].start - W.restSec : lastEnd;
-      slotUnits[s].forEach(function (u, j) { place(u, fit(u, waves[s].start + waves[s].len * (j + lr()) / k, waves[s].start, to), s); });
-    }
-    const kT = slotUnits[nW].length;
-    slotUnits[nW].forEach(function (u, j) { const t = inWindows((j + lr()) / kT); place(u, fit(u, t, W.firstSpawn, winEnd), -1); });
+    const Lw = Math.min(W.waveLenMax, W.waveLenBase + W.waveLenPerDay * (cfg.day - 1));
+    const breathe = !cfg.boss;   // a boss day keeps its own gaps
+    const plan = breathe ? layBeats() : layBossDay();
+    const waves = plan.waves, rests = plan.rests, lastEnd = plan.lastEnd;
     list.sort(function (a, b) { return a.t - b.t || a._o - b._o; });
+
+    function inWindows(wins, u) {
+      let x = u * wins.reduce(function (a, w) { return a + (w[1] - w[0]); }, 0);
+      for (const w of wins) { const l = w[1] - w[0]; if (x < l) return { t: w[0] + x, to: w[1] }; x -= l; }
+      return { t: wins[wins.length - 1][1], to: wins[wins.length - 1][1] };
+    }
+    function deal(pool, quota) {
+      const slots = quota.map(function () { return []; });
+      const got = quota.map(function () { return 0; });
+      for (const u of pool) {
+        let best = 0;
+        for (let s = 1; s < quota.length; s++) if (quota[s] - got[s] > quota[best] - got[best]) best = s;
+        slots[best].push(u); got[best] += u.length;
+      }
+      return slots;
+    }
+
+    function layBeats() {
+      const B = W.beats;
+      const keep = W.waveShare + (1 - W.waveShare) * W.trickleKeep;
+      let seen = 0, kept = 0;
+      const has = {};
+      const pool = units.filter(function (u) {
+        seen += u.length;
+        if (has[u[0]] && kept + u.length / 2 > seen * keep) return false;
+        has[u[0]] = true; kept += u.length;
+        return true;
+      });
+      const total = kept;
+
+      const warmEnd = sec * B.warm.to, surgeEnd = sec * B.surge.to;
+      const finalStart = round3(sec * (B.rest.to + lr.range(-W.beatJitter, W.beatJitter)));
+      const finalEnd = Math.min(sec * B.final.to, lastSpawn);
+      const nS = surgeEnd - warmEnd > W.surgeThree ? 3 : 2;
+      const gap = (surgeEnd - warmEnd) / nS;
+      const waves = [];
+      for (let i = 0; i < nS; i++) waves.push({ i: i, start: round3(warmEnd + gap * i), len: round3(Math.max(1, Math.min(Lw, gap - W.beatGap))), count: 0 });
+      waves.push({ i: nS, start: finalStart, len: round3(finalEnd - finalStart), count: 0 });
+      const rests = [];
+      for (let i = 1; i < waves.length; i++) rests.push([round3(waves[i].start - W.beatGap), waves[i].start]);
+
+      const part = function (u) { return partOf[u[0]] || 'plain'; };
+      const size = function (us) { return us.reduce(function (a, u) { return a + u.length; }, 0); };
+      const weak = function (u) { return W.weak.indexOf(u[0]) >= 0; };
+      const plainSmall = pool.filter(function (u) { return part(u) === 'plain' && roleOf(u[0]) === 'swarm'; });
+      const small = plainSmall.filter(weak).concat(plainSmall.filter(function (u) { return !weak(u); }));
+      const used = new Set();
+      function take(from, n) {
+        const out = [];
+        let c = 0;
+        for (const u of from) {
+          if (c + u.length / 2 >= n) break;
+          if (used.has(u)) continue;
+          used.add(u); out.push(u); c += u.length;
+        }
+        return out;
+      }
+      const surgeN = total * B.surge.share * (dp && dp.surge ? dp.surge / B.surge.share : 1);
+      const restUnits = take(small, total * B.rest.share);
+      const leads = pool.filter(function (u) { return part(u) === 'lead'; });
+      const intro = dp && dp.intro ? pool.filter(function (u) { return u[0] === dp.intro && !used.has(u); })[0] : null;
+      if (intro) used.add(intro);
+      const shown = take(leads, total * B.warm.share * 0.3);
+      const calm = take(small, total * B.warm.share - size(shown) - (intro ? intro.length : 0));
+      const warmUnits = [];
+      for (let i = 0; i < Math.max(shown.length, calm.length); i++) {
+        if (shown[i]) warmUnits.push(shown[i]);
+        if (calm[i]) warmUnits.push(calm[i]);
+      }
+      const leadRest = leads.filter(function (u) { return !used.has(u); });
+      const surgeUnits = take(leadRest, Math.min(size(leadRest) * 0.6, surgeN * 0.75));
+      const fillSurge = pool.filter(function (u) { return !used.has(u) && part(u) === 'plain'; });
+      surgeUnits.push.apply(surgeUnits, take(fillSurge, surgeN - size(surgeUnits)));
+      shuffle(lr, surgeUnits);
+      const finalUnits = pool.filter(function (u) { return !used.has(u); });
+      const bundles = [];
+      for (let i = 0; i < nS; i++) bundles.push(1 + 0.15 * i);
+      const bSum = bundles.reduce(function (a, b) { return a + b; }, 0);
+      const n = size(surgeUnits);
+      const quota = bundles.map(function (x) { return n * (1 - W.surgeTrickle) * x / bSum; });
+      quota.push(n * W.surgeTrickle);
+      const slots = deal(surgeUnits, quota);
+      const fit = function (u, t, from, to) { return Math.max(from, Math.min(t, to - (u.length - 1) * Sw.memberGap[1])); };
+
+      const trickle = function (us, wins) {
+        us.forEach(function (u, j) { const p = inWindows(wins, (j + lr()) / us.length); place(u, fit(u, p.t, wins[0][0], p.to), -1); });
+      };
+      if (intro) place(intro, W.firstSpawn, -1);
+      trickle(warmUnits, [[W.firstSpawn + (intro ? W.introGap : 0), waves[0].start]]);
+      for (let s = 0; s < nS; s++) {
+        const to = s < nS - 1 ? rests[s][0] : surgeEnd;
+        slots[s].forEach(function (u, j) { place(u, fit(u, waves[s].start + waves[s].len * (j + lr()) / slots[s].length, waves[s].start, to), s); });
+      }
+      const surgeWins = [];
+      for (let s = 0; s < nS; s++) surgeWins.push([waves[s].start, s < nS - 1 ? rests[s][0] : surgeEnd]);
+      trickle(slots[nS], surgeWins);
+      trickle(restUnits, [[surgeEnd, rests[nS - 1][0]]]);
+      const fin = waves[nS];
+      finalUnits.forEach(function (u, j) {
+        const x = (j + lr()) / finalUnits.length;
+        let k = 0;
+        while (k < W.finalCurve.length - 1 && x > W.finalCurve[k][0]) k++;
+        const c = W.finalCurve[k], x0 = k ? W.finalCurve[k - 1][0] : 0;
+        const at = c[1] + (c[2] - c[1]) * Math.min(1, (x - x0) / (c[0] - x0));
+        place(u, fit(u, fin.start + fin.len * at, fin.start, finalEnd), nS);
+      });
+      return {
+        waves: waves, rests: rests, lastEnd: finalEnd,
+        beats: [{ id: 'warm', to: round3(warmEnd) }, { id: 'surge', to: round3(surgeEnd) }, { id: 'rest', to: finalStart }, { id: 'final', to: round3(sec) }],
+      };
+    }
+
+    function layBossDay() {
+      const lastMin = sec * 0.75;
+      let lastStart = sec * (W.lastStartFrac + lr.range(-W.lastStartJitter, W.lastStartJitter));
+      lastStart = clamp(lastStart, lastMin, Math.max(lastMin, Math.min(sec * 0.9, lastSpawn - Math.min(Lw, 5))));
+      const nW = Math.max(2, Math.round((lastStart - W.trickleSec) / W.waveEvery) + 1);
+      const gap = (lastStart - W.trickleSec) / (nW - 1);
+      const waves = [];
+      for (let i = 0; i < nW; i++) {
+        const start = W.trickleSec + (lastStart - W.trickleSec) * i / (nW - 1);
+        const len = (i === nW - 1) ? Math.min(Lw, lastSpawn - start) : Math.min(Lw, 0.6 * gap);
+        waves.push({ i: i, start: round3(start), len: round3(Math.max(1, len)), count: 0 });
+      }
+      const wts = waves.map(function (w, i) { return (1 + W.weightGrow * i) * (i === nW - 1 ? W.lastWeight : 1); });
+      const wSum = wts.reduce(function (a, b) { return a + b; }, 0);
+      const waveTotal = Math.round(N * W.waveShare);
+      const quota = wts.map(function (w) { return Math.floor(waveTotal * w / wSum); });
+      let rest = waveTotal - quota.reduce(function (a, b) { return a + b; }, 0);
+      for (let i = nW - 1; rest > 0; i = (i + nW - 1) % nW, rest--) quota[i]++;
+      quota.push(N - waveTotal);                                   // last slot = the trickle
+      const slots = deal(units, quota);
+      const wins = [[W.firstSpawn, Math.max(W.firstSpawn + 0.5, W.trickleSec)]];
+      const lastEnd = waves[nW - 1].start + waves[nW - 1].len;
+      for (let i = 0; i < nW - 1; i++) { const a = waves[i].start + waves[i].len; if (waves[i + 1].start > a) wins.push([a, waves[i + 1].start]); }
+      if (lastSpawn > lastEnd) wins.push([lastEnd, lastSpawn]);
+      for (let s = 0; s < nW; s++) {
+        slots[s].forEach(function (u, j) { place(u, waves[s].start + waves[s].len * (j + lr()) / slots[s].length, s); });
+      }
+      slots[nW].forEach(function (u, j) { place(u, inWindows(wins, (j + lr()) / slots[nW].length).t, -1); });
+      return { waves: waves, rests: null, lastEnd: lastEnd, beats: null };
+    }
 
     if (opts.fewerAir) {
       let airIdx = 0;
@@ -583,25 +751,54 @@
       const free = [];
       for (let i = 0; i < list.length; i++) if (list[i].type !== 'swift' && list[i].type !== 'rat') free.push(i);
       const cand = [];
+      const big = D.ZONES[cfg.zone].big;
       for (let k = 0; k < nElite && free.length; k++) {
-        const want = D.ELITE.at[Math.min(k, D.ELITE.at.length - 1)] * sec;
+        const want = (big && k === 0 && breathe ? D.ELITE.bigAt : D.ELITE.at[Math.min(k, D.ELITE.at.length - 1)]) * sec;
         const off = function (i) { return Math.abs(list[i].t - want); };
         let near = free.filter(function (i) { return off(i) <= D.ELITE.spread * sec; });
         if (!near.length) near = [free.reduce(function (a, i) { return off(i) < off(a) ? i : a; }, free[0])];
         const pick = near[Math.floor(er() * near.length)];
         cand.push(pick); free.splice(free.indexOf(pick), 1);
       }
-      const big = D.ZONES[cfg.zone].big;
       if (big && cand.length) {
         const s = list[cand[0]];
-        list[cand[0]] = { seq: 0, type: big, t: s.t, alt: 0, hoverX: 0, wave: s.wave, _o: s._o, row: 1, elite: true, scale: 1,
+        let t = s.t, wave = s.wave;
+        if (breathe) {   // 12-31: it comes as the final push opens, however thin the road is right there
+          t = round3(Math.min(Math.max(D.ELITE.bigAt * sec, waves[waves.length - 1].start), lastSpawn));
+          wave = waves.length - 1;
+        }
+        list[cand[0]] = { seq: 0, type: big, t: t, alt: 0, hoverX: 0, wave: wave, _o: s._o, row: 1, elite: true, scale: 1,
           hpx: nElite > 1 ? D.BIG.twoHp : 1 };
+        list.sort(function (a, b) { return a.t - b.t || a._o - b._o; });
       } else {
         for (let k = 0; k < Math.min(nElite, cand.length); k++) list[cand[k]].elite = true;
       }
     }
+    escort(list, rests);
     list.forEach(function (s, i) { s.seq = i; delete s._o; if (s.wave >= 0) waves[s.wave].count++; });
-    return { list: list, waves: waves, sec: sec, span: round3(span), count: list.length, rests: rests, endAt: breathe ? round3(lastEnd) : null };
+    list.forEach(function (s) { if (s.leader) { s.lead = s.leader.seq; s.leadType = s.leader.type; delete s.leader; } });
+    return { list: list, waves: waves, sec: sec, span: round3(span), count: list.length, rests: rests, endAt: breathe ? round3(lastEnd) : null, beats: plan.beats };
+  }
+  function escort(list, rests) {
+    const E = D.ESCORT, taken = new Set();
+    let moved = false;
+    for (const g of list) {
+      if (g.elite || E.guards.indexOf(g.type) < 0) continue;
+      const near = list.filter(function (s) {
+        return !taken.has(s) && !s.elite && E.with.indexOf(s.type) >= 0 && s.t > g.t && s.t <= g.t + E.window &&
+          !(rests || []).some(function (r) { return r[0] <= s.t && r[1] > g.t; });   // never across a breathing gap
+      }).slice(0, E.n[1]);
+      if (near.length < E.n[0]) continue;
+      const speed = D.ENEMIES[g.type].speed;
+      near.forEach(function (s, i) {
+        taken.add(s);
+        s.t = round3(Math.min(s.t, g.t + (E.lead + i * E.gap) / speed));
+        s.wave = g.wave;
+        s.leader = g;
+      });
+      moved = true;
+    }
+    if (moved) list.sort(function (a, b) { return a.t - b.t || a._o - b._o; });
   }
   function buildDayEnemies(runSeed, day, zone, opts) { return buildDayLayout(runSeed, day, zone, opts).list; }
   function layoutOpts(state, cfg, tune) {
@@ -744,6 +941,9 @@
     return { ok: true, cost: cost };
   }
 
+  function startScrap(fac, who) {
+    return (fac && fac.farm >= 1 ? D.FACILITIES.farm.startMoney : 0) + (who && who.gun === 'pistol' ? D.HERO_START_SCRAP : 0);
+  }
   function newRun(seed, tune, village, start) {
     start = start || {};
     const heroId = D.HEROES[start.hero] ? start.hero : D.HERO_DEFAULT;
@@ -759,7 +959,7 @@
       seed: (seed === undefined || seed === null ? newSeed() : seed) >>> 0,
       runNo: village ? (village.runs || 0) + 1 : 1,
       day: 1,
-      money: D.ECON.startMoney + (fac.farm >= 1 ? D.FACILITIES.farm.startMoney : 0) + (pistol ? D.HERO_START_SCRAP : 0),
+      money: D.ECON.startMoney + startScrap(fac, who),
       wall: { bonus: 0, hp: 0 },
       hero: { guns: [who.gun], gun: who.gun, mods: baseMods(), lv: 1, life: pistol ? 0 : (who.trait.gunDays || D.GUN_LIFE.days), pistolLv: 1 },
       comps: [],
@@ -774,7 +974,7 @@
       charms: [],
       villagers: 0,
       fac: fac,
-      segBuff: { reloadMul: 0, yard: [], equipCut: 0, ammo: null },
+      segBuff: { reloadMul: 0, skillCut: 0, equipCut: 0, ammo: null },
       dayBuff: { fewerAir: false },
       night: null,
       ended: null,
@@ -828,9 +1028,13 @@
     return Object.assign({ type: type, level: lv, name: c.name, who: c.who, aim: c.aim, range: c.range, spread: c.spread, speed: c.speed, pierce: c.pierce, push: c.push,
                            blast: c.blast || 0, burnTime: c.burnTime || 0 }, c.levels[lv - 1]);
   }
-  function yardSlots(state) {
-    const lv = (state.fac && state.fac.yard) || 0;
-    return lv > 0 ? D.FACILITIES.yard.slots[lv - 1] : 0;
+  function chargeCut(lv) {
+    const cut = D.FACILITIES.yard.acts.charge.cdCut;
+    return lv >= 1 ? cut[Math.min(lv, cut.length) - 1] : 0;
+  }
+  function heroChargeCut(lv, heroId) {
+    const c = D.SKILL && D.SKILL[heroId];
+    return chargeCut(lv) * (c && c.chargeK != null ? c.chargeK : 1);
   }
 
   function gunDays(state) {
@@ -1212,14 +1416,13 @@
     const kind = dayKind(day);
     let gained = 0;
     function add(line) { lines.push(line); gained += line.amount; }
-    let killCount = 0, toughKills = 0, countedValue = 0;
+    let killCount = 0, countedValue = 0;
     for (const t of D.ENEMY_ORDER) {
       const n = (result.killsByType && result.killsByType[t]) || 0;
       if (!n) continue;
       killCount += n;
       rec.killsByType[t] = (rec.killsByType[t] || 0) + n;
       countedValue += n * killValueOf(t);
-      if (roleOf(t) !== 'swarm') toughKills += n;
     }
     let killedValue = result.killedValue, spawnedValue = result.spawnedValue;
     if (typeof killedValue !== 'number') killedValue = countedValue;
@@ -1233,8 +1436,8 @@
     const boss = D.BOSS_DAYS[day];
     if (kind === 'elite') add({ key: 'settle.eliteDay', amount: D.ECON.eliteBonus });
     if (kind === 'boss') add({ key: 'settle.bossDay', amount: D.ECON.bossBonus });
-    const sack = Math.min(D.CHARMS.pearlKill.cap, Math.floor(toughKills / D.CHARMS.pearlKill.every));
-    if (hasCharm(state, 'pearlKill') && sack > 0) add({ key: 'settle.pearlKill', count: toughKills, amount: sack });
+    const sack = Math.min(D.CHARMS.pearlKill.cap, Math.floor(killCount / D.CHARMS.pearlKill.every));
+    if (hasCharm(state, 'pearlKill') && sack > 0) add({ key: 'settle.pearlKill', count: killCount, amount: sack });
     const fellAway = Math.max(0, Math.floor(result.fellAway || 0));
     if (fellAway) lines.push({ key: 'settle.fellAway', count: fellAway, amount: 0 });
     const damage = Math.max(0, Math.round(result.wallHpStart - result.wallHpEnd));
@@ -1356,7 +1559,7 @@
     const seg = segOf(state.day) + 1;
     state.night = { seg: seg, lanterns: D.NIGHT.lanterns, used: {}, guest: guestFor(state.seed, seg), guestDone: false,
                     scouted: false, route: null };
-    state.segBuff = { reloadMul: 0, yard: [], equipCut: 0, ammo: null };
+    state.segBuff = { reloadMul: 0, skillCut: 0, equipCut: 0, ammo: null };
     bindRun(state);
     return state.night;
   }
@@ -1415,17 +1618,9 @@
         if (g.lv >= D.GUN_LIFE.levelMax) return { ok: false, reason: 'ineligible' };
         gunLevelUp(state);
       }
-    } else if (facId === 'yard') {
-      const slots = yardSlots(state);
-      if (!Array.isArray(arg) || arg.length === 0 || arg.length > slots) return { ok: false, reason: 'badArg' };
-      const yard = [];
-      for (let i = 0; i < slots; i++) {
-        const k = i < arg.length ? arg[i] : null;
-        if (k !== null && D.YARD.kinds.indexOf(k) < 0) return { ok: false, reason: 'badArg' };
-        yard.push(k);
-      }
-      if (!yard.some(function (k) { return k; })) return { ok: false, reason: 'badArg' };
-      state.segBuff.yard = yard;
+    } else if (facId === 'yard') {   // 충전칸: the driven person's skill comes back sooner until the next station
+      state.segBuff.skillCut = chargeCut(lv);
+      out.cut = state.segBuff.skillCut;
     } else if (facId === 'farm') {
       const g = act.scrap[Math.max(1, lv) - 1];   // the argument is ignored since v0.4 (only scrap now)
       state.money += g; out.scrap = g;
@@ -1571,6 +1766,16 @@
     fin.tree = tree;
     return { shells: fin.shells, lines: fin.lines, village: village, final: fin, tree: tree };
   }
+  function cancelRun(store, village, state) {
+    const rec = state.record;
+    if (!(rec.daysWon > 0)) {
+      clearRun(store);
+      return { shells: 0, lines: [], village: village, final: { outcome: 'lose', lines: [], shells: 0, kills: rec.kills || 0,
+        boxes: boxesOf(state), daysWon: 0, day: state.day, battleSec: 0, playSec: rec.playSec || 0, text: 'final.loseText' } };
+    }
+    state.money = Math.max(0, state.money - D.ECON.startMoney - startScrap(state.fac, D.HEROES[state.heroId]));
+    return endRun(store, village, state, 'lose');
+  }
   function endRun(store, village, state, outcome) {
     const r = finishRun(village, state, outcome);
     saveVillage(store, village);
@@ -1608,6 +1813,11 @@
     if (!(s.hero.lv >= 1)) s.hero.lv = 1;
     if (!(s.hero.pistolLv >= 1)) s.hero.pistolLv = 1;
     if (s.hero.gun !== 'pistol' && !(s.hero.life >= 1)) s.hero.life = gunDays(s);
+    const sb = s.segBuff;
+    if (sb && Array.isArray(sb.yard)) {
+      if (sb.yard.some(function (k) { return k; })) sb.skillCut = chargeCut((s.fac && s.fac.yard) || 1);
+      delete sb.yard;
+    }
     if (!Array.isArray(s.trail) || s.trail.length !== segCount()) adoptOldRoute(s);
     return s;
   }
@@ -1806,6 +2016,11 @@
     const row = ev.row >= 2 ? 2 : ev.row >= 1 ? 1 : 0;
     return { x: ev.x, y: rowY[row], ground: true, row: row };
   }
+  function knockOf(ev, def, style, k) {
+    if (!k || !def || ev.toss || ev.air || ev.st === 'deck' || ev.elite || def.big || style === 'wreck' || style === 'fall') return null;
+    const id = Math.abs(ev.id | 0), share = def.role === 'tough' ? k.heavy : 1;
+    return { vx: (k.vx + (id % 5) * k.vxStep) * share, vy: -(k.vy + (id % 4) * k.vyStep) * share };
+  }
   function crowdOffset(e) {
     if (e.st && e.st !== 'walk' && e.st !== 'cling') return { dx: 0, dy: 0 };
     const def = D.ENEMIES[e.type], w = (def && def.w) || e.w || 0;
@@ -1825,7 +2040,7 @@
   function sandCover(x, x0) { return SAND_A * Math.max(0, Math.min(1, (x - (x0 - SAND_LEAD)) / (SAND_LEAD + SAND_TAIL))); }
 
   const smooth = function (k) { k = Math.max(0, Math.min(1, k)); return k * k * (3 - 2 * k); };
-  function dimAt(x) { const K = D.WEATHER.dark; return smooth((x - K.x0) / (K.x1 - K.x0)); }
+  function dimAt(x) { const K = D.WEATHER.dark; return clamp((x - K.x0) / (K.x1 - K.x0), 0, 1); }
   function fanAt(mx, my, ax, ay, x, y) {
     const K = D.WEATHER.dark;
     let a = Math.abs(Math.atan2(y - my, x - mx) - Math.atan2(ay - my, ax - mx));
@@ -1841,7 +2056,7 @@ function gustAt(t) {
 }
 function windPush(b) {
   const w = b.weather;
-  return w && w.type === 'wind' && w.hinder ? w.windDir * D.WEATHER.gust.max * gustAt(b.time).k : 0;
+  return w && w.type === 'wind' && w.hinder ? w.windDir * (b.phone ? D.WEATHER.gust.phoneMax : D.WEATHER.gust.max) * gustAt(b.time).k : 0;
 }
 function whirlAt(t) {
   const P = D.WEATHER.whirl;
@@ -1851,7 +2066,10 @@ function whirlAt(t) {
 }
 function whirl(b) {
   const w = b.weather;
-  return w && w.type === 'sand' && w.hinder ? whirlAt(b.time) : null;
+  if (!(w && w.type === 'sand' && w.hinder)) return null;
+  if (!(b.trip && b.trip.arrived)) return whirlAt(b.time);
+  const o = b.whirlOut;   // 도착한 뒤: 뒤로 흘러가며 꺼지는 중 (battle.js updateWhirlOut)
+  return o ? { x: o.x + o.dx, k: o.k * Math.max(0, 1 - o.t / D.WEATHER.whirl.out) } : null;
 }
   function pushDmgNum(list, n, cfg) {
     if (n.id != null) {
@@ -1897,12 +2115,12 @@ function whirl(b) {
     segOf: segOf, segCount: segCount, segDays: segDays, dayKind: dayKind, isNightAfter: isNightAfter, nextKeyDay: nextKeyDay,
     routeCandidates: routeCandidates, chooseRoute: chooseRoute, zoneOf: zoneOf, windDir: windDir,
     routeMap: routeMap, routeAt: routeAt, routeNext: routeNext, routeOpen: routeOpen, routePick: routePick,
-    dayConfig: dayConfig, buildDayEnemies: buildDayEnemies, daySpawns: daySpawns, spawnsFor: spawnsFor,
+    dayConfig: dayConfig, dayPlanOf: dayPlanOf, buildDayEnemies: buildDayEnemies, daySpawns: daySpawns, spawnsFor: spawnsFor,
     tripSec: tripSec, baseCount: baseCount, buildDayLayout: buildDayLayout, dayLayoutFor: dayLayoutFor, dayMarkers: dayMarkers,
     roleOf: roleOf,
     countByType: countByType, compositionCost: compositionCost, previewDay: previewDay, previewSegment: previewSegment,
     hasCharm: hasCharm,
-    newRun: newRun, wallMax: wallMax, heroGun: heroGun, heroMoveSpeed: heroMoveSpeed, companionStats: companionStats, yardSlots: yardSlots,
+    newRun: newRun, wallMax: wallMax, heroGun: heroGun, heroMoveSpeed: heroMoveSpeed, companionStats: companionStats, chargeCut: chargeCut, heroChargeCut: heroChargeCut,
     cardById: cardById, cardEligible: cardEligible, drawShop: drawShop, openShop: openShop, rerollCost: rerollCost, reroll: reroll, shopSold: shopSold,
     supplyOpen: supplyOpen, supplyOn: supplyOn, supplyPrice: supplyPrice, buySupply: buySupply,
     rarityOdds: rarityOdds, companionBuyMode: companionBuyMode, buyCard: buyCard,
@@ -1910,7 +2128,7 @@ function whirl(b) {
     slotCountFor: slotCountFor, equipEffect: equipEffect, equipIntervalMul: equipIntervalMul, equipStats: equipStats,
     pairOn: pairOn, shopPart: shopPart, supportMods: supportMods, gearLayout: gearLayout, gearPictureDx: gearPictureDx,
     judgeDay: judgeDay, settleDay: settleDay, afterSettle: afterSettle, afterCharm: afterCharm, afterLose: afterLose,
-    pushDmgNum: pushDmgNum, crowdOffset: crowdOffset, hpBarOn: hpBarOn, wreckSpot: wreckSpot, sandCover: sandCover, dimAt: dimAt, fanAt: fanAt, gustAt: gustAt, windPush: windPush, whirlAt: whirlAt, whirl: whirl, SAND_A: SAND_A, SAND_LEAD: SAND_LEAD, SAND_TAIL: SAND_TAIL,
+    pushDmgNum: pushDmgNum, crowdOffset: crowdOffset, hpBarOn: hpBarOn, wreckSpot: wreckSpot, knockOf: knockOf, sandCover: sandCover, dimAt: dimAt, fanAt: fanAt, gustAt: gustAt, windPush: windPush, whirlAt: whirlAt, whirl: whirl, SAND_A: SAND_A, SAND_LEAD: SAND_LEAD, SAND_TAIL: SAND_TAIL,
     isFinalDay: isFinalDay, advanceDay: advanceDay, jumpToDay: jumpToDay,
     daySnapshot: daySnapshot, retryDay: retryDay,
     drawCharms: drawCharms, pickCharm: pickCharm,
@@ -1924,7 +2142,7 @@ function whirl(b) {
     killValueOf: killValueOf, gunInfo: gunInfo, gunDays: gunDays, gunLevelUp: gunLevelUp, takeGun: takeGun, gunBuyMode: gunBuyMode, gunWant: gunWant,
     repairCostOf: repairCostOf, repairHpPerCoin: repairHpPerCoin, shopCardCount: shopCardCount, cardPrice: cardPrice,
     fillRunDefaults: fillRunDefaults,
-    starShells: starShells, finalSettle: finalSettle, finishRun: finishRun, endRun: endRun, markRoad: markRoad, titleZone: titleZone,
+    starShells: starShells, finalSettle: finalSettle, finishRun: finishRun, endRun: endRun, cancelRun: cancelRun, markRoad: markRoad, titleZone: titleZone,
     newVillage: newVillage, buildCost: buildCost, build: build, statCost: statCost, buyStat: buyStat, statTotal: statTotal, statBonus: statBonus, emptyStats: emptyStats, cleanStats: cleanStats, migrateSaves: migrateSaves,
     serialize: serialize, deserialize: deserialize, saveRun: saveRun, loadRun: loadRun, clearRun: clearRun,
     fitView: fitView, battleFit: battleFit, faceCrop: faceCrop, gearAimRad: gearAimRad, turnToward: turnToward, poseFrame: poseFrame, magScale: magScale, armTip: armTip, pointCovered: pointCovered,

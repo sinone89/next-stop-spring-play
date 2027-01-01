@@ -7,17 +7,6 @@
   const VIOLET = [224, 180, 255], CYAN = [190, 250, 255], AMBER = [255, 214, 150];
 
   const WHO = {
-    hordea: {
-      off: 0, breath: [410, 570],
-      pony: { root: [229, 39], reach: 260, swing: 2, lift: 1,
-        area: [[0, 126], [92, 96], [136, 40], [150, 0], [234, 0], [248, 40], [200, 96], [183, 174], [147, 220], [112, 254], [68, 296], [20, 296], [0, 252]],
-        keep: [[208, 36], [390, 36], [390, 260], [177, 260], [176, 209], [194, 160], [208, 103]] },
-      strap: { from: 403, to: 470, swing: 1.5, lift: 1.5,
-        area: [[365, 454], [403, 458], [440, 444], [476, 470], [486, 504], [464, 552], [438, 552], [430, 534], [444, 496], [416, 490], [391, 503], [368, 484]] },
-      sway: [
-        { g: 1, area: [[242, 158], [263, 164], [276, 220], [288, 273], [271, 283], [252, 230]], from: 170, to: 272, amp: 2 }
-      ]
-    },
     puncta: {
       off: 1.1, breath: [330, 470],
       sway: [
@@ -251,20 +240,68 @@
     }
   }
 
+  const IDLE = window.I4STAND_IDLE || {};
+  const calm = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
+  const sets = {};   // hero id -> pictures and the two canvases they are put together on
+  const at = (line, t) => { let v = -1; for (const s of line) { if (t < s[0]) break; v = s[1]; } return v; };
+
+  function load(id) {
+    if (sets[id]) return sets[id];
+    const def = IDLE[id], set = sets[id] = { ready: false, bad: false, img: {}, key: '' };
+    const names = Object.keys(def.layers).concat(Object.keys(def.parts));
+    let left = names.length;
+    for (const n of names) {
+      const im = new Image();
+      im.onload = () => { if (--left > 0) return; set.frame = canvas(def.canvas[0], def.canvas[1]); set.up = canvas(def.layers.upper[2], def.layers.upper[3]); set.ready = true; };
+      im.onerror = () => { set.bad = true; };
+      im.src = 'assets/stand/idle/' + id + '-' + n + '.png';
+      set.img[n] = im;
+    }
+    return set;
+  }
+
+  function compose(id, t) {
+    const def = IDLE[id], set = sets[id], names = Object.keys(def.parts);
+    const state = names.map((n) => at(def.parts[n].line, t)), sink = Math.max(0, at(def.sink, t));
+    const key = state.join() + ':' + sink;
+    if (key === set.key) return key;
+    const L = def.layers, u = set.up.getContext('2d'), f = set.frame.getContext('2d');
+    u.clearRect(0, 0, set.up.width, set.up.height);
+    u.drawImage(set.img.upper, 0, 0);
+    names.forEach((n, i) => {
+      if (state[i] < 0) return;
+      const r = def.parts[n].rect, x = r[0] - L.upper[0], y = r[1] - L.upper[1];
+      u.clearRect(x, y, r[2], r[3]);
+      u.drawImage(set.img[n], state[i] * r[2], 0, r[2], r[3], x, y, r[2], r[3]);
+    });
+    f.clearRect(0, 0, set.frame.width, set.frame.height);
+    f.drawImage(set.img.under, L.under[0], L.under[1]);
+    f.drawImage(set.up, L.upper[0], L.upper[1] + 2 * sink);
+    f.drawImage(set.img.over, L.over[0], L.over[1]);
+    set.key = key;
+    return key;
+  }
+
   let shown = [], raf = 0;
 
-  function paint(item, now) {
+  function place(item, m, left) {
     const img = item.img, box = img.offsetParent, rect = img.getBoundingClientRect();
-    if (!rect.width || !box) return;
+    if (!rect.width || !box) return null;
     const bounds = box.getBoundingClientRect(), fit = bounds.width / box.offsetWidth;
-    const m = made[item.id], s = rect.width / (fit * img.naturalWidth), cw = m.W * s, ch = m.H * s;
+    const s = rect.width / (fit * img.naturalWidth), cw = m.W * s, ch = m.H * s;
     const dense = fit * (window.devicePixelRatio || 1);
     const pw = Math.max(1, Math.round(cw * dense)), ph = Math.max(1, Math.round(ch * dense));
     const c = item.cv, st = c.style;
-    if (c.width !== pw || c.height !== ph) { c.width = pw; c.height = ph; }
-    st.left = ((rect.left - bounds.left) / fit - PAD * s) + 'px'; st.top = ((rect.top - bounds.top) / fit - PAD * s) + 'px';
+    if (c.width !== pw || c.height !== ph) { c.width = pw; c.height = ph; item.key = ''; }
+    st.left = ((rect.left - bounds.left) / fit - left * s) + 'px'; st.top = ((rect.top - bounds.top) / fit - PAD * s) + 'px';
     st.width = cw + 'px'; st.height = ch + 'px';
-    const t = (now / 1000 + WHO[item.id].off) % LOOP, x = c.getContext('2d'), k = c.width / m.W;
+    return { c: c, x: c.getContext('2d'), k: c.width / m.W, rect: rect };
+  }
+
+  function paint(item, now) {
+    const m = made[item.id], p = place(item, m, PAD);
+    if (!p) return;
+    const t = (now / 1000 + WHO[item.id].off) % LOOP, c = p.c, x = p.x, k = p.k;
     warp(item.id, t);
     x.clearRect(0, 0, c.width, c.height);
     if (item.dust) dust(x, m, k, t, false);
@@ -272,16 +309,34 @@
     x.imageSmoothingQuality = 'high';   // the same soft shrink the still picture gets
     x.drawImage(glc, 0, 0, m.W, m.H, 0, 0, c.width, c.height);
     if (item.dust) dust(x, m, k, t, true);
-    img.classList.add('swayed');
+    item.img.classList.add('swayed');
+  }
+
+  function paintIdle(item, now) {
+    const def = IDLE[item.id], W = def.canvas[0], H = def.canvas[1], m = { W: W + PAD * 2, H: H + PAD * 2 };
+    const p = place(item, m, def.at[0] + PAD);
+    if (!p) return;
+    const r = p.rect;   // out of sight: nothing is drawn
+    if (r.bottom <= 0 || r.right <= 0 || r.top >= window.innerHeight || r.left >= window.innerWidth) return;
+    const key = compose(item.id, now % def.loop), c = p.c, x = p.x, k = p.k;
+    if (!item.dust && key === item.key) return;   // the same picture is already there
+    x.clearRect(0, 0, c.width, c.height);
+    if (item.dust) dust(x, m, k, now / 1000 % LOOP, false);
+    x.imageSmoothingEnabled = true;
+    x.imageSmoothingQuality = 'high';
+    x.drawImage(sets[item.id].frame, PAD * k, PAD * k, W * k, H * k);
+    if (item.dust) dust(x, m, k, now / 1000 % LOOP, true);
+    item.key = key;
+    item.img.classList.add('swayed');
   }
 
   function give(item) {   // this one stays still
     item.cv.remove();
     item.img.classList.remove('swayed');
   }
-  function stop() {
-    shown.forEach(give);
-    shown = [];
+  function stop() {   // the warped ones only: the pieces do not use the drawing context
+    shown.filter((i) => !i.idle).forEach(give);
+    shown = shown.filter((i) => i.idle);
   }
 
   function tick() {
@@ -292,38 +347,51 @@
       if (!item.img.isConnected) return false;
       if (!item.img.complete || !item.img.naturalWidth) return true;
       try {
+        if (item.idle) {
+          const set = load(item.id);
+          if (set.bad || (calm && calm.matches)) { give(item); return false; }
+          if (set.ready) paintIdle(item, now);
+          return true;
+        }
         if (!made[item.id]) {
           if (built) return true;
           built = true;
           make(item.id, item.img);
         }
         paint(item, now);
-      } catch (e) { dead = true; give(item); return false; }
+      } catch (e) { if (item.idle) sets[item.id].bad = true; else dead = true; give(item); return false; }
       return true;
     });
     if (shown.length && !raf) raf = requestAnimationFrame(tick);
   }
 
   function attach(ui) {
-    if (dead) return;
     let added = false;
     for (const img of ui.querySelectorAll('.v5-hero img, .p5-stand img')) {
       if (img.closest('.ghost') || shown.some((i) => i.img === img)) continue;
       const found = /assets\/stand\/(\w+)\.png/.exec(img.getAttribute('src') || '');
-      if (!found || !WHO[found[1]]) continue;
-      if (!gl && !setup()) { dead = true; return; }
+      const idle = !!found && !!IDLE[found[1]];
+      if (!found || (!idle && !WHO[found[1]])) continue;
+      if (idle) { if ((calm && calm.matches) || load(found[1]).bad) continue; }
+      else {
+        if (dead) continue;
+        if (!gl && !setup()) { dead = true; continue; }
+      }
       const cv = canvas(1, 1);
       cv.className = 'sway';
       cv.setAttribute('aria-hidden', 'true');
       img.parentNode.appendChild(cv);
-      shown.push({ id: found[1], img: img, cv: cv, dust: !!img.closest('.v5-hero') });
+      shown.push({ id: found[1], img: img, cv: cv, idle: idle, key: '', dust: !!img.closest('.v5-hero') });
       added = true;
     }
     if (added) { if (raf) cancelAnimationFrame(raf); tick(); }   // drawn before the next paint: no blink when the screen is redrawn
   }
 
+  window.I4STAND = { frame: (id, t) => { if (!IDLE[id]) return null; const set = load(id); if (!set.ready) return null; compose(id, t % IDLE[id].loop); return set.frame; } };
+
   const ui = document.getElementById('ui');
   if (!ui || !window.MutationObserver) return;
   new MutationObserver(() => attach(ui)).observe(ui, { childList: true, subtree: true });
+  if (calm && calm.addEventListener) calm.addEventListener('change', () => attach(ui));
   attach(ui);
 })();

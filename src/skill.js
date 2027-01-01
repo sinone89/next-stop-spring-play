@@ -7,7 +7,7 @@
 
   D.SKILL = {
     hordea:  { id: 'flash',  name: '섬광탄',        cd: 18, r: 220, stun: 2.5 },
-    puncta:  { id: 'pierce', name: '꿰뚫는 한 발',  cd: 12, width: 16, len: 1500, mul: 6 },
+    puncta:  { id: 'pierce', name: '꿰뚫는 한 발',  cd: 12, width: 16, len: 1500, mul: 6, chargeK: 0.8 },
     ignea:   { id: 'barrel', name: '불붙은 기름통',  cd: 24, r: 32, speed: 500, roll: 150, mul: 5, boomR: 160, boomMul: 20, dur: 4, die: 1.1, stopBurn: 0, burnMul: 8, tick: 0.25, markPts: 6, bossBoomMul: 15, bossBurnMul: 4.5 },
     natans:  { id: 'hurl',   name: '낚아 내리치기',  cd: 21, r: 170, mul: 5, bigMul: 8, bossMul: 7, stun: 1.5, markPts: 6 },
     aparine: { id: 'bomb',   name: '큰 폭탄',       cd: 15, r: 170, mul: 10, flight: 0.6, markPts: 6 },
@@ -22,7 +22,8 @@
 
   function init(b) {
     const c = D.SKILL[b.heroId] || D.SKILL.hordea;
-    b.skill = { id: c.id, name: c.name, hero: b.heroId, cd: 0, max: c.cd };
+    const cut = ((b.segBuff && b.segBuff.skillCut) || 0) * (c.chargeK == null ? 1 : c.chargeK);   // 충전칸: only the driven person's skill comes back sooner. chargeK: a person whose skill gains more from it gets a smaller share
+    b.skill = { id: c.id, name: c.name, hero: b.heroId, cd: 0, max: c.cd * (1 - cut), cut: cut };
     b.skillFx = [];
     b.groundD = 0;   // 전투가 시작된 뒤 땅이 흘러간 거리(화면 px). 땅에 놓인 스킬 흔적은 이만큼 같이 흐른다
     b.skillPrey = null; b.skillCorpse = null;   // 들어 올린 적(쓰러져도 시체를 따로 눕히지 않는다)
@@ -401,7 +402,7 @@
     if (input.skill && !b.practice && !b.trip.arrived && b.skill.cd <= 0 && b.hero.stunT <= 0) {
       const g = env.gunStats(b, b.hero.gun);
       if (CAST[c.id](b, c, b.hero.aimX, b.hero.aimY, g)) {
-        b.skill.cd = c.cd;
+        b.skill.cd = b.skill.max;
         b.stats.skill.casts += 1;
         b.events.push({ t: 'skill', id: c.id, x: b.hero.aimX, y: b.hero.aimY });
       }

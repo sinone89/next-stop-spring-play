@@ -64,7 +64,7 @@ void main() {
   o = vec4(min(c.rgb, c.a), c.a);   // premultiplied
 }`;
 
-export function createPresent(src, out) {
+export function createPresent(src, out, onBack, onBlank) {
   let gl = null, loc = null, broken = false, on = false, dw = 0, dh = 0;
 
   function init() {
@@ -95,9 +95,11 @@ export function createPresent(src, out) {
     src.style.opacity = '';
   }
 
+  if (src && src.addEventListener && onBlank) src.addEventListener('contextrestored', function () { onBlank(); });
+
   if (out && out.addEventListener) {
     out.addEventListener('webglcontextlost', function (ev) { ev.preventDefault(); off(); gl = null; broken = true; });
-    out.addEventListener('webglcontextrestored', function () { broken = false; });
+    out.addEventListener('webglcontextrestored', function () { broken = false; if (onBack) onBack(); });
   }
 
   return {
