@@ -1,6 +1,6 @@
-import { takePicture } from './fxsheet.js?v=0.19';
-import { FRAMES, SETS, SHAPES, TURNS, blastSize, frameAt, bodyFrame, dustFrame, spoutFrame, bitFrame } from './fxblast.js?v=0.19';
-import { take as takeFall } from './fxfall.js?v=0.19';
+import { takePicture } from './fxsheet.js?v=0.20';
+import { FRAMES, SETS, SHAPES, TURNS, blastSize, frameAt, bodyFrame, dustFrame, spoutFrame, bitFrame } from './fxblast.js?v=0.20';
+import { take as takeFall } from './fxfall.js?v=0.20';
 
 const SUNK = [0, 0, 0, 0.2, 0.3, 0.45, 0.6, 0.75, 0.9, 1, 1, 1, 1, 1];   // how far each frame is hidden by blowing sand
 
@@ -100,6 +100,33 @@ function drawPieces(c, P, t, stay, vx, ground) {
   }
 }
 
+const BROWN = [0x1e1317, 0x33221f, 0x4a322b, 0x664939, 0x43332e, 0x57443c, 0x6c574c, 0x836d5f, 0x54392a, 0x6f4d35, 0x8c6441, 0xa77d52]   // PAL 7..18 of fxblast.js
+  .map((n) => [n >> 16, (n >> 8) & 255, n & 255]);
+const greys = new WeakMap();
+export function greyTone(r, g, b) {
+  if (!BROWN.some((c) => Math.abs(c[0] - r) < 4 && Math.abs(c[1] - g) < 4 && Math.abs(c[2] - b) < 4)) return null;
+  const l = 0.3 * r + 0.59 * g + 0.11 * b;
+  return [Math.round(l * 0.95), Math.round(l * 0.98), Math.round(l * 1.14)];
+}
+function greyPic(pic) {
+  let out = greys.get(pic.img);
+  if (!out) {
+    const img = document.createElement('canvas'); img.width = pic.img.width; img.height = pic.img.height;
+    const g = img.getContext('2d', { willReadFrequently: true }); g.drawImage(pic.img, 0, 0);
+    const data = g.getImageData(0, 0, img.width, img.height), d = data.data, seen = new Map();
+    for (let i = 0; i < d.length; i += 4) {
+      if (!d[i + 3]) continue;
+      const key = (d[i] << 16) | (d[i + 1] << 8) | d[i + 2];
+      let t = seen.get(key);
+      if (t === undefined) { t = greyTone(d[i], d[i + 1], d[i + 2]); seen.set(key, t); }
+      if (t) { d[i] = t[0]; d[i + 1] = t[1]; d[i + 2] = t[2]; }
+    }
+    g.putImageData(data, 0, 0);
+    greys.set(pic.img, out = { img: img, ox: pic.ox, oy: pic.oy });
+  }
+  return out;
+}
+
 export function drawBoom(c, P, time, o) {
   const K = KINDS[P.kind], G = P.floor || o.ground, held = P.floor && !P.slide, vx = held ? 0 : (o.vx || 0) * (P.slide || 1);
   if (time >= K.stay) return;
@@ -108,14 +135,15 @@ export function drawBoom(c, P, time, o) {
   throwLight(c, P, time, o);
   const a0 = c.globalAlpha, seen = (x, hid) => o.sand ? 1 - (1 - Math.pow(o.sand(x), 1.35)) * hid : 1;
   if (time > 0.085 && time < 0.2) drawPieces(c, P, time, K.stay, vx, G);   // at first the iron is still inside the ball
-  const earth = (pic, x) => { if (!pic) return; c.globalAlpha = a0 * seen(x, 1); c.drawImage(pic.img, x - pic.ox, G - pic.oy, pic.img.width, pic.img.height); };
+  const tone = (pic) => (o.grey && pic ? greyPic(pic) : pic);
+  const earth = (p, x) => { const pic = tone(p); if (!pic) return; c.globalAlpha = a0 * seen(x, 1); c.drawImage(pic.img, x - pic.ox, G - pic.oy, pic.img.width, pic.img.height); };
   const drift = x0 + Math.round(held ? 0 : P.flow !== undefined ? P.flow : vx * time);   // on the ground: with the ground
   if (f >= 0 && P.low && K.dust) earth(dustFrame(P.size, P.set, f), drift);
   const spout = f >= 0 && P.low && K.spout ? spoutFrame(P.size, P.set, f) : null;
   if (f < 7) earth(spout, drift);
   if (f >= 0) {
     const gone = held ? 0 : P.late !== undefined ? P.late : vx * Math.max(0, time - SMOKE_LAG);
-    const pic = bodyFrame(P.size, P.set, f, K.style), x = x0 + Math.round(gone * 0.35);   // the risen smoke hangs while the train goes on
+    const pic = tone(bodyFrame(P.size, P.set, f, K.style)), x = x0 + Math.round(gone * 0.35);   // the risen smoke hangs while the train goes on
     const w = pic.img.width, top = y0 - pic.oy, h = Math.max(1, Math.min(pic.img.height, G + 6 - top));
     c.globalAlpha = a0 * seen(x, SUNK[f]);
     c.drawImage(pic.img, 0, 0, w, h, x - pic.ox, top, w, h);
@@ -162,7 +190,7 @@ export function prewarm(ground) {
   warmed = true;
   if (typeof Worker !== 'function') return warmHere();
   try {
-    const helper = new Worker('src/fxbake.js?v=0.19', { type: 'module' });
+    const helper = new Worker('src/fxbake.js?v=0.20', { type: 'module' });
     helper.onmessage = (e) => {
       const m = e.data;
       if (!m) return helper.terminate();

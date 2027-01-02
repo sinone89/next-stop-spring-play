@@ -10,7 +10,7 @@
     goSec: 1.1, backAt: 1.0, restAt: 2.0, // 밀려남: goSec 동안 over 까지, backAt~restAt 사이에 far 로 돌아와 선다
     staggerSec: 3, staggerMul: 2,         // 비틀거리는 동안 이빨을 못 다물고 피해가 두 배
     pushHp: 0.105,                        // 밀어낼 때마다 빠지는 최대 체력
-    hits: { pistol: 30, rifle: 22, harpoon: 12, shotgun: 10 }, // 한 번 밀어내는 데 드는 약점 명중(발). 산탄총은 알이 다 맞아야 한 발
+    hits: { pistol: 30, rifle: 22, harpoon: 12, shotgun: 10, sniper: 7, launcher: 8 }, // 한 번 밀어내는 데 드는 약점 명중(발). 산탄총은 알이 다 맞아야 한 발
     spot: { dx: 20, dy: -14, r: 36, aimPad: 10 },              // 머리 가운데에서 잰 약점 불빛(달릴 때)
     open: 2, shut: 1, shutMul: 0.5,
     closeSec: 0.8, closeWarn: 0.4,
@@ -214,7 +214,7 @@
   }
 
   function bullet(b, bu) {
-    if (!isDigger(b) || b.boss.exposed === false || bu.owner !== 'hero' || bu.shell || bu.spotDone) return 0;
+    if (!isDigger(b) || b.boss.exposed === false || bu.owner !== 'hero' || bu.spotDone) return 0;
     const o = b.boss, s = spotOf(o);
     const vv = bu.vx * bu.vx + bu.vy * bu.vy;
     if (!vv) return 0;
@@ -230,7 +230,7 @@
     const shut = shutOf(o);
     (lit(o) ? env.spotShot : env.heroHit)(b, bu, hx, hy);
     if (bu.hits.length > bu.pierce) bu.dead = true;
-    count(b, 1 / ((G.hits[bu.gun] || G.hits.pistol) * pellets) * (shut ? G.shutMul : 1), hx, hy, shut);
+    count(b, (bu.skillK || 1) / ((G.hits[bu.gun] || G.hits.pistol) * pellets) * (shut ? G.shutMul : 1), hx, hy, shut);   // skillK: 스킬 중에 쏜 총알
     return 2;
   }
 
@@ -243,6 +243,7 @@
     o.prog += part / needOf(o); o.spotT = 0.12;
     b.events.push({ t: 'spotHit', x: x, y: y, shut: !!shut, prog: Math.min(1, o.prog) });
     if (o.prog >= 1 - 1e-6) pushBack(b);
+    return true;
   }
 
   function pushBack(b) {
@@ -259,12 +260,12 @@
     if (id === 'flash') {
       if (dist <= G.flashReach && lit(o)) { o.stunT = G.flashSec; b.events.push({ t: 'bossStun', x: s.x, y: s.y }); }
     } else if (id === 'bomb') {
-      if (dist <= G.mouthR && !shutOf(o)) count(b, G.bombPart, s.x, s.y, false);
+      if (dist <= G.mouthR && !shutOf(o)) return count(b, G.bombPart, s.x, s.y, false);
     } else if (id === 'barrel') {
-      if (x + (r || 0) >= o.x - o.w / 2) count(b, G.skillPart, s.x, s.y, false);
+      if (x + (r || 0) >= o.x - o.w / 2) return count(b, G.skillPart, s.x, s.y, false);
     } else if (id === 'hurl') {
-      if (!o.hauled && lit(o)) { o.hauled = true; count(b, G.skillPart, s.x, s.y, false); }
-    } else if (dist <= G.skillReach) count(b, G.skillPart, s.x, s.y, false);
+      if (!o.hauled && lit(o)) { o.hauled = true; return count(b, G.skillPart, s.x, s.y, false); }
+    } else if (dist <= G.skillReach) return count(b, G.skillPart, s.x, s.y, false);
   }
   function lineHits(o, e) {
     const s = spotOf(o), dx = e.x1 - e.x0, dy = e.y1 - e.y0;
@@ -277,7 +278,10 @@
     for (let i = n0; i < n1; i++) {
       const e = b.events[i];
       if (e.t === 'skillFlash') onSkill(b, 'flash', e.x, e.y);
-      else if (e.t === 'explosion' && e.src === 'skill') onSkill(b, e.look === 'barrel' ? 'barrel' : 'bomb', e.x, e.y, e.r);
+      else if (e.t === 'explosion' && e.src === 'skill') {   // e.skill: 낸 스킬 (한 번 쓸 때 한 번만), e.anywhere: 자리에 상관없이
+        if (e.skill && e.skill.bossHit) continue;
+        if (onSkill(b, e.look === 'barrel' ? 'barrel' : 'bomb', e.x, e.y, e.anywhere ? Infinity : e.r) && e.skill) e.skill.bossHit = true;
+      }
       else if (e.t === 'skillPierce') { if (lineHits(b.boss, e)) { const s = spotOf(b.boss); onSkill(b, 'pierce', s.x, s.y); } }
       else if (e.t === 'skill' && e.id === 'hurl') b.boss.hauled = false;
       else if (e.t === 'skillSlam' && e.boss) onSkill(b, 'hurl', e.x, e.y);

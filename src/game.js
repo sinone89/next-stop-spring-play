@@ -1,29 +1,31 @@
 import { Pane } from '../vendor/tweakpane/tweakpane-4.0.5.min.js';
-import { frostSheet, drawChillAir, drawStars } from './fxstatus.js?v=0.19';
-import { A, loadArt, frameOf, frameCopy, drawSheet, drawSingle, drawTip, drawArm } from './art.js?v=0.19';
-import { SHOT_SCALE, ringedPic, shotStreak } from './shotlook.js?v=0.19';
+import { frostSheet, drawChillAir, drawStars } from './fxstatus.js?v=0.20';
+import { A, loadArt, frameOf, frameCopy, drawSheet, drawSingle, drawTip, drawArm } from './art.js?v=0.20';
+import { SHOT_SCALE, ringedPic, shotStreak } from './shotlook.js?v=0.20';
 import { markDots, dotsOf, widthOf, heightOf, put, putPart, cssPic } from './dots.js';   // pictures with more than one dot a screen point (D.ART.dense)
-import { attackPose, stepAt, seqLen } from './foeanim.js?v=0.19';   // dev-brief-5: attack / death timing of the new enemy art
-import * as FXF from './fx-foe.js?v=0.19';   // quality pass A: how enemies look when hit, packed, against the car, dying
-import { drawDustCloud, dustSize } from './dustpic.js?v=0.19';
-import { createGearFx, GEAR_PARTS } from './gearfx.js?v=0.19';   // v0.10: how the gear looks and moves on the car (looks only)
-import * as BG from './bg25d.js?v=0.19';   // v0.7.3: the 2.5D ground (looks only; ?bg=flat = the v0.7.2 flat background)
-import * as HD from './hd3d.js?v=0.19';
-import { drawStationGuest, stationDress, drawStationPerson, seenFor } from './stationguest.js?v=0.19';
-import { loadSmall, person, hasGun, geo, upperDy, walkFrame, gazeStep, reloadFrame, kickOffset, poseFor, glide, muzzleAt, draw as drawSmall, inkRound } from './small.js?v=0.19';   // the new layered small sprites (assets/small)
-import { loadSeats, drawSeats, loadCab, drawCab } from './titleseats.js?v=0.19';   // the first screen's resting poses and the driver
-import * as UI from './ui.js?v=0.19';   // dev/ui: the pixel frames and the labels of the reworked screens (ui.css)
-import { createBossFx, BOSSFX } from './bossfx.js?v=0.19';   // boss entrance / death / elite tag (looks only)
+import { attackPose, stepAt, seqLen } from './foeanim.js?v=0.20';   // dev-brief-5: attack / death timing of the new enemy art
+import * as FXF from './fx-foe.js?v=0.20';   // quality pass A: how enemies look when hit, packed, against the car, dying
+import { drawDustCloud, dustSize } from './dustpic.js?v=0.20';
+import { createGearFx, GEAR_PARTS } from './gearfx.js?v=0.20';   // v0.10: how the gear looks and moves on the car (looks only)
+import * as BG from './bg25d.js?v=0.20';   // v0.7.3: the 2.5D ground (looks only; ?bg=flat = the v0.7.2 flat background)
+import * as HD from './hd3d.js?v=0.20';
+import { paintCloud } from './cloudshape.js?v=0.20';
+import { drawStationGuest, stationDress, drawStationPerson, seenFor } from './stationguest.js?v=0.20';
+import { loadSmall, person, drivenSet, hasGun,geo, upperDy, walkFrame, gazeStep, reloadFrame, kickOffset, poseFor, glide, muzzleAt, loadGunUp, draw as drawSmall, inkRound } from './small.js?v=0.20';   // the new layered small sprites (assets/small)
+import { loadSeats, drawSeats, loadCab, drawCab } from './titleseats.js?v=0.20';   // the first screen's resting poses and the driver
+import * as UI from './ui.js?v=0.20';   // dev/ui: the pixel frames and the labels of the reworked screens (ui.css)
+import { createBossFx, BOSSFX } from './bossfx.js?v=0.20';   // boss entrance / death / elite tag (looks only)
 import * as HW from './hubwalk.js';   // the hub's people: walking, foot shadows, the light of the place
-import { sheetFront } from './hd3dhub.js?v=0.19';
-import { createPresent, createPace } from './present.js?v=0.19';   // the one shrink onto the screen, sharper than the browser's
-import { stepLose } from './fxlose.js?v=0.19';   // the defeat screen's fire, smoke and rain (looks only)
+import { sheetFront } from './hd3dhub.js?v=0.20';
+import { createPresent, createPace } from './present.js?v=0.20';   // the one shrink onto the screen, sharper than the browser's
+import { stepLose } from './fxlose.js?v=0.20';   // the defeat screen's fire, smoke and rain (looks only)
 
 const D = window.I4DATA;
 const C = window.I4CORE;
 const B = window.I4BATTLE;
 const Cheat = window.I4CHEAT;   // v0.7.5: admin cheat window (F2)
 const Music = window.I4MUSIC || { unlock() {}, heard() {}, frame() {} };   // background music (src/music.js): told what is on screen once a frame, in frame(); the game runs without it
+const I4NOTE = window.I4NOTE || { sentence() { return ''; }, show() {}, clear() {}, tick() {}, draw() {}, last() { return ''; } };   // the night notes (src/nightnote.js); without the file only the notes are missing
 const Sound = window.I4SOUND || { setup() {}, play() { return false; }, event() {}, frame() {}, press() {} };   // sound effects from files (src/sound.js); without it, or without a file, the code sounds below
 const F = D.FIELD;
 const W = D.SCREEN.W, H = D.SCREEN.H;
@@ -31,6 +33,7 @@ const FEEL = D.FEEL;
 
 function T(k) { return Object.prototype.hasOwnProperty.call(D.TEXT, k) ? D.TEXT[k] : k; }
 function Tk(prefix, k) { return T(prefix + '.' + k); }   // dynamic keys (the key scan in the test skips these on purpose)
+function charmDesc(id) { return id === 'piercer' && run && run.hero && run.hero.gun === 'ricochet' ? T('charm.piercer.ricochet') : Tk('charm', id + '.desc'); }
 function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
 function clamp(v, lo, hi) { return v < lo ? lo : v > hi ? hi : v; }
 function lerp(a, b, t) { return a + (b - a) * t; }
@@ -43,6 +46,7 @@ const cvTop = document.getElementById('cvTop'), topCtx = cvTop.getContext('2d');
 let ctx = mainCtx;   // every draw helper writes to this; draw() switches it to topCtx for the day cut-in
 const MV = window.I4MARKVIEW || null;   // 들판 시험판 12-29: 표식 · 새 움직임 · 스킬의 그림 (markview.js)
 const SV = window.I4SKILLVIEW || null;   // 이그네아 · 나탄스 스킬의 그림 (skillview.js)
+const KIT = window.I4KIT;   // 총 · 스킬 · 패시브 · 새 장비의 등록 (kit.js)
 const ui = document.getElementById('ui');
 const tuneBox = document.getElementById('tune');
 let pixelK = 1;
@@ -59,6 +63,7 @@ function reloadBlank() {
 let exactK = false;
 const asPhone = /[?&]phone=([01])/.exec(window.location.search);
 const PHONE = asPhone ? asPhone[1] === '1' : !!window.matchMedia && window.matchMedia('(pointer: coarse)').matches === true;
+if (PHONE) stage.classList.add('phoneui');   // ui.css: the few small words and pictures a phone needs bigger
 let paceK = 0, fullK = 0, pace = null, paceRetried = false;
 function paceStep(ms) {
   if (QS.get('pace') === '0' || (PHONE ? fullK <= 1 : fullK < 2)) return;
@@ -152,6 +157,8 @@ let pendingSeed = null;
 let startOpts = null;       // { hero, comp, boxes } chosen in the departure-prep overlay ('start')
 let tweakSel = { card: 'grenade', lv: 1, loadout: D.HERO_DEFAULT, treeDays: 0, boxes: 1, station: 'tank' };   // tweak panel pickers
 let facPanel = null;        // facility id of the open night / eve panel
+let swapGive = null;        // 무기칸: the passive picked to give up
+let skillWho = null;        // 금고역 스킬: whose skills are on show
 let roomsBack = false;      // 12-24: the open room panel came from the 시설 list, so closing it goes back there
 let routeView = null;       // 0.10n: the route map while it is open (overlay 'route'): { run, from: 'night' | 'eve', m, sel, painter, sheets, warming }
 const ROUTE_PICS = typeof Image === 'undefined' ? [] : ['z_home', 'z_sand', 'z_star', 'z_storm', 'b_worm', 'b_loco'].map(function (n) {
@@ -192,7 +199,7 @@ const PLAY_SCENES = ['battle', 'settle', 'shop', 'charm', 'night'];
 let plantT = 0;   // v0.7: seconds into the planting scene
 
 const keys = { left: false, right: false, shift: false };
-const input = { moveX: 0, aimX: 900, aimY: 380, fire: false, reload: false, skill: false };
+const input = { moveX: 0, aimX: 900, aimY: 380, fire: false, reload: false, skill: false, skill2: false };
 const mouse = { x: 900, y: 380 };
 
 const gearFx = createGearFx({
@@ -285,7 +292,7 @@ function sfx(name) {
   lastPlay[name] = now;
   try { playTake(name); } catch (e) { /* audio is optional */ }
 }
-const GUN_SOUND = { pistol: 'shoot', shotgun: 'shotgun', rifle: 'rifle', harpoon: 'harpoon' };
+const GUN_SOUND = { pistol: 'shoot', shotgun: 'shotgun', rifle: 'rifle', harpoon: 'harpoon', lmg: 'compShot', sniper: 'sniperShot', launcher: 'compShot' };   // lmg: with ignea driven, src/sound.js gives it their own recording (the companion's)
 const COMP_SOUND = { sniper: 'sniperShot', gunner: 'compShot' };
 
 let settings = C.loadSettings(store());
@@ -356,14 +363,6 @@ function guideFrame(dt) {
 }
 function guideDid(id) { if (C.guideDone(village, id)) C.saveVillage(store(), village); }
 
-let seedText = '';   // typed in the settings window on the title; used by the next new run
-function seedFromText(txt) {
-  const s = String(txt || '').trim();
-  if (!s) return C.newSeed();
-  if (/^\d+$/.test(s)) return Number(s) >>> 0;
-  return C.hashSeed(s);
-}
-function typedSeed() { return String(seedText || '').trim() ? seedFromText(seedText) : null; }
 function facBuilt(id) {
   const f = D.FACILITIES[id];
   return !!f && (!!f.base || ((run && run.fac && run.fac[id]) || 0) >= 1);
@@ -402,7 +401,7 @@ function beginRun(way) {
   if (settings.guideReplay) { settings.guideReplay = false; keepSettings(); }
   guideTrack = C.newGuideTrack(); guideEv = newGuideEv();
   C.saveVillage(store(), village);
-  pendingSeed = null; startOpts = null; seedText = '';
+  pendingSeed = null; startOpts = null;
   villageBefore = null; finalResult = null; lastSettle = null;
   startDay();
 }
@@ -436,7 +435,7 @@ function startDay() {
   const parts = [];
   if (run.day === 1) parts.push(run.day + T('hud.day') + ' / ' + D.DAYS_TOTAL + T('hud.ofDays'));
   const zoneNew = (run.day - 1) % D.SEG_DAYS === 0 ? C.zoneOf(run, run.day) : '';
-  const kind = C.dayKind(run.day);
+  const kind = C.dayKind(run.day, C.boxesOf(run));
   if (kind === 'elite') parts.push(T('hud.eliteDay'));
   if (kind === 'boss') parts.push(T('hud.bossDay'));
   bannerText = run.day === 1 ? run.runNo + T('run.migration') : run.day + T('hud.day') + ' / ' + D.DAYS_TOTAL + T('hud.ofDays');
@@ -451,6 +450,7 @@ function startDay() {
   winT = 0; loseT = 0;
   resetInput();
   resetFx();
+  prepJoin();
   renderUI();
   if (run.day === 1) talkOnce('depart', null);   // the fight stands still until it is read or skipped
 }
@@ -467,6 +467,7 @@ function finishWin() {
     if (fx.ghosts.length < GHOST_MAX) fx.ghosts.push({ x: c.x, y: c.y, type: e.type, t: GHOST_LIFE });
   }
   battle.enemies = [];
+  battle.settled = true;   // the money now holds the kills: the screen figure stops adding them
   lastSettle = C.settleDay(run, sum, tune);
   lastSettle.day = day;
   lastSettle.next = C.afterSettle(run);
@@ -475,7 +476,7 @@ function finishWin() {
     shopNotes = {}; shopMsg = ''; shopRepairMsg = '';
     C.saveRun(store(), run, 'shop');
   } else if (lastSettle.next === 'charm') {
-    charmChoices = C.drawCharms(run); charmMsg = '';
+    charmChoices = C.drawLoot(run); charmMsg = '';
     C.saveRun(store(), run, 'charm');
   } else {
     const pals = (run.comps || []).map((c) => D.COMP_WHO[c.type]);   // who came along (read before the run record is dropped)
@@ -497,7 +498,7 @@ function cancelSaved(state) {
   const counted = state.record.daysWon > 0;
   run = null; battle = null; snapshot = null; lastSettle = null; villageBefore = null;
   finalResult = C.cancelRun(store(), village, state);
-  finalResult.cancelled = true; finalResult.whoLine = 'final_fail_1';
+  finalResult.cancelled = true; finalResult.whoLine = 'final_fail_1'; finalResult.stopDay = state.day;
   if (counted) { C.guideEnd(village, false); C.saveVillage(store(), village); }   // no day won: the tutorial lines stay for the next run
   scene = 'final'; overlay = null;
   resetInput(); resetFx();
@@ -526,7 +527,7 @@ function enterNightScene() {
   battle = null;
   scene = 'night'; overlay = null;
   hubSnap();
-  nightMsg = ''; nightOk = false; facPanel = null;
+  nightMsg = ''; nightOk = false; facPanel = null; swapGive = null;
   I4NOTE.clear();
   resetInput(); resetFx();
   renderUI();
@@ -537,7 +538,7 @@ function resumePhase(phase) {
   if (phase === 'shop') { snapshot = null; battle = null; goShop(); return; }
   if (phase === 'charm') {
     snapshot = null; battle = null;
-    charmChoices = C.drawCharms(run); charmMsg = '';
+    charmChoices = C.drawLoot(run); charmMsg = '';
     scene = 'charm'; overlay = null; renderUI();
     return;
   }
@@ -545,22 +546,26 @@ function resumePhase(phase) {
 }
 const TITA = { on: false, ui: false, scene: null, nine: {} };   // v0.7.7b: the title picture (pre-scaled x3 once) and whether the UI pieces are there
 async function loadTitleArt() {
-  const im = await hubImgP('assets/title/scene.png');
-  if (im) {   // x3 nearest once, so the slow zoom only ever smooths a big picture down (no shimmer, no per-frame filter)
-    const off = document.createElement('canvas'); off.width = im.width * 3; off.height = im.height * 3;
-    const g = off.getContext('2d'); g.imageSmoothingEnabled = false; g.drawImage(im, 0, 0, off.width, off.height);
-    TITA.scene = off; TITA.on = true;
-  }
   const names = ['plate', 'btn_normal', 'btn_hover', 'btn_pressed', 'btn_disabled'];
-  const got = await Promise.all(names.map(function (n) { return hubImgP('assets/title/ui_' + n + '.png'); }));
-  TITA.ui = got.every(function (x) { return !!x; });
-  for (const n of ['dialog', 'nameplate', 'mark_small']) {   // the dialogue pieces (9-slice from their JSON; missing = the old rectangles)
-    const img = await hubImgP('assets/title/ui_' + n + '.png'), meta = await hubJsonP('assets/title/ui_' + n + '.json');
-    if (img && meta) TITA.nine[n] = { img: img, meta: meta };
-  }
-  if (TITA.ui) document.body.classList.add('art-title-ui');
-  TITA.seats = await loadSeats(D.TITLE.seats, function (url) { return hubImgP(url).then(function (im) { return im && markDots(D, url.replace(/^assets\/|\.png$/g, ''), im); }); });
-  TITA.cab = await loadCab(D.TITLE.cab, hubImgP);
+  await Promise.all([
+    hubImgP('assets/title/scene.png').then(function (im) {
+      if (!im) return;
+      const off = document.createElement('canvas'); off.width = im.width * 3; off.height = im.height * 3;
+      const g = off.getContext('2d'); g.imageSmoothingEnabled = false; g.drawImage(im, 0, 0, off.width, off.height);
+      TITA.scene = off; TITA.on = true;
+    }),
+    Promise.all(names.map(function (n) { return hubImgP('assets/title/ui_' + n + '.png'); })).then(function (got) {
+      TITA.ui = got.every(function (x) { return !!x; });
+      if (TITA.ui) document.body.classList.add('art-title-ui');
+    })
+  ].concat(['dialog', 'nameplate', 'mark_small'].map(function (n) {   // the dialogue pieces (9-slice from their JSON; missing = the old rectangles)
+    return Promise.all([hubImgP('assets/title/ui_' + n + '.png'), hubJsonP('assets/title/ui_' + n + '.json')]).then(function (p) {
+      if (p[0] && p[1]) TITA.nine[n] = { img: p[0], meta: p[1] };
+    });
+  }), [
+    loadSeats(D.TITLE.seats, function (url) { return hubImgP(url).then(function (im) { return im && markDots(D, url.replace(/^assets\/|\.png$/g, ''), im); }); }).then(function (s) { TITA.seats = s; }),
+    loadCab(D.TITLE.cab, hubImgP).then(function (c) { TITA.cab = c; })
+  ]));
 }
 let titleT = 0;   // v0.7.7: seconds on the title screen (slow zoom, smoke, dust motes)
 const titleFx = { smoke: [], motes: [] };
@@ -654,7 +659,7 @@ function titlePeople(t) {   // only without the seat pictures: the last person p
   const tailX = TH.tailX, y = GEO.deckY + D.HERO.art.footDropCombat;
   const stand = (p, gun, x, i) => drawSmall(ctx, p, { x: tailX + x, y: y, face: 1, gun: gun, deg: REST_DEG, pose: 'stand', frame: 0, sway: WIND_SWAY[(Math.floor(t * 7) + i) % 4] });
   C.crewFor(village, hero).slice(0, TH.friendAt.length).forEach((type, i) => { const c = compSmall(type); if (c) stand(c.p, c.gun, TH.friendAt[i], i + 1); });
-  const who = hero === 'puncta' ? 'puncta_hero' : hero, p = person(who), gun = D.HEROES[hero].gun;
+  const gun = D.HEROES[hero].gun, p = drivenSet(hero, gun);
   if (p && hasGun(p, gun)) stand(p, gun, TH.heroAt, 0);
 }
 const titleBob = (t, i) => (Math.floor(t * 5 + i * 1.7) % 3 === 0 ? 1 : 0);
@@ -821,6 +826,22 @@ function endPlant() {
   resetInput(); resetFx();
   renderUI();
 }
+let standWarmed = false, pressedAt = 0;
+for (const k of ['pointerdown', 'pointerup', 'keydown']) window.addEventListener(k, () => { pressedAt = performance.now(); }, true);
+function warmStand() {
+  if (standWarmed || !window.I4STAND_SHARP) return;
+  const quiet = function () {
+    if (standWarmed || scene !== 'eve') return;   // left: the next visit asks again
+    if (document.hidden || performance.now() - pressedAt < 700 || keys.left || keys.right || street.target !== null) { setTimeout(quiet, 300); return; }
+    standWarmed = true;
+    try {
+      const blank = document.createElement('canvas');
+      blank.width = blank.height = 4;
+      window.I4STAND_SHARP.shrink(blank, document.createElement('canvas'), 2, 2);
+    } catch (e) { /* the departure screen does it itself, as before */ }
+  };
+  setTimeout(function () { if (window.requestIdleCallback) window.requestIdleCallback(quiet, { timeout: 1000 }); else quiet(); }, 600);
+}
 function goEve(fromArrive) {
   run = null; battle = null; snapshot = null; villageBefore = null;
   scene = 'eve'; overlay = null; facPanel = null; roomsBack = false;
@@ -828,6 +849,7 @@ function goEve(fromArrive) {
   eveMsg = ''; eveOk = false;
   resetInput(); resetFx();
   renderUI();
+  warmStand();
   if (fromArrive) homeTalk();
   else if (village.loseDue && !C.loadRun(store())) loseTalk();
   else if (!(village.runs > 0) && !C.loadRun(store())) talkOnce('firstEve', null);   // 12-24: not for a save whose first departure is behind it
@@ -843,7 +865,7 @@ function homeTalk() {
 
 function resetInput() {
   keys.left = keys.right = keys.shift = false;
-  input.fire = false; input.reload = false; input.skill = false;
+  input.fire = false; input.reload = false; input.skill = false; input.skill2 = false;
   if (pad) pad.releaseAll();
 }
 
@@ -871,6 +893,13 @@ function doReplace(idx) {
   const r = C.buyReplace(run, id, idx, tune);
   if (r.ok) { overlay = null; pendingReplace = null; finishBuy(r, id, note); }
   else { shopMsg = r.reason === 'noMoney' ? T('shop.noMoney') : Tk('reason', r.reason); sfx('deny'); overlay = null; pendingReplace = null; renderUI(); }
+}
+function doBuyPassive() {
+  if (!run) return;
+  const r = C.buyPassive(run, tune);
+  if (r.ok) { shopMsg = ''; shopRepairMsg = ''; sfx('buy'); C.saveRun(store(), run, 'shop'); guideDid('shop'); }
+  else { shopMsg = r.reason === 'noMoney' ? T('shop.noMoney') : Tk('reason', r.reason); sfx('deny'); }
+  renderUI();
 }
 function doSupply(id) {
   if (!run) return;
@@ -1588,6 +1617,7 @@ function doGuest(arg) {
   renderUI();
 }
 
+function cheatLive() { return !!(run && !run.ended && ['battle', 'settle', 'shop', 'charm', 'night'].indexOf(scene) >= 0); }
 function rebuildBattle() {
   if (scene === 'battle' && battle && !battle.result) {
     smallRulePoints(); battle = B.createBattle(run, tune);   // the day restarts so the slot bar and effects match the new equipment
@@ -1644,7 +1674,7 @@ function act(name, arg) {
       overlay = null;
       const s = scene === 'eve' ? C.loadRun(store()) : null;
       if (s) { cancelSaved(s.state); break; }
-      pendingSeed = typedSeed();
+      pendingSeed = null;
       openStartOrBegin();
       break;
     }
@@ -1659,6 +1689,27 @@ function act(name, arg) {
     case 'enter': if (scene === 'title') { titleMsg = ''; goEve(); } break;   // 12-24: 게임 시작 always opens the vault station
     case 'hubRoom': if (scene === 'eve' && D.FACILITIES[arg] && hubOpen()) { roomsBack = overlay === 'rooms'; eveMsg = ''; facPanel = arg; overlay = 'build'; renderUI(); } break;
     case 'hubGo': if (scene === 'eve' && HUB_TILES.indexOf(arg) >= 0 && hubOpen()) hubGo(arg); break;
+    case 'eveSkills': if (scene === 'eve' && hubOpen()) { eveMsg = ''; facPanel = null; skillWho = village.lastHero; overlay = 'skills'; renderUI(); } break;
+    case 'skillWho': if (overlay === 'skills' && C.heroOpen(village, arg)) { eveMsg = ''; skillWho = arg; renderUI(); } break;
+    case 'buySkill': {
+      if (scene !== 'eve') break;
+      const r = C.buySkill(village, arg);
+      eveOk = r.ok;
+      if (r.ok) { C.saveVillage(store(), village); sfx('build'); eveMsg = T('skill.bought').replace('{name}', D.HEROES[arg].name).replace('{step}', Tk('skill', 'step' + r.level)); }
+      else { eveMsg = Tk('reason', r.reason); sfx('deny'); }
+      renderUI();
+      break;
+    }
+    case 'eveGoods': if (scene === 'eve' && hubOpen()) { eveMsg = ''; facPanel = null; overlay = 'goods'; renderUI(); } break;
+    case 'buyBundle': {
+      if (scene !== 'eve') break;
+      const r = C.buyBundle(village, arg);
+      eveOk = r.ok;
+      if (r.ok) { C.saveVillage(store(), village); sfx('build'); eveMsg = T('goods.bought').replace('{name}', D.BUNDLES[arg].name); }
+      else { eveMsg = Tk('reason', r.reason); sfx('deny'); }
+      renderUI();
+      break;
+    }
     case 'hubLog': if (scene === 'eve') { hubPend = null; overlay = 'log'; renderUI(); } break;
     case 'hubRooms': if (scene === 'eve' && hubOpen()) { roomsBack = false; eveMsg = ''; facPanel = null; overlay = 'rooms'; renderUI(); } break;
     case 'newAsk': if (scene === 'eve') { overlay = 'newAsk'; renderUI(); } break;
@@ -1704,6 +1755,7 @@ function act(name, arg) {
       break;
     }
     case 'buy': if (scene === 'shop') tryBuy(arg); break;
+    case 'buyPassive': if (scene === 'shop') doBuyPassive(); break;
     case 'reroll': {
       if (scene !== 'shop') break;
       const r = C.reroll(run, tune);
@@ -1726,7 +1778,7 @@ function act(name, arg) {
       break;
     case 'charm': {
       if (scene !== 'charm') break;
-      const r = C.pickCharm(run, arg, tune);
+      const r = C.pickLoot(run, arg, tune);
       if (!r.ok) { charmMsg = Tk('reason', r.reason); sfx('deny'); renderUI(); break; }
       sfx('charm');
       afterCharmGo();
@@ -1756,6 +1808,7 @@ function act(name, arg) {
       doNightAct(p.fac, p.act, p.arg);
       break;
     }
+    case 'swapGive': if (scene === 'night') { swapGive = arg; renderUI(); } break;
     case 'guest': if (scene === 'night') doGuest(arg); break;
     case 'nstop': {
       if (scene !== 'night') break;
@@ -1767,7 +1820,7 @@ function act(name, arg) {
     }
     case 'depart':
       if (scene !== 'night' || !run) break;
-      if (C.routeNext(run).length > 1) { openRoute('night', run); break; }
+      if (C.routeNext(run).length > 1) { premakeShot(); openRoute('night', run); break; }
       C.departNight(run);
       startDay();
       break;
@@ -1825,7 +1878,7 @@ function act(name, arg) {
     case 'evedepart':
       if (scene !== 'eve') break;
       overlay = null;
-      pendingSeed = typedSeed();   // the seed box of the settings window
+      pendingSeed = null;
       openStartOrBegin();
       break;
     case 'toDepot': if (overlay === 'pause' && scene !== 'eve') goEve(); break;   // the run is saved: 이어 가기 replays the day (battle) or returns to this screen
@@ -1886,7 +1939,6 @@ function act(name, arg) {
       renderUI();
       break;
     }
-    case 'cheatGun': if (run && !run.ended) { Cheat.gunSet(run, arg); rebuildBattle(); renderUI(); } break;
     case 'cheatPic': {   // arg 'hero:<who>' or 'comp:<who>' ('' = own): pictures and barrel points only, no rule, save or cheat mark
       const at = String(arg).split(':'), who = at[1] || '';
       if (at[0] === 'hero') heroForce = who || null; else compPic = who || null;
@@ -1899,6 +1951,24 @@ function act(name, arg) {
       break;
     }
     case 'cheatMaxEq': if (run && !run.ended) { Cheat.maxEquip(run); rebuildBattle(); renderUI(); } break;
+    case 'cheatGun': if (cheatLive() && D.GUNS[arg]) { C.takeGun(run, arg); Cheat.mark(run); rebuildBattle(); renderUI(); } break;
+    case 'cheatUp': if (cheatLive()) { run.hero.up = Number(arg) || 0; Cheat.mark(run); rebuildBattle(); renderUI(); } break;
+    case 'cheatPassive': if (cheatLive() && D.CHARMS[arg]) {
+      if (run.charms.indexOf(arg) >= 0) C.dropCharm(run, arg, tune); else C.giveCharm(run, arg, tune);
+      Cheat.mark(run); rebuildBattle(); renderUI();
+    } break;
+    case 'cheatSkill': {   // arg 0..3: the village value (next runs) and the run on the screen
+      const who = cheatLive() ? run.heroId : village.lastHero, lv = clamp(Math.floor(Number(arg)) || 0, 0, 3);
+      village.skillLv = Object.assign({}, village.skillLv); village.skillLv[who] = lv; C.saveVillage(store(), village);
+      if (cheatLive()) { run.hero.skillLv = lv; Cheat.mark(run); rebuildBattle(); }
+      renderUI(); break;
+    }
+    case 'cheatBundle': if (D.BUNDLES[arg]) {
+      village.bundles = village.bundles.indexOf(arg) >= 0 ? village.bundles.filter(function (id) { return id !== arg; }) : village.bundles.concat(arg);
+      C.saveVillage(store(), village);
+      if (cheatLive()) { run.bundles = village.bundles.slice(); Cheat.mark(run); rebuildBattle(); }
+      renderUI(); break;
+    } break;
     case 'killAll': if (inBattle) { Cheat.mark(run); B.killAll(battle); } break;
     case 'skipDay':
       if (inBattle) { Cheat.mark(run); B.killAll(battle); finishWin(); }
@@ -1947,31 +2017,29 @@ function gunBarrelIcon() {
     const r = breech ? 6.4 : ring ? 5.2 : 3.2;
     let col = '';
     if (t >= -3 && t <= len && Math.abs(q) <= r) {
-      col = q > r * 0.35 ? (breech || ring ? '#dd957f' : '#cd8774') : q > -r * 0.3 ? (breech || ring ? '#ac6c60' : '#a0635a') : (breech || ring ? '#572f2e' : '#72433f');
-      if (!breech && !ring && q > 1 && q <= 2) col = '#f1ad80';
-      if (t > len - 3 && Math.abs(q) < 2.6) col = '#1c0e10';
+      col = q > r * 0.35 ? (breech || ring ? '#aab6c4' : '#99a5b3') : q > -r * 0.3 ? (breech || ring ? '#76818f' : '#6b7684') : (breech || ring ? '#39414d' : '#4a535f');   // steel, not copper
+      if (!breech && !ring && q > 1 && q <= 2) col = '#dbe3ee';
+      if (t > len - 3 && Math.abs(q) < 2.6) col = '#10141a';
       if (breech && t > 1 && t < 5 && Math.abs(q) < 1.8) col = q > 0 ? '#c7be10' : '#8a8410';
-      if (breech && t >= 7 && t < 8.2) col = '#3c1f22';
-    } else if (t >= len - 6 && t < len - 3 && q > r && q <= r + 3) col = '#ac6c60';   // front sight
+      if (breech && t >= 7 && t < 8.2) col = '#22272f';
+    } else if (t >= len - 6 && t < len - 3 && q > r && q <= r + 3) col = '#76818f';   // front sight
     if (col) px.set(x + ',' + y, col);
   }
   for (const [k, col] of px) {
     const [x, y] = k.split(',').map(Number);
-    g.fillStyle = '#3c1f22';
+    g.fillStyle = '#22272f';
     for (const [ox, oy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (!px.has((x + ox) + ',' + (y + oy))) g.fillRect(x + ox, y + oy, 1, 1);
     g.fillStyle = col; g.fillRect(x, y, 1, 1);
   }
   return (gunBarrelUrl = cv.toDataURL());
 }
-const GEAR_THUMB_IDS = ['turret', 'grenade', 'harpoonL', 'flame', 'barrier', 'mine', 'fuelcan', 'horn', 'marker', 'welder'], gearThumbs = {};
+const GEAR_THUMB_IDS = ['turret', 'grenade', 'harpoonL', 'flame', 'barrier', 'mine', 'fuelcan', 'horn', 'marker', 'welder',
+  'casingToss', 'heatRocket', 'linkMortar', 'nailGun', 'aidRifle'], gearThumbs = {};
 function gearThumb(id, big) {
   const key = id + (big ? '*' : '');
   if (gearThumbs[key]) return gearThumbs[key];
   const P = function (n) { return A.img['gear_parts/' + n] || null; }, full = artOf('gear/' + id);
   const layers = id === 'welder' ? [[P('welder_base'), -25, -30], [P('welder_arm'), 0, -36, -0.52, 7, 10]]
-    : id === 'marker' ? [[P('marker_base'), -28, -39], [P('marker_head'), -12, -75], [P('marker_front'), -28, -63]]
-    : id === 'fuelcan' ? [[P('fuelbox_back'), 0, 0], [P('fuel_can'), 25, 13], [P('fuelbox_front'), 0, 0]]
-    : id === 'mine' ? [[P('minebox_back'), 0, 0], [P('mine_one'), 26, 24], [P('minebox_front'), 0, 0]]
     : [[full && full.img, 0, 0]];
   if (layers.some(function (l) { return !l[0]; })) return null;
   const n = Math.max.apply(null, layers.map(function (l) { return dotsOf(l[0]); }));
@@ -2007,9 +2075,10 @@ function iconHtml(kind, id) {
     const k = D.ICONS.scale;
     return '<i class="ic" style="width:' + D.ICONS.cell[0] * k + 'px;height:' + D.ICONS.cell[1] * k + 'px;background:url(&quot;' + FLOWER_URI + '&quot;) center/contain no-repeat"></i>';
   }
-  if (kind === 'card' && GEAR_THUMB_IDS.indexOf(id) >= 0) {
-    const t = gearThumb(id);
-    if (t) return '<i class="ic" style="width:' + t.w + 'px;height:' + t.h + 'px;background:url(' + t.url + ') center/' + t.w + 'px ' + t.h + 'px no-repeat"></i>';
+  const t = kind === 'card' && GEAR_THUMB_IDS.indexOf(id) >= 0 ? gearThumb(id, true) : null;
+  if (t) {
+    const s = Math.min(1, 52 / t.w, 44 / t.h);
+    return '<i class="ic" style="width:52px;height:44px;image-rendering:pixelated;background:url(' + t.url + ') center/' + Math.round(t.w * s) + 'px ' + Math.round(t.h * s) + 'px no-repeat"></i>';
   }
   if (kind === 'card' && id === 'hordea') {
     const b = bustOf(id); if (b) return '<i class="ic" style="width:56px;height:40px">' + bustCrop(b, 40 / Math.max(b.face[2], b.face[3]), 40, 'display:block;margin:0 auto') + '</i>';
@@ -2019,6 +2088,7 @@ function iconHtml(kind, id) {
       Math.round(20 - (f[0] + f[2] / 2) * k) + 'px ' + Math.round(20 - (f[1] + f[3] / 2) * k) + 'px"></i></i>';
   }
   const nm = D.ICONS[kind] && D.ICONS[kind][id]; if (!nm) return '';
+  if (tileOf(nm)) return tileHtml(nm);
   if (nm === 'barrel') return '<i class="ic" style="width:56px;height:40px;background-image:url(' + gunBarrelIcon() + ')"></i>';
   if (!iconPos[nm]) {
     for (let sh = 0; sh < D.ICONS.sheets.length; sh++) { const ix = D.ICONS.sheets[sh].indexOf(nm); if (ix >= 0) { iconPos[nm] = { sh: sh + 1, x: (ix % 4) * D.ICONS.cell[0], y: Math.floor(ix / 4) * D.ICONS.cell[1] }; break; } }
@@ -2026,6 +2096,19 @@ function iconHtml(kind, id) {
   const p = iconPos[nm]; if (!p || !BG.slots().icons['icons_' + p.sh]) return '';
   const k = D.ICONS.scale;
   return '<i class="ic" style="width:' + D.ICONS.cell[0] * k + 'px;height:' + D.ICONS.cell[1] * k + 'px;background-image:url(assets/icons/icons_' + p.sh + '.png);background-size:' + D.ICONS.cell[0] * 4 * k + 'px auto;background-position:-' + p.x * k + 'px -' + p.y * k + 'px"></i>';
+}
+function tileOf(name) {
+  const t = D.ICONS.tiles;
+  for (const sheet in t.sheets) {
+    const ix = t.sheets[sheet].indexOf(name);
+    if (ix >= 0) return { sheet: sheet, col: ix % t.cols, row: Math.floor(ix / t.cols), rows: Math.ceil(t.sheets[sheet].length / t.cols) };
+  }
+  return null;
+}
+function tileHtml(name) {
+  const p = artUiOn && tileOf(name); if (!p || !BG.slots().icons[p.sheet]) return '';
+  const cols = D.ICONS.tiles.cols, at = function (i, n) { return (n > 1 ? +(i * 100 / (n - 1)).toFixed(4) : 0) + '%'; };
+  return '<i class="ic sq" style="width:40px;height:40px;background-image:url(assets/icons/' + p.sheet + '.png);background-size:' + cols * 100 + '% ' + p.rows * 100 + '%;background-position:' + at(p.col, cols) + ' ' + at(p.row, p.rows) + '"></i>';
 }
 function frameCss(sel, name, kk, extra, noFill, side) {
   const f = BG.slots().ui[name]; if (!f) return '';
@@ -2124,7 +2207,7 @@ function renderUI() {
   else if (scene === 'shop') h = viewShop() + (overlay === 'replace' ? viewReplace() : '');
   else if (scene === 'charm') h = viewCharm();
   else if (scene === 'night') h = viewNightBar() + (overlay === 'fac' ? viewFac() : overlay === 'guest' ? viewGuest() : '');
-  else if (scene === 'eve') h = viewEveBar() + (overlay === 'build' ? viewBuild() : overlay === 'rooms' ? viewRooms() : overlay === 'newAsk' ? viewNewAsk() : overlay === 'log' ? viewLog() : '');
+  else if (scene === 'eve') h = viewEveBar() + (overlay === 'build' ? viewBuild() : overlay === 'rooms' ? viewRooms() : overlay === 'newAsk' ? viewNewAsk() : overlay === 'log' ? viewLog() : overlay === 'skills' ? viewSkills() : overlay === 'goods' ? viewGoods() : '');
   else if (scene === 'final') h = viewFinal();
   else if (scene === 'plant') h = viewPlant();
   if (overlay === 'pause' && scene !== 'battle') h += viewPause();
@@ -2183,6 +2266,10 @@ function fitShopPics() {
     const p = i.parentNode, phone = PHONE && !!p.closest('.shop4.phone');
     const tilt = phone && !i.classList.contains('gunpic') ? Math.abs(parseFloat(getComputedStyle(i).rotate) || 0) * Math.PI / 180 : 0;
     const tall = i.offsetWidth * Math.sin(tilt) + i.offsetHeight * Math.cos(tilt);
+    if (p.closest('#replaceWin')) {   // the swap window's gear fills its box (the big art is dense enough for eighth steps, down as well as up)
+      i.style.transform = 'scale(' + Math.max(0.5, Math.min(2.5, Math.floor(Math.min((p.clientWidth - 2) / i.offsetWidth, (p.clientHeight - 6) / tall) * 8) / 8)) + ')';
+      return;
+    }
     const fit = Math.min((p.clientWidth - (phone ? 12 : 40)) / i.offsetWidth, (p.clientHeight - (phone ? 4 : 24)) / tall);
     const k = phone ? Math.max(1, Math.min(4, Math.floor(fit * 2) / 2))
       : fit >= 1.5 && fit < 2 ? 1.5 : Math.max(1, Math.min(4, Math.floor(fit)));
@@ -2216,12 +2303,13 @@ function viewWipe() {
 
 function boxPickerHtml() {
   const td = C.treeDaysOf(village), mx = C.maxBoxes(td), farm = (village.fac.farm || 0) >= 1 ? D.FACILITIES.farm.startMoney : 0;
-  let h = '<div class="p5-cap"><span' + tipAttr(T('eve.boxHint')) + '>' + esc(T('eve.diff')) + '</span>' +
+  const note = startOpts.boxes > 1 ? '<em>' + esc(startOpts.boxes === 2 ? T('eve.diffNote2') : T('eve.diffNote3')) + '</em>' : '';   // what the picked difficulty does beyond the figures below
+  let h = '<div class="p5-cap"><span' + tipAttr(T('eve.boxHint')) + '>' + esc(T('eve.diff')) + note + '</span>' +
     (farm ? '<span' + tipAttr(T('loadout.startMoney') + ' ' + farm) + '>' + esc(T('loadout.startMoney.short')) + ' <b>' + farm + '</b></span>' : '') + '</div><div class="p5-row">';
   for (let n = 1; n <= D.BOX.max; n++) {
     const name = esc(T('eve.diff' + n));
     if (n <= mx) h += '<button class="p5-lv' + (startOpts.boxes === n ? ' sel' : '') + '" data-act="pickBoxes" data-arg="' + n + '">' + name + '</button>';
-    else h += '<button class="p5-lv shut" disabled>' + name + '<small>' + hubGlyph('lock', 12) + esc(T('eve.diffShut').replace('{n}', D.TREE_UNLOCK.box[n])) + '</small></button>';
+    else h += '<button class="p5-lv shut" disabled>' + name + '<small>' + hubGlyph('lock', 12) + esc(T(PHONE ? 'eve.diffShutShort' : 'eve.diffShut').replace('{n}', D.TREE_UNLOCK.box[n])) + '</small></button>';
   }
   const m = C.boxMul(startOpts.boxes);
   const cell = function (key, val, up) { return '<div>' + esc(T(key)) + '<b' + (up ? ' class="up"' : '') + '>' + esc(val) + '</b></div>'; };
@@ -2237,10 +2325,6 @@ function faceThumb(who, size, crop) {   // the face box of a portrait as a squar
   const f = j.face, k = crop ? crop.k : size / Math.max(f[2], f[3]), cy = f[1] + f[3] / 2 + (crop ? crop.down * Math.max(f[2], f[3]) : 0);
   return '<div class="face" style="background-image:url(' + src + ');background-size:' + Math.round(p.img.naturalWidth * k) + 'px auto;background-position:' +
     Math.round(-(f[0] + f[2] / 2) * k + size / 2) + 'px ' + Math.min(crop ? 0 : Infinity, Math.round(-cy * k + size / 2)) + 'px"></div>';
-}
-function partDesc(part, text) {
-  const e = part.eff, v = { every: e.every, dmg: e.dmgMul && Math.round(e.dmgMul * 100), mag: e.magMul && Math.round(e.magMul * 100) };
-  return (text || part.desc).replace(/\{(\w+)\}/g, function (all, k) { return v[k] === undefined ? all : v[k]; });
 }
 function cardDesc(c, lv, text) {   // text: another wording of the same card (the shop's short line)
   const desc = text || c.desc;
@@ -2259,14 +2343,18 @@ function pairLineHtml(cardId, state, brief) {   // brief: a shop ticket names th
   return '<div class="taglines"><span class="tagline' + (on ? ' pairon' : '') + '"' + (brief ? tipAttr(full) : '') + '>' +
     esc(brief ? T('pair.short').replace('{who}', D.COMPANIONS[type].name) : full) + '</span></div>';
 }
-function partLineHtml(card) {
-  const p = card.kind === 'gun' ? C.shopPart(run, card) : null;
-  if (!p) return '';
-  const part = D.PARTS[p], short = D.TEXT['part.' + p + '.short'];
-  return '<div class="taglines"><span class="tagline fill"' + tipAttr(T('part.line').replace('{d}', part.name) + '\n' + partDesc(part)) + '>' +
-    esc(part.name + ' · ' + partDesc(part, short)) + '</span></div>';
-}
 let lockedSeen = null;   // v0.9c: the locked person last clicked (the prep window says where to open them)
+function heroSkillsHtml(id) {
+  let h = '';
+  for (let n = 1; n <= 2; n++) {
+    const s = KIT.skillOf(id, n);
+    if (!s) continue;
+    const shut = n === 2 && !(village.skillLv && village.skillLv[id] >= 1);
+    h += '<span class="p5-sk' + (shut ? ' shut' : '') + '"' + tipAttr(shut ? s.desc + '\n' + T('skill.shut') : s.desc) + '>' +
+      tileHtml(s.icon) + (shut ? hubGlyph('lock', 14) : '') + esc(s.name) + '</span>';
+  }
+  return h;
+}
 function heroPairLine(who) {   // the gear in this window is the person's own: say what they do better, not 'a pair with (themselves)'
   const what = D.PAIR_TEXT[who.card];
   return what ? '<div class="taglines"><span class="tagline pairon">' + esc(what) + '</span></div>' : '';
@@ -2303,14 +2391,14 @@ function viewStart() {
     h += '<div class="p5-hero' + (sel ? ' sel' : '') + (open ? '' : ' locked') + '" data-act="' + (open ? 'pickLoadout' : 'lockedHero') + '" data-arg="' + id + '">' +
       '<i class="p5-bg"></i><div class="p5-stand" style="' + standStyle(id) + '"><img src="assets/stand/' + id + '.png" alt=""></div>' +
       '<div class="p5-name">' + esc(who.name) + '</div>' +
-      '<div class="p5-gun">' + esc(D.GUNS[who.gun].name) + '</div>' +
+      '<div class="p5-gun"' + tipAttr(D.GUNS[who.gun].desc || '') + '>' + esc(D.GUNS[who.gun].name) + '</div>' +
       '<div class="p5-gear"' + tipAttr(gear ? cardDesc(gear, 1) : '') + '>' + prepGearHtml(who.card) + '<span>' + esc(Tk('card', who.card)) + '</span></div>' +
       '<div class="p5-pay">' + prepPayHtml(id, open) + '</div></div>';
   }
   h += '</div><h2' + tipAttr(T('loadout.title') + '\n' + T('loadout.sub')) + '><span>' + esc(T('loadout.title.short')) + '</span></h2>';
   h += '<div class="p5-foot"><div class="p5-boxes">' + boxPickerHtml() + '</div>';
-  const seen = D.HEROES[lockedSeen || startOpts.hero];
-  h += '<div class="p5-info"><div class="p5-desc"><b>' + esc(seen.name) + '</b> · ' + esc(seen.desc) + '</div>' +
+  const seenId = lockedSeen || startOpts.hero, seen = D.HEROES[seenId];
+  h += '<div class="p5-info"><div class="p5-desc"><b>' + esc(seen.name) + '</b>' + heroSkillsHtml(seenId) + '</div>' +
     (lockedSeen ? '<div class="msg">' + esc(T('start.heroLockedHint').replace('{name}', seen.name).replace('{n}', C.heroPrice(village))) + '</div>'
       : heroPairLine(seen));
   if ((f.fire || 0) >= 2) {   // one companion at most: who it is, in words
@@ -2335,16 +2423,16 @@ function canPause() {
   return scene === 'battle' ? !!battle && !battle.result : PAUSE_SCENES.indexOf(scene) >= 0;
 }
 const GEAR_ICO = '<svg class="gear-ico" viewBox="0 0 11 11" shape-rendering="crispEdges" aria-hidden="true"><path fill="currentColor" d="M4 0h3v1H4zM1 1h2v1H1zM4 1h3v1H4zM8 1h2v1H8zM1 2h9v1H1zM2 3h3v1H2zM6 3h3v1H6zM0 4h4v1H0zM7 4h4v1H7zM0 5h3v1H0zM8 5h3v1H8zM0 6h4v1H0zM7 6h4v1H7zM2 7h3v1H2zM6 7h3v1H6zM1 8h9v1H1zM1 9h2v1H1zM4 9h3v1H4zM8 9h2v1H8zM4 10h3v1H4z"/></svg>';
-const TICKET_ICO = '<svg class="tk-ico" viewBox="0 0 40 28" aria-hidden="true"><path d="M2 3h36v7a4 4 0 0 0 0 8v7H2v-7a4 4 0 0 0 0-8z" fill="#ffd27a" stroke="#6b4715" stroke-width="2"/>' +
-  '<path d="M27 6v16" stroke="#6b4715" stroke-width="2" stroke-dasharray="3 3"/><path d="M9 14h11" stroke="#6b4715" stroke-width="3"/></svg>';
+const TICKET_ICO = '<img class="tk-ico" src="assets/icons/ticket_small.png" alt="">';   // 01-01: the chosen ticket picture, two dots per screen point
+const TICKET_ICO_BIG = '<img class="tk-ico" src="assets/icons/ticket.png" alt="">';
 function winHtml(cls, title, body, right, tip) {
   return '<div class="ov uik m4ov"><div class="panel m4 ' + cls + '"><div class="m4-head"><h2' + (tip ? tipAttr(tip) : '') + '>' + title + '</h2>' + (right || '') + '</div>' +
     '<div class="m4-body">' + body + '</div></div></div>';
 }
-function tokenChip() { return '<div class="m4-chip"><span>' + esc(T('eve.shells')) + '</span>' + TICKET_ICO + '<b>' + (village.shells || 0) + '</b></div>'; }
+function tokenChip() { return '<div class="m4-chip"' + tipAttr(T('eve.shells')) + '>' + TICKET_ICO + '<b>' + (village.shells || 0) + '</b></div>'; }   // the picture says it; the name is on the tip
 function viewPause() {
   const fight = scene === 'battle', walk = scene === 'night' || scene === 'eve';
-  const keysLine = fight ? T(PHONE ? 'pause.controlsTouch' : 'pause.controls') : walk ? T('pause.streetControls') : '';
+  const keysLine = fight ? T(PHONE ? 'pause.controlsTouch' : 'pause.controls') : walk ? T(PHONE ? 'pause.streetControlsTouch' : 'pause.streetControls') : '';
   const out = scene === 'eve' ? btn('title', T('title.back'), '') : btn('toDepot', T('title.toEve'), fight ? 'warn' : '');
   return winHtml('pausew', esc(T('pause.title')),
     (keysLine ? keyRowsHtml(keysLine) : '') +
@@ -2369,7 +2457,6 @@ function viewSettings() {
     row(T('set.shake'), seg(shake)) +
     row(T('set.fullscreen'), seg(btn('setFull', T('set.on'), full ? 'sel' : '', 'on') + btn('setFull', T('set.no'), full ? '' : 'sel', 'off'))) +
     row(T('set.guide'), settings.guideReplay ? '<span class="small">' + esc(T('set.guideOn')) + '</span>' : btn('guideAgain', T('set.guideAgain'), '')) +
-    (scene === 'title' ? row(T('title.seed'), '<input id="seedIn" type="text" placeholder="' + esc(T('title.seedHint')) + '" maxlength="24" value="' + esc(seedText) + '">') : '') +
     '<div class="m4-foot">' + (scene === 'title' ? '<div class="setwipe">' + btn('wipe', T('title.wipe'), 'warn') + '</div>' : '<span></span>') +
     '<button class="main m4-close" data-act="settingsClose">' + esc(T('ui.close')) + '<kbd>Esc</kbd></button></div>');
 }
@@ -2381,42 +2468,42 @@ function viewLose() {   // 12-26: the train stopped in the rain; the line to the
   const tipCard = tip ? C.cardById(tip) : null;
   const tipHtml = tipCard ? '<b class="losetip"' + tipAttr(T('lose.next').replace('{name}', tipCard.name).replace('{why}', Tk('lose.why', top.type))) + '>' +
     esc(T('lose.next.short').replace('{name}', tipCard.name)) + '</b>' : '';
-  const n = D.DAYS_TOTAL, x0 = 340, x1 = 940, xs = Math.round(x0 + (x1 - x0) * Math.min(run.day, n) / n);
-  return '<div class="ov uik lose4">' +
+  const n = D.DAYS_TOTAL, x0 = 340, x1 = 940, xs = Math.round(x1 - (x1 - x0) * Math.min(run.day, n) / n);   // 1-01 (83): 푸른골 left, 금고역 right
+  return'<div class="ov uik lose4">' +
     '<i class="l4-glow"></i><canvas class="l4-fx" width="1280" height="720"></canvas><i class="l4-debris"></i>' +
     '<div class="l4-top"></div><div class="l4-bottom"></div>' +
     '<h1>' + esc(T('lose.title')) + '</h1>' +
     '<div class="l4-route">' +
-    '<i class="done" style="left:' + x0 + 'px;width:' + Math.max(0, xs - 18 - x0) + 'px"></i>' +
-    '<i class="rest" style="left:' + (xs + 22) + 'px;width:' + Math.max(0, x1 - xs - 22) + 'px"></i>' +
-    '<i class="from" style="left:' + (x0 - 8) + 'px"></i><i class="to" style="left:' + (x1 - 8) + 'px"></i>' +
+    '<i class="done" style="left:' + (xs + 18) + 'px;width:' + Math.max(0, x1 - xs - 18) + 'px"></i>' +
+    '<i class="rest" style="left:' + x0 + 'px;width:' + Math.max(0, xs - 22 - x0) + 'px"></i>' +
+    '<i class="from" style="left:' + (x1 - 8) + 'px"></i><i class="to" style="left:' + (x0 - 8) + 'px"></i>' +
     '<i class="cross" style="left:' + (xs - 24) + 'px"></i>' +
     '<b class="day" style="left:' + (xs - 100) + 'px">' + run.day + esc(T('hud.day')) + '</b>' +
-    '<span class="a" style="left:' + (x0 - 60) + 'px">' + esc(T('title.village')) + '</span>' +
-    '<span class="b" style="left:' + (x1 - 110) + 'px">' + esc(T('lose.far').replace('{n}', n)) + '</span>' +
+    '<span class="a" style="left:' + (x1 - 60) + 'px">' + esc(T('title.village')) + '</span>' +
+    '<span class="b" style="left:' + (x0 - 110) + 'px">' + esc(T('lose.far').replace('{n}', n)) + '</span>' +
     '</div>' +
     '<div class="l4-why">' + (who ? '<span class="losecause">' + esc(T('lose.cause')) + ': ' + esc(who.name) + ' (' + top.pct + '%)</span>' : '') + tipHtml + '</div>' +
-    '<div class="l4-safe"' + tipAttr(T('lose.text')) + '>' + iconHtml('misc', 'seedbox') + '<span>' + esc(T('lose.text.short')) + '</span></div>' +
     '<div class="l4-go">' + btn('toFinal', T('lose.toFinal') + ' \u25b8', 'main') + '</div>' +
     '</div>';
 }
 
 function settleLineHtml(l) {
-  if (!l.amount && l.key !== 'settle.gunBroke' && !(l.key === 'settle.repair' && l.healed)) return '';   // v0.9c: a line worth nothing is not shown
+  if (!l.amount && !((l.key === 'settle.repair' || l.key === 'settle.patchKit') && l.healed)) return '';   // v0.9c: a line worth nothing is not shown
   let label = T(l.key), short = D.TEXT[l.key + '.short'] || T(l.key), note = '';
   if (l.key === 'settle.kills') { const nm = D.ENEMIES[l.type] ? D.ENEMIES[l.type].name : l.type; label += ' — ' + nm + ' ×' + l.count; short = nm + ' ×' + l.count; }
   if ((l.key === 'settle.eliteKills' || l.key === 'settle.swarmKills' || l.key === 'settle.fellAway' || l.key === 'settle.folk') && l.count) { label += ' ×' + l.count; short += ' ×' + l.count; }   // not the sack: its count is every kill and reads as that many sacks
   if (l.key === 'settle.killShare') { label += ' — ' + l.count + T('settle.count') + ' (' + l.pct + '%)'; short += ' ' + l.count + T('settle.count'); }
-  if (l.key === 'settle.gunBroke') { label = D.GUNS[l.gun].name + ' — ' + label; short = D.GUNS[l.gun].name + ' · ' + short; }
   if (l.key === 'settle.bossKill' && l.boss) label += ' — ' + Tk('boss', l.boss);
   if (l.key === 'settle.zone' && l.zone) label += ' — ' + Tk('zone', l.zone);
   if (l.key === 'settle.repair') {
     label += '\n' + T('settle.repairNote') + ' ' + l.missing + ' · ' + T('settle.repairDone') + ' ' + l.healed;
     if (l.short) { label += '\n' + T('settle.repairShort'); note = T('settle.repairShort.short'); }
   }
+  const mend = l.key === 'settle.patchKit';   // 고철이 아니라 고쳐진 내구도를 적는다
+  if (mend) label += ' — ' + T('settle.wall') + ' +' + l.healed;
   const muted = l.key === 'settle.fellAway';
-  const cls = muted || l.key === 'settle.gunBroke' ? '' : l.amount >= 0 ? 'plus' : 'minus';
-  const amt = l.key === 'settle.gunBroke' ? '' : (l.amount >= 0 ? '+' : '−') + Math.abs(l.amount);
+  const cls = muted || mend ? '' : l.amount >= 0 ? 'plus' : 'minus';
+  const amt = mend ? '+' + l.healed : (l.amount >= 0 ? '+' : '−') + Math.abs(l.amount);
   return '<div class="line"' + (muted ? ' style="opacity:0.5"' : '') + tipAttr(label === short ? '' : label) + '><span>' + lineIcon(SETTLE_ICON[l.key]) + esc(short) + (note ? '<span class="note">' + esc(note) + '</span>' : '') + '</span>' +
     '<span class="amtw">' + (cls ? iconHtml('misc', 'scrap') : '') + '<span class="' + cls + '">' + esc(amt) + '</span></span></div>';
 }
@@ -2472,11 +2559,11 @@ function nextDayPreviewHtml() {
 
 const SETTLE_ICON = { 'settle.win': 'distance', 'settle.killShare': 'kills', 'settle.swarmKills': 'kills', 'settle.kills': 'kills', 'settle.eliteKills': 'kills', 'settle.bossKill': 'kills',
   'settle.eliteDay': 'kills', 'settle.bossDay': 'kills',   // 12-24 run check (12)
-  'settle.fellAway': 'kills', 'settle.pearlKill': 'scrap', 'settle.noDamage': 'durability', 'settle.zone': 'distance', 'settle.treeRoad': 'tree', 'settle.folk': 'scrap', 'settle.repair': 'durability', 'settle.gunBroke': 'durability' };
+  'settle.fellAway': 'kills', 'settle.pearlKill': 'scrap', 'settle.noDamage': 'durability', 'settle.zone': 'distance', 'settle.treeRoad': 'tree', 'settle.folk': 'scrap', 'settle.patchKit': 'durability', 'settle.repair': 'durability' };
 function lineIcon(name) { return '<span class="lico">' + (name ? iconHtml('misc', name) : '') + '</span>'; }
 
-const SETTLE_RANK = { 'settle.win': 0, 'settle.killShare': 0.5, 'settle.gunBroke': 12, 'settle.swarmKills': 1, 'settle.kills': 2, 'settle.eliteKills': 3, 'settle.bossKill': 4, 'settle.fellAway': 5,
-  'settle.eliteDay': 6, 'settle.bossDay': 7, 'settle.pearlKill': 8, 'settle.noDamage': 9, 'settle.zone': 10, 'settle.treeRoad': 10.5, 'settle.folk': 10.7, 'settle.repair': 11 };
+const SETTLE_RANK = { 'settle.win': 0, 'settle.killShare': 0.5, 'settle.swarmKills': 1, 'settle.kills': 2, 'settle.eliteKills': 3, 'settle.bossKill': 4, 'settle.fellAway': 5,
+  'settle.eliteDay': 6, 'settle.bossDay': 7, 'settle.pearlKill': 8, 'settle.noDamage': 9, 'settle.zone': 10, 'settle.treeRoad': 10.5, 'settle.folk': 10.7, 'settle.patchKit': 10.9, 'settle.repair': 11 };
 function slotBandHtml(s) {
   let seats = '';
   for (let i = 0; i < s.slotCount; i++) {
@@ -2533,12 +2620,6 @@ function cardModeText(card) {
     return T('shop.maxed');
   }
   const m = C.buyMode(run, card);
-  if (card.kind === 'gun') {
-    if (m === 'gunSwap') return T(C.gunInfo(run).id === 'pistol' ? 'shop.gunOverShort' : 'shop.gunSwap');
-    if (m !== 'gunUp') return T('shop.maxed');
-    const g = C.gunInfo(run);
-    return g.lv < D.GUN_LIFE.levelMax ? T('shop.gunUp').replace('{n}', g.lv + 1) : T('shop.gunFull');
-  }
   if (m === 'equip') return T('equip.newSlot');
   if (m === 'levelUp') {
     const e = C.slotOf(run, card.id);
@@ -2548,30 +2629,35 @@ function cardModeText(card) {
   return T('equip.maxLv');
 }
 
-function gunCardLv(card) {
-  const g = C.gunInfo(run);
-  if (g.id !== card.gun) return 1;
-  return C.shopSold(run, card.id) ? g.lv : Math.min(D.GUN_LIFE.levelMax, g.lv + 1);
+const upArt = {};
+function upArtOf(id, up) {
+  const K = KIT.guns[id];
+  if (!K || !up) return null;
+  const file = id + '_u' + up, a = upArt[file] || (upArt[file] = { icon: '', held: '', askedIcon: false, askedHeld: false });
+  if (!a.askedIcon && artUiOn) {
+    a.askedIcon = true;
+    const nm = 'icons/gun_' + file;
+    hubImgOnce('assets/' + nm + '.png').then(function (im) { if (!im) return; D.ART.dense[nm] = 2; a.icon = nm; renderUI(); });
+  }
+  const look = KIT.lookOf(id), p = a.askedHeld ? null : drivenSet(K.hero, look);   // null until the people pictures are in
+  if (p) {
+    a.askedHeld = true;
+    loadGunUp('assets/small/', K.hero, p, look, file, '?v=pose4').then(function (key) { if (key) { a.held = key; smallRulePoints(); } });
+  }
+  return a;
 }
-function gunPicHtml(gun) {
+function upIcon(id, up) { const a = upArtOf(id, up); return a ? a.icon : ''; }
+function heldKey(b, base) {
+  const a = base === KIT.lookOf(b.hero.gun) ? upArtOf(b.hero.gun, b.gunUp) : null;
+  return a && a.held && heroSmall(a.held) ? a.held : base;
+}
+function gunPicHtml(gun, own) {
   const icon = D.ART.gunIcon[gun], nm = icon || D.ART.armOf[gun];
-  if (!artUiOn || !nm) return '';
-  return '<i class="ic gunpic" style="width:96px;height:40px;background-image:' + cssPic(D, nm) + ';background-position:' + (icon ? '50%' : '0') + ' 50%"></i>';
+  const pic = own || nm;   // own = 강화 그림(있을 때만)
+  if (!artUiOn || !pic) return '';
+  return '<i class="ic gunpic" style="width:96px;height:40px;background-image:' + cssPic(D, pic) + ';background-position:' + (own || icon ? '50%' : '0') + ' 50%"></i>';
 }
 function nb(t) { return String(t).replace(/ /g, '\u00a0'); }
-function gunCardHtml(card, oneLine) {   // oneLine: a phone's wide card, where the life fits after the damage and saves a row
-  const lv = gunCardLv(card);
-  const next = Object.assign({}, run.hero, { gun: card.gun, guns: [card.gun], lv: lv });
-  const a = C.heroGun(run, tune);
-  const b = C.heroGun(Object.assign({}, run, { hero: next }), tune);
-  const dmg = function (g) { return Math.round(g.dmg) + (g.pellets > 1 ? '×' + g.pellets : ''); };
-  let line = nb(T('shop.gunDmg') + ' ' + dmg(a) + ' → ' + dmg(b));
-  const pierce = a.pierce !== b.pierce ? nb(T('shop.gunPierce') + ' ' + a.pierce + ' → ' + b.pierce) : '';
-  const tip = tipAttr(T('shop.gunLife').replace('{n}', C.gunDays(run))), life = T('shop.gunLifeShort').replace('{n}', C.gunDays(run));
-  const rows = pierce ? [line, pierce + ' · ' + nb(life)] : oneLine ? [line + ' · ' + nb(life)] : [line, life];
-  return rows.map(function (t, i) { return '<div class="own"' + (i === rows.length - 1 ? tip : '') + '>' + esc(t) + '</div>'; }).join('');
-}
-
 function priceBtn(actName, arg, lead, price, tail, cls, disabled) {
   return '<button data-act="' + actName + '"' + (arg !== undefined ? ' data-arg="' + esc(arg) + '"' : '') +
     (cls ? ' class="' + cls + '"' : '') + (disabled ? ' disabled' : '') + '>' + esc(lead) + ' <b class="amt">' + price + '</b>' + (tail ? ' · ' + esc(tail) : '') + '</button>';
@@ -2596,36 +2682,47 @@ function shopWhoHtml(who) {   // a person on a ticket: the whole bust cell at FA
   return '<div class="bust" style="--fy:' + (b.face[1] + b.face[3] / 2) * k + 'px;width:' + w + 'px;height:' + w + 'px;margin-left:' + (-w / 2) + 'px;background:url(' + b.img.src + ') ' + (-b.sx * k) + 'px ' + (-b.sy * k) + 'px/' + b.img.width * k + 'px ' + b.img.height * k + 'px no-repeat"></div>';
 }
 function shopPicHtml(c) {
-  if (c.kind === 'gun') return gunPicHtml(c.gun);   // ui.css doubles it
   if (c.kind === 'companion') return shopWhoHtml(D.COMP_WHO[c.comp]) || faceThumb(D.COMP_WHO[c.comp], 80);   // a companion type (sniper, gunner) is not a portrait's name
   const t = artUiOn && GEAR_THUMB_IDS.indexOf(c.id) >= 0 ? gearThumb(c.id, true) : null;
   if (t) return '<i class="ic" style="width:' + t.w + 'px;height:' + t.h + 'px;background:url(' + t.url + ') center/' + t.w + 'px ' + t.h + 'px no-repeat"></i>';
   const small = iconHtml('card', c.id);
   return small ? '<span class="x2">' + small + '</span>' : '';
 }
-function shopCardHtml(shop, id, place, oneLine) {
+function shopCardHtml(shop, id, place) {
   const c = C.cardById(id);
   const col = D.RARITY[c.rarity].color;
   const sold = C.shopSold(run, id);
   const own = c.kind === 'companion' ? null : C.slotOf(run, id);
-  const lvShown = c.kind === 'gun' ? gunCardLv(c) : (own ? own.lv : 1);
+  const lvShown = own ? own.lv : 1;
   const price = C.cardPrice(run, c);
   const can = !sold && (run.money >= price || C.buyMode(run, c) === 'replace');
   const short = !sold && !can;
   const mode = sold ? shopNotes[id] : cardModeText(c);
-  const warn = !sold && c.kind === 'gun' && mode === T('shop.gunSwap');
   return '<div class="tk k-' + c.kind + (sold ? ' sold' : '') + '" data-card="' + id + '" style="' + place + '">' +
     '<div class="pic">' + shopPicHtml(c) + '</div>' +
     '<div class="info"><div class="name">' + esc(c.name) + '</div>' +
     '<div class="about"><i class="pill" style="background:' + col + '">' + esc(D.RARITY[c.rarity].name) + ' · ' + esc(T('equip.lv')) + lvShown + '</i>' +
     '<span class="desc"' + tipAttr(cardDesc(c, lvShown)) + '>' + esc(cardDesc(c, lvShown, D.TEXT['card.' + id + '.short'])) + '</span></div>' +
-    pairLineHtml(id, run, true) + partLineHtml(c) +
-    (c.kind === 'gun' && !sold ? gunCardHtml(c, oneLine) : '') +
+    pairLineHtml(id, run, true) +
     (own ? '<div class="own">' + esc(T('equip.have')) + ' ' + esc(T('equip.lv')) + own.lv + '</div>' : '') +
-    (mode ? '<div class="mode' + (warn ? ' warn' : '') + '"' + tipAttr(mode === T('shop.gunOverShort') ? T('shop.gunOverPistol') : '') + '>' + esc(mode.replace(/\S+ → \S+/, nb)) + '</div>' : '') +   // "Lv2 → 3" never breaks apart
+    (mode ? '<div class="mode">' + esc(mode.replace(/\S+ → \S+/, nb)) + '</div>' : '') +   // "Lv2 → 3" never breaks apart
     '</div><div class="tk-foot">' +
     (sold ? '<div class="done">' + esc(T('shop.soldOut')) + '</div>'
       : shopBtn('buy', id, short ? T('shop.lack').replace('{n}', price - run.money) : T('shop.buy'), price, can ? 'main' : short ? 'lack' : '', !can)) +
+    '</div></div>';
+}
+function passiveCardHtml(shop, place) {
+  const id = shop.passive, price = D.SHOP.passivePrice;
+  const sold = shop.passiveSold === true || C.hasCharm(run, id), can = !sold && run.money >= price;
+  const pic = iconHtml('charm', id);
+  return '<div class="tk k-passive' + (sold ? ' sold' : '') + '" data-passive="' + id + '" style="' + place + '">' +
+    '<div class="pic">' + famRingHtml(id, pic ? '<span class="x2">' + pic + '</span>' : '') + '</div>' +
+    '<div class="info"><div class="name">' + esc(Tk('charm', id)) + '</div>' +
+    '<div class="about"><i class="pill" style="background:#e9e2cf">' + esc(T('shop.passive')) + '</i>' +
+    '<span class="desc">' + esc(charmDesc(id)) + '</span></div>' + famLineHtml(id) +
+    '</div><div class="tk-foot">' +
+    (sold ? '<div class="done">' + esc(T('shop.soldOut')) + '</div>'
+      : shopBtn('buyPassive', id, can ? T('shop.buy') : T('shop.lack').replace('{n}', price - run.money), price, can ? 'main' : 'lack', !can)) +
     '</div></div>';
 }
 function repairBtnHtml() {
@@ -2636,8 +2733,13 @@ function repairBtnHtml() {
 function seatCol(seat, name, none) {
   return '<div class="sp-col">' + seat + '<span class="sp-nm' + (none ? ' none' : '') + '">' + esc(name) + '</span></div>';
 }
+function myGunHtml() {
+  const g = C.gunInfo(run), up = run.hero.up;
+  return '<div class="mygun" id="shopGun">' + gunPicHtml(g.id, upIcon(g.id, up)) +
+    '<div class="txt"><span class="s">' + esc(T('shop.myGun')) + '</span><b>' + esc(KIT.gunName(g.id, up)) + '</b></div></div>';
+}
 function trainBandHtml(phone) {
-  let h = '<div class="train"><div class="group"><span class="s">' + esc(T('equip.title')) + ' ' + run.equip.length + '/' + run.slotCount + '</span><div class="seats" id="shopSlots">';
+  let h = '<div class="train' + (run.slotCount > 5 ? ' six' : '') + '">' + myGunHtml() + '<div class="group"><span class="s">' + esc(T('equip.title')) + ' ' + run.equip.length + '/' + run.slotCount + '</span><div class="seats" id="shopSlots">';
   for (let i = 0; i < run.slotCount; i++) {
     const e = run.equip[i];
     if (!e) {
@@ -2657,11 +2759,6 @@ function trainBandHtml(phone) {
     h += seatCol('<div class="seat" title="' + esc(who) + '">' + faceThumb(D.COMP_WHO[m.type], 48) + '<i class="lv">' + esc(T('equip.lv')) + m.level + '</i></div>', who.split(' ')[0]);
   }
   h += '</div></div>';
-  if (run.charms && run.charms.length) {
-    const all = run.charms, few = all.slice(0, D.SHOP.charmNames), more = all.length - few.length;
-    const tip = all.map(function (id) { return Tk('charm', id) + (D.CHARMS[id] ? ' \u00b7 ' + D.CHARMS[id].desc : ''); }).join('\n');
-    h += '<div class="group charms"' + tipAttr(tip) + '><span class="s">' + esc(T('hud.charms')) + ' ' + all.length + '</span><span class="s">' + esc(charmNames(few)) + (more > 0 ? ' ' + esc(T('night.charmsMore').replace('{n}', more)) : '') + '</span></div>';
-  }
   const max = C.wallMax(run, tune);
   const wallrow = '<div class="wallrow"><span class="s">' + esc(T('hud.wall')) + ' ' + run.wall.hp + '/' + max + '</span>' + meterHtml(run.wall.hp / max) + '</div>';
   if (phone) return h + wallrow + '</div>';   // the repair button stands in the row of large buttons below
@@ -2674,17 +2771,18 @@ function viewShop() {
   const odds = C.rarityOdds(run).map(function (o) {
     return '<span style="color:' + D.RARITY[o.rarity].color + '">' + esc(o.name) + ' ' + o.pct + '%</span>';
   }).join(' · ');
-  const n = shop.cards.length, pitch = n > 3 ? 308 : 410, x0 = Math.round((1280 - (pitch * n + 80)) / 2);
+  const n = shop.cards.length + (shop.passive ? 1 : 0), pitch = n > 4 ? 240 : n > 3 ? 308 : 410, x0 = Math.round((1280 - (pitch * n + 80)) / 2);
   const per = '((var(--shop-w, 1280px) - 52px) / ' + Math.max(n, 3) + ')';
   const place = function (i) {
     return PHONE ? 'left:calc(var(--shop-w, 1280px) / 2 - ' + per + ' * ' + (n / 2 - i) + ' - 26px);width:calc(' + per + ' + 52px)'
       : 'left:' + (x0 + i * pitch) + 'px;width:' + (pitch + 80) + 'px';
   };
-  const sold = shop.cards.filter(function (id) { return C.shopSold(run, id); });
-  let h = '<div class="ov uik' + (PHONE ? ' sp-over' : '') + '"><div class="panel uik-screen shop4' + (n > 3 ? ' n4' : '') + (PHONE ? ' phone' : '') + '">';
-  h += '<div class="tk-row' + (n && sold.length === n ? ' closed' : '') + '">';
+  const sold = shop.cards.filter(function (id) { return C.shopSold(run, id); }).length + (shop.passive && (shop.passiveSold || C.hasCharm(run, shop.passive)) ? 1 : 0);
+  let h = '<div class="ov uik' + (PHONE ? ' sp-over' : '') + '"><div class="panel uik-screen shop4' + (n > 3 ? ' n4' : '') + (n > 4 ? ' n5' : '') + (PHONE ? ' phone' : '') + '">';
+  h += '<div class="tk-row' + (n && sold === n ? ' closed' : '') + '">';
   if (!n) h += '<div class="sp-none">' + esc(T('shop.empty')) + '</div>';
-  shop.cards.forEach(function (id, i) { h += shopCardHtml(shop, id, place(i), PHONE && n < 4); });
+  shop.cards.forEach(function (id, i) { h += shopCardHtml(shop, id, place(i)); });
+  if (shop.passive) h += passiveCardHtml(shop, place(shop.cards.length));
   h += '</div>';
   h += '<h1 class="sp-title">' + esc(T('shop.title')) + '<span>' + esc(run.day + T('shop.night') + ' · ' + T('shop.rule')) + '</span></h1>';
   h += '<div class="sp-wallet">' + (lastSettle ? '<div class="gain"><span>' + esc(T('settle.gain.short')) + '</span><b>' + signed(gainOf(lastSettle)) + '</b></div>' : '') +
@@ -2701,6 +2799,9 @@ function viewShop() {
   return h + '</div></div></div>';
 }
 
+function gearDoes(c, lv) {
+  return c ? '<span class="does">' + esc(cardDesc(c, lv, D.TEXT['card.' + c.id + '.short'])) + '</span>' : '';
+}
 function viewReplace() {
   const card = C.cardById(pendingReplace);
   const coin = iconHtml('misc', 'scrap');
@@ -2715,17 +2816,17 @@ function viewReplace() {
   } else {
     run.equip.forEach(function (e, i) {
       const c = C.cardById(e.id);
-      cards += '<button data-act="replace" data-arg="' + i + '" class="v5-gear"><span class="pic">' + iconHtml('card', e.id) + '</span><span class="nm">' + esc(c ? c.name : e.id) + '</span>' +
-        '<span class="lv">' + esc(T('equip.lv')) + e.lv + '</span><span class="rl">' + esc(T('equip.refund')) + '</span><span class="ref">' + coin + '<b>+' + C.refundOf(e) + '</b></span>' +
+      cards += '<button data-act="replace" data-arg="' + i + '" class="v5-gear"><span class="pic">' + (c ? shopPicHtml(c) : '') + '</span><span class="nm">' + esc(c ? c.name : e.id) + '</span>' +
+        '<span class="lv">' + esc(T('equip.lv')) + e.lv + '</span>' + gearDoes(c, e.lv) + '<span class="ref"><span class="rl">' + esc(T('equip.refund')) + '</span>' + coin + '<b>+' + C.refundOf(e) + '</b></span>' +
         '<span class="go">' + esc(T('equip.swapThis')) + '</span></button>';
     });
   }
   const n = isComp ? run.comps.length : run.equip.length;
-  let h = '<div class="ov uik v5 v5-replace"' + (isComp ? '' : ' id="replaceWin"') + '><div class="panel uik-screen v5p">' +
+  let h = '<div class="ov uik v5 v5-replace' + (PHONE ? ' ph' : '') + '"' + (isComp ? '' : ' id="replaceWin"') + '><div class="panel uik-screen v5p">' +
     v5Head(isComp ? T('replace.swapTitle') : T('equip.swapTitle'), '', '<span>' + esc(T('settle.total')) + '</span>' + coin + '<b>' + run.money + '</b>', isComp ? T('replace.title') : T('equip.replaceTitle')) +
     '<div class="v5-new"><span class="cap">' + esc(T(isComp ? 'replace.newItem' : 'equip.newItem')) + '</span>' +
-    '<span class="pic">' + (card ? (isComp ? faceThumb(D.COMP_WHO[card.comp], 144) : iconHtml('card', card.id)) : '') + '</span>' +
-    '<span class="nm">' + esc(card ? card.name : '') + '</span>' +
+    '<span class="pic">' + (card ? (isComp ? faceThumb(D.COMP_WHO[card.comp], 144) : shopPicHtml(card)) : '') + '</span>' +
+    '<span class="nm">' + esc(card ? card.name : '') + '</span>' + (isComp ? '' : gearDoes(card, 1)) +
     (price === null ? '' : '<span class="pr">' + coin + '<b>' + price + '</b></span>') + '</div>' +
     '<div class="v5-swap">⇄</div>' +
     '<div class="v5-gears' + (n > 4 ? ' many' : '') + '">' + cards + '</div>' +
@@ -2734,18 +2835,45 @@ function viewReplace() {
   return h + '</div></div>';
 }
 
+function famOf(id) { const c = D.CHARMS[id]; return c && D.FAMILIES[c.fam] ? c.fam : null; }
+function famCount(fam) { return Math.min(D.FAMILY_NEED, KIT.familyCount(run.charms)[fam] || 0); }
+function famRingHtml(id, pic) {
+  const fam = famOf(id); if (!fam) return pic;
+  return '<span class="famring" style="--fc:' + D.FAMILIES[fam].color + ';--fa:' + Math.round(famCount(fam) * 360 / D.FAMILY_NEED) + 'deg">' + pic + '</span>';
+}
+function famLineHtml(id) {
+  const fam = famOf(id); if (!fam) return '';
+  return '<div class="famline" style="color:' + D.FAMILIES[fam].color + '">' + esc(D.FAMILIES[fam].name + ' ' + famCount(fam) + '/' + D.FAMILY_NEED) + '</div>';
+}
+function famChipsHtml(list) {
+  const n = KIT.familyCount(list);
+  return D.FAMILY_ORDER.filter(function (f) { return n[f]; }).map(function (f) {
+    const names = list.filter(function (id) { return famOf(id) === f; });
+    return '<i class="famchip" style="--fc:' + D.FAMILIES[f].color + '"' + tipAttr(charmNames(names)) + '>' + esc(D.FAMILIES[f].name + ' ' + Math.min(n[f], D.FAMILY_NEED) + '/' + D.FAMILY_NEED) + '</i>';
+  }).join('');
+}
+
+function lootCardHtml(kind, id) {
+  let pic = iconHtml('charm', id), name = '', desc = '', more = '';
+  if (kind === 'gun') {
+    const K = KIT.guns[id];
+    pic = gunPicHtml(id); name = D.GUNS[id].name; desc = K.desc;
+    more = '<div class="desc"' + tipAttr(K.ups.map(function (u) { return u.name + ': ' + u.desc; }).join('\n')) + '>' +
+      esc(T('charm.gun.ups').replace('{day}', D.LOOT.upDay) + ' ' + K.ups.map(function (u) { return u.name; }).join(' · ')) + '</div>';
+  } else if (kind === 'up') {
+    const n = id === 'up2' ? 2 : 1, u = KIT.guns[run.hero.gun].ups[n - 1];
+    pic = gunPicHtml(run.hero.gun, upIcon(run.hero.gun, n)); name = u.name; desc = u.desc;
+  } else { name = Tk('charm', id); desc = charmDesc(id); pic = famRingHtml(id, pic); more = famLineHtml(id); }
+  return '<div class="charmcard"><div class="chpic">' + pic + '</div><div class="name">' + esc(name) + '</div><div class="desc">' + esc(desc) + '</div>' +
+    more + btn('charm', T('charm.pick'), '', id) + '</div>';
+}
 function viewCharm() {
+  const kind = C.lootKind(run), head = kind === 'gun' ? 'charm.gun.' : kind === 'up' ? 'charm.up.' : 'charm.';
   let h = '<div class="ov uik v5 v5-charm"><div class="panel uik-screen v5p">' +
-    v5Head(T('hud.charms'), '', '', T('charm.title'));
+    v5Head(T('hud.charms'), '', '', T(head + 'title'));
   if (charmChoices.length) h += '<div class="v5-one">' + esc(T('charm.one')) + '</div>';
   h += '<div class="v5-picks">';
-  for (const id of charmChoices) {
-    h += '<div class="charmcard">' +
-      '<div class="chpic">' + iconHtml('charm', id) + '</div>' +
-      '<div class="name">' + esc(Tk('charm', id)) + '</div>' +
-      '<div class="desc">' + esc(Tk('charm', id + '.desc')) + '</div>' +
-      btn('charm', T('charm.pick'), '', id) + '</div>';
-  }
+  for (const id of charmChoices) h += lootCardHtml(kind, id);
   h += '</div>';
   if (!charmChoices.length) {
     const label = C.afterCharm(run) === 'night' ? T('charm.toNight') : T('settle.toShop');
@@ -2753,9 +2881,7 @@ function viewCharm() {
   }
   h += '<div class="msg">' + esc(charmMsg) + '</div>';
   const have = run.charms || [];
-  let dots = '';
-  for (let i = 0; i < Math.max(3, have.length); i++) dots += have[i] ? '<i class="on"' + tipAttr(Tk('charm', have[i])) + '>' + iconHtml('charm', have[i]) + '</i>' : '<i></i>';
-  h += '<div class="v5-floor"><span class="owned"' + tipAttr(charmNames(have)) + '><span>' + esc(T('charm.have')) + '</span>' + dots + '</span><span class="note">' + esc(T('charm.sub')) + '</span></div>';
+  h += '<div class="v5-floor"><span class="owned"><span>' + esc(T('charm.have') + ' ' + have.length) + '</span>' + famChipsHtml(have) + '</span><span class="note">' + esc(T(head + 'sub')) + '</span></div>';
   return h + '</div></div>';
 }
 
@@ -2778,10 +2904,7 @@ function nsTileText(id) {
   if (id === 'fire') return [esc(T(fireable().length ? 'night.tile.fire' : run.comps.length ? 'night.tile.compMax' : 'night.tile.noComp')), Tk('night', 'fire.talk'), T('night.tip.fire')];
   if (id === 'farm') return [esc(p('night.tile.farm', farmScrap())), T('night.farm.harvest.scrap'), p('night.tip.farm', farmScrap())];
   if (id === 'sail') return [nsHp(run.wall.hp, C.wallMax(run, tune), 0), Tk('fac', 'sail'), T('night.tip.sail')];
-  if (id === 'workshop') {
-    const g = C.gunInfo(run);
-    return [esc(g.life === null ? T('night.tile.pistol') : p('night.tile.gun', g.life)), Tk('night', 'workshop.tune'), T('night.tip.workshop')];
-  }
+  if (id === 'workshop') return [esc(T('night.tile.workshop')), Tk('night', 'workshop.swap'), T('night.tip.workshop')];
   return [esc(p('night.tile.yard', pct(C.heroChargeCut(Math.max(1, (run.fac && run.fac.yard) || 0), run.heroId)))),Tk('night', 'yard.charge'), D.TEXT['night.yard.charge.short']];
 }
 function nsTile(id, i) {
@@ -2799,26 +2922,39 @@ function nsTile(id, i) {
   }
   return h + '</button>';
 }
-function nsChip(word, count, lines) {
-  return '<span class="nchip"' + tipAttr(lines.length ? lines.join('\n') : T('night.none')) + '>' + esc(word) + ' <b>' + count + '</b></span>';
+function nsPanel() {
+  const st = C.stationNow(run), max = C.wallMax(run, tune);
+  const row = function (cls, label, body) { return '<div class="sb-row ' + cls + '"><span class="k">' + esc(label) + '</span>' + body + '</div>'; };
+  let h = '<div class="sbox"><div class="sb-head"' + tipAttr(T('night.title')) + '><b>' + esc(st ? Tk('station', st) : T('night.title')) + '</b><span>' +
+    run.day + esc(T('hud.day')) + ' / ' + D.DAYS_TOTAL + esc(T('hud.ofDays')) + '</span></div>';
+  h += row('wall', T('hud.wall'), '<span class="gl"><i style="width:' + Math.round(clamp(run.wall.hp / max, 0, 1) * 100) + '%"></i></span><b>' + run.wall.hp + ' / ' + max + '</b>');
+  let seats = '';
+  for (let i = 0; i < run.slotCount; i++) {
+    const e = run.equip[i], c = e && C.cardById(e.id), name = c ? c.name : e ? e.id : '';
+    seats += e ? '<span class="seat"' + tipAttr(name + ' ' + T('equip.lv') + e.lv) + '>' + (iconHtml('card', e.id) || esc(name.slice(0, 2))) + '<em>' + e.lv + '</em></span>'
+      : '<span class="seat empty"' + tipAttr(T('equip.empty')) + '></span>';
+  }
+  h += row('gear' + (run.slotCount > 4 ? ' many' : ''), T('night.gearShort'), seats);
+  let mates = '';
+  for (const c of run.comps) mates += '<span class="mate">' + faceThumb(D.COMP_WHO[c.type], 34) + '<b>' + esc(D.COMPANIONS[c.type].name.split(' ')[0] + ' ' + T('shop.level') + c.level) + '</b></span>';
+  h += row('comp', T('night.compShort'), mates || '<span class="none">' + esc(T('night.none')) + '</span>');
+  const charms = run.charms || [], folk = run.villagers || 0;
+  if (charms.length || folk) {
+    h += '<div class="sb-row more">';
+    if (charms.length) h += '<span class="chm"' + tipAttr(charms.map(function (id) { return Tk('charm', id) + (D.CHARMS[id] ? ' · ' + D.CHARMS[id].desc : ''); }).join('\n')) + '><span class="k">' +
+      esc(T('night.charmShort')) + ' ' + charms.length + '</span><span class="names">' + esc(charmNames(charms)) + '</span></span>';
+    if (folk) h += '<span class="folk"' + tipAttr(T('night.villagers') + ' ' + folk + '\n' + T('night.folkPay').replace('{n}', D.GUESTS.raft.pay * folk)) + '>' + esc(T('night.folkShort')) + ' ' + folk + '</span>';
+    h += '</div>';
+  }
+  return h + '</div>';
 }
 function nsTopBar() {
-  const total = D.DAYS_TOTAL, day = clamp(run.day, 0, total), st = C.stationNow(run);
+  const total = D.DAYS_TOTAL, day = clamp(run.day, 0, total);
   const at = function (d) { return Math.round(d / total * 1000) / 10 + '%'; };
-  let h = '<div class="vsign"' + tipAttr(T('night.title') + (st ? ' · ' + Tk('station', st) : '')) + '>' + run.day + esc(T('hud.day')) + '</div>';
-  h += '<div class="vline"><em>' + esc(T('eve.mapStart')) + '</em><span class="vrail"><i class="done" style="width:' + at(day) + '"></i>';
+  let h = nsPanel() + '<div class="vline"><em>' + esc(T('eve.mapStart')) + '</em><span class="vrail"><i class="done" style="width:' + at(day) + '"></i>';
   for (const d of [0].concat(D.STATION_STOPS, [total])) h += '<i class="stop' + (d < day ? ' past' : '') + '" style="left:' + at(d) + '"></i>';
   h += '<i class="vtrain" style="left:' + at(day) + '"><i></i></i></span><em>' + esc(T('eve.mapEnd')) + '</em></div>';
   h += '<div class="vwallet"><span>' + esc(T('hud.money')) + '</span>' + iconHtml('misc', 'scrap') + '<b>' + run.money + '</b></div>';
-  const gear = [], charms = [], comps = [];
-  for (let i = 0; i < run.slotCount; i++) {
-    const e = run.equip[i], c = e && C.cardById(e.id);
-    gear.push(e ? (c ? c.name : e.id) + ' ' + T('equip.lv') + e.lv : T('equip.empty'));
-  }
-  for (const id of run.charms || []) charms.push(Tk('charm', id) + (D.CHARMS[id] ? ' · ' + D.CHARMS[id].desc : ''));
-  for (const c of run.comps) comps.push(D.COMPANIONS[c.type].name + ' ' + T('shop.level') + c.level);
-  h += '<div class="nchips">' + nsChip(T('night.gearShort'), run.equip.filter(Boolean).length, gear) + nsChip(T('night.charmShort'), charms.length, charms) +
-    nsChip(T('night.compShort'), comps.length, comps) + (run.villagers ? nsChip(T('night.folkShort'), run.villagers, [T('night.villagers') + ' ' + run.villagers, T('night.folkPay').replace('{n}', D.GUESTS.raft.pay * run.villagers)]) : '') + '</div>';
   return h;
 }
 function nsCards() {
@@ -2989,16 +3125,14 @@ function viewFac() {
       { act: 'nightAct', arg: 'sail|max', name: T('night.op.max'), line: fill('night.op.maxHp', H.max.maxAdd), off: !act('max').enabled, tip: Tk('night', 'sail.max.desc') },
     ]);
   } else if (id === 'workshop') {
-    const g = C.gunInfo(run), a = act('tune');
-    const now = fill('night.sub.gun', g.lv).replace('{gun}', D.GUNS[g.id].name);
-    o.w = 440;
-    o.sub = '<div class="gunnow">' + gunPicHtml(g.id) + '<div>' + nsSub(now, 'gunname') + (why || nsSub(g.life === null ? T('night.tile.pistol') : fill('night.sub.left', g.life), 'gunlife')) + '</div></div>';
-    o.body = nsOps(Object.keys(D.FACILITIES.workshop.acts.tune.opts).map(function (k) {
-      const life = k === 'life';
-      const no = life ? (g.life === null || g.life >= g.max) : g.lv >= D.GUN_LIFE.levelMax;
-      const line = no ? fill(life ? (g.life === null ? 'night.workshop.whyPistol' : 'night.workshop.whyFull') : 'night.workshop.whyMax', D.GUN_LIFE.levelMax)
-        : T(life ? 'night.workshop.afterLife' : 'night.workshop.afterLevel').replace('{a}', life ? g.life : g.lv).replace('{b}', life ? g.max : g.lv + 1);
-      return { act: 'nightAct', arg: 'workshop|tune|' + k, name: T(life ? 'night.op.life' : 'night.op.level'), line: line, off: !a.enabled || no, tip: Tk('night', 'workshop.tune.' + k) };
+    const a = act('swap'), give = run.charms.indexOf(swapGive) >= 0 ? swapGive : null;
+    o.w = 820;
+    o.cls = 'swap';
+    o.sub = why || nsSub(T(give ? 'night.swap.take' : 'night.swap.give'));
+    if (a.enabled) o.body = '<div class="swhave">' + run.charms.map(function (c) {
+      return '<button class="swchip' + (c === give ? ' on' : '') + '" data-act="swapGive" data-arg="' + c + '"' + tipAttr(Tk('charm', c + '.desc')) + '>' + iconHtml('charm', c) + '<span>' + esc(Tk('charm', c)) + '</span></button>';
+    }).join('') + '</div>' + nsOps(C.swapOffer(run).map(function (c) {
+      return { act: 'nightAct', arg: 'workshop|swap|' + give + ',' + c, name: Tk('charm', c), line: Tk('charm', c + '.desc').replace(/\n/g, ' '), off: !give };
     }));
   } else if (id === 'yard') {   // 충전칸: one button, the number is what this level cuts off the skill's recharge
     one('charge', Tk('night', 'yard.charge'), fill('night.op.charge', pct(C.heroChargeCut(Math.max(1, lv), run.heroId))), fill('night.sub.days', D.SEG_DAYS));
@@ -3132,13 +3266,23 @@ function routeStrip(v) {
   }
   return h;
 }
+function routeBarHtml(L) {
+  const first = L.days[0], last = L.days[L.days.length - 1];
+  let h = '<div class="rband" style="' + routeAtPx({ x: first.x, y: first.y, w: last.x + last.w - first.x, h: first.h }) + '"></div>';
+  const unit = (last.x + last.w - first.x) / L.days.length, bosses = L.days.filter(function (d) { return d.boss; }).length;
+  let x = first.x;
+  for (const d of L.days) {
+    const w = !PHONE || !bosses ? d.w : unit * (d.boss ? 1.2 : (L.days.length - 1.2 * bosses) / (L.days.length - bosses));
+    h += '<div class="rday ' + d.cls + (d.boss ? ' boss' : '') + '" style="' + routeAtPx({ x: x, y: d.y, w: w, h: d.h }) + '"><b>' + esc(d.span) + ' <span>' + esc(d.tag) + '</span></b>' +
+      '<em>' + '<i></i>'.repeat(D.SEG_DAYS) + '</em></div>';
+    x += w;
+  }
+  return h;
+}
 function viewRoute() {
   const v = routeView, m = v.m, L = window.I4ROUTEMAP.layout(m, v.sel, T);
   let h = '<div class="rmap' + (v.sel ? '' : ' waiting') + '">';
-  for (const d of L.days) {
-    h += '<div class="rday ' + d.cls + (d.boss ? ' boss' : '') + '" style="' + routeAtPx(d) + '">' + (d.boss ? '<i class="' + d.boss + '"></i>' : '') +
-      '<div><b>' + esc(d.top) + '</b><u>' + esc(d.under) + '</u></div></div>';
-  }
+  h += routeBarHtml(L);
   for (const r of L.small) h += '<div class="rland z-' + r.zone + '" style="' + routeAtPx(r) + '">' + esc(r.text) + '</div>';
   for (const r of L.ribbons) h += '<div class="rrib z-' + r.zone + '" data-act="routePick" data-arg="' + r.id + '"' + tipAttr(Tk('zone', r.zone + '.desc')) + ' style="' + routeAtPx(r) + '">' + esc(r.text) + '</div>';
   for (const n of L.nodes) {
@@ -3148,36 +3292,28 @@ function viewRoute() {
     if (n.label) h += '<div class="rname ' + n.cls + '"' + at + routeAtPx(n.label) + '">' + esc(n.label.text) + '</div>';
   }
   const id = v.run.heroId;
-  h += '<div class="rpin ' + L.pin.side + '" style="' + routeAtPx(L.pin) + '">' + faceThumb(id, 48) + '<s></s></div>';
+  h += '<div class="rpin" style="' + routeAtPx(L.pin) + '">' + faceThumb(id, 44) + '<s></s></div>';
   h += '<div class="rlegend" style="left:' + L.legend.x + 'px;top:' + L.legend.y + 'px">' + L.legend.text.map(function (s, i) {
     return '<span><i class="' + ['past', 'sel', 'can'][i] + '"></i>' + esc(s) + '</span>';
   }).join('') + '</div>';
   h += '<div class="rstrip" style="' + routeAtPx(L.strip) + '">' + routeStrip(v) + '</div>';
   const to = v.sel ? '<span>' + esc(routeTo(v.sel === m.goal ? T('eve.mapEnd') : Tk('station', m.nodes[v.sel].station))) + '</span>' : '';
   h += '<div class="uik">' + btn('closeOv', T('night.go.back'), 'rback') +
-    '<button class="main rgo" data-act="routeGo"' + (v.sel ? '' : ' disabled') + '><b>' + esc(T('night.depart')) + '</b>' + to + '</button></div>';
+    '<button class="main rgo" data-act="routeGo"' + (v.sel ? '' : ' disabled') + '><b>' + esc(v.sel ? T('route.goDays').replace('{n}', D.SEG_DAYS) : T('night.depart')) + '</b>' + to + '</button></div>';
   return h + '</div>';
 }
 
-function treeMapHtml(td, from, compact) {
-  const total = D.TREE.max;
-  let h = '<div class="tmap' + (compact ? ' compact' : '') + '"><div class="tmapRow"><span class="tiny">' + esc(T('eve.mapStart')) + '</span><div class="tcells">';
-  for (let d = 1; d <= total; d++) {
-    const green = d > total - td;
-    const isNew = from !== undefined && green && d <= total - from;
-    h += '<i class="tc' + (green ? ' g' : '') + (D.STATION_STOPS.indexOf(d) >= 0 ? ' st' : '') + (isNew ? ' new' : '') + '"></i>';
-  }
-  h += '</div><span class="tiny">' + esc(T('eve.mapEnd')) + '</span></div>';
+function treeMapHtml(td, from, arrived) {
+  const max = D.TREE.max, pc = function (n) { return Math.round(n / max * 1000) / 10; };
   const nu = C.nextUnlock(td);
-  const nextFull = nu ? T('eve.treeNext') + ': ' + T('eve.treeOf') + ' ' + nu.at + T('eve.treeDay') + ' — ' + nu.keys.map(function (k) { return T(k); }).join(', ') : T('eve.treeAll');
-  const sent = T('eve.delivered') + ' ' + (village.delivered || 0);
-  if (compact) {   // the result window: how far the road reaches and when the next thing opens; the rest under the mouse
-    return h + '<div class="small"' + tipAttr(nextFull + '\n' + sent) + '>' + esc(T('eve.treeOf') + ' ' + td + ' / ' + total + T('eve.treeDay') +
-      (nu ? ' · ' + T('eve.treeNext.short') + ' ' + nu.at + T('eve.treeDay') : ' · ' + T('eve.treeAll'))) + '</div></div>';
+  let h = '<div class="tmap garden"><div class="gd-head"><span>' + esc(T('eve.treeOf')) + ' <b>' + td + '</b> / ' + max + esc(T('eve.treeDay')) + '</span>' +
+    (arrived ? '' : '<em>' + esc(T('garden.arriveOnly')) + '</em>') + '</div><div class="gd-bar"><i class="gd-fill" style="width:' + pc(td) + '%"></i>' +
+    (from < td ? '<i class="gd-new" style="left:' + pc(from) + '%;width:' + pc(td - from) + '%"></i>' : '');
+  for (const f of D.TREE_UNLOCK_LIST) {
+    h += '<span class="gd-flag' + (f[0] <= td ? ' on' : '') + (f[0] >= max ? ' end' : '') + '" style="left:' + pc(f[0]) + '%"><i></i><b>' + esc(Tk('garden.flag', f[1])) + '</b></span>';
   }
-  h += '<div class="small">' + esc(T('eve.treeOf') + ' ' + td + T('eve.treeDay') + ' / ' + total + T('eve.treeDay')) + ' · ' + esc(nextFull) + '</div>';
-  h += '<div class="tiny">' + esc(sent) + '</div></div>';
-  return h;
+  const next = nu ? Tk('garden.next', nu.keys[0]).replace('{n}', nu.at - td) : T('eve.treeAll');
+  return h + '</div><div class="gd-next">' + esc(next) + '</div></div>';
 }
 
 function hubOpen() { return C.hubOpen(village); }
@@ -3207,7 +3343,15 @@ function eveButtons() {
     const trip = T('eve.trip').replace('{n}', (village.runs || 0) + 1).replace('{days}', D.DAYS_TOTAL).replace('{k}', D.STATION_STOPS.length);
     h += '<button class="vgo" data-act="evedepart"><span><b>' + esc(T('eve.depart')) + '</b><span class="sub">' + esc(trip) + '</span></span></button>';
   }
-  return h;
+  return h + eveBuyHtml();
+}
+function eveBuyHtml() {
+  if (!hubOpen()) return '';
+  const sh = village.shells || 0;
+  const one = function (act, label, can) { return '<button data-act="' + act + '">' + esc(label) + (can ? '<i class="vdot"></i>' : '') + '</button>'; };
+  const skill = sh >= D.SKILL_PRICE && D.HERO_ORDER.some(function (id) { return C.heroOpen(village, id) && !((village.skillLv || {})[id] >= 3); });
+  const goods = D.BUNDLE_ORDER.some(function (k) { return (village.bundles || []).indexOf(k) < 0 && (village.freeBundle > 0 || sh >= D.BUNDLE_PRICE); });
+  return '<div class="vbuy">' + one('eveSkills', T('eve.skills'), skill) + one('eveGoods', T('eve.goods'), goods) + '</div>';
 }
 function hubCanBuy(id) {
   const sh = village.shells || 0;
@@ -3222,12 +3366,12 @@ function hubBare(id) { return !D.FACILITIES[id].base && !(village.fac[id] > 0); 
 function hubButton(id, open, here) {
   const bare = hubBare(id), cost = bare && open ? C.buildCost(village, id) : null, lv = D.FACILITIES[id].base ? 0 : (village.fac[id] || 0);
   return '<button class="vtile' + (bare ? ' bare' : '') + (here ? ' here' : '') + '" data-act="hubGo" data-arg="' + id + '" data-hub="' + id + '"' + (open ? '' : ' disabled') + '>' +
-    '<span class="vwin"><span class="vic">' + iconHtml('fac', id) + '</span>' + (open ? '' : '<i class="vlock">' + hubGlyph('lock', 24) + '</i>') + '</span>' +
+    '<span class="vwin"><span class="vic">' + iconHtml('fac', id) + '</span>' + (open ? '' : '<i class="vlock">' + hubGlyph('lock', 24) + '</i>') +
+    (open && hubCanBuy(id) ? '<i class="vsprout"></i>' : '') + '</span>' +   // a red dot at the picture's corner: something here can be bought (built, raised, hired)
     '<span class="vname">' + esc(Tk('eve.tile', id)) + '</span>' +
     (open ? '' : '<span class="vwhen">' + esc(T('eve.afterFirst')) + '</span>') +
     (cost !== null ? '<span class="vcost' + (cost > (village.shells || 0) ? ' far' : '') + '"' + tipAttr(T('eve.cost') + ' ' + cost) + '><span>' + esc(T('eve.build')) + '</span>' + TICKET_ICO + '<b>' + cost + '</b></span>' : '') +
-    (open && lv > 0 ? '<i class="vlv">' + lv + esc(T('eve.level')) + '</i>' : '') +
-    (open && !bare && hubCanBuy(id) ? '<i class="vsprout">' + esc(T(hubCanHire(id) ? 'eve.heroOpen.short' : 'eve.canUp')) + '</i>' : '') + '</button>';
+    (open && lv > 0 ? '<i class="vlv">' + lv + esc(T('eve.level')) + '</i>' : '') + '</button>';
 }
 function eveNote() {
   if (eveMsg) return '<div class="vnote' + (eveOk ? ' on' : '') + '">' + esc(eveMsg) + '</div>';
@@ -3236,11 +3380,12 @@ function eveNote() {
 function hubLineHtml() {
   const saved = C.loadRun(store()), total = D.DAYS_TOTAL, td = C.treeDaysOf(village);
   const day = saved ? clamp(saved.state.day, 1, total) : 1;
-  const at = function (d) { return Math.round((d - 1) / (total - 1) * 1000) / 10 + '%'; };
-  let h = '<div class="vline" title="' + esc(T('eve.treeOf') + ' ' + td + T('eve.treeDay') + ' / ' + D.TREE.max + T('eve.treeDay')) + '"><em>' + esc(T('eve.mapStart')) + '</em><span class="vrail">' +
-    '<i class="done" style="width:' + at(day) + '"></i>' + (td > 0 ? '<i class="tree" style="width:' + Math.round(td / D.TREE.max * 1000) / 10 + '%"></i>' : '');
+  const at = function (d) { return Math.round((total - d) / (total - 1) * 1000) / 10 + '%'; };   // 1-01 (83): 푸른골 left, 금고역 right
+  const gone = Math.round((day - 1) / (total - 1) * 1000) / 10 + '%';
+  let h = '<div class="vline" title="' + esc(T('eve.treeOf') + ' ' + td + T('eve.treeDay') + ' / ' + D.TREE.max + T('eve.treeDay')) + '"><em>' + esc(T('eve.mapEnd')) + '</em><span class="vrail">' +
+    '<i class="done" style="width:' + gone + '"></i>' + (td > 0 ? '<i class="tree" style="width:' + Math.round(td / D.TREE.max * 1000) / 10 + '%"></i>' : '');
   for (const d of D.STATION_STOPS) h += '<i class="stop' + (d < day ? ' past' : '') + '" style="left:' + at(d) + '"></i>';
-  return h + '<i class="vtrain" style="left:' + at(day) + '"><i></i></i></span><em>' + esc(T('eve.mapEnd')) + '</em></div>';
+  return h + '<i class="vtrain" style="left:' + at(day) + '"><i></i></i></span><em>' + esc(T('eve.mapStart')) + '</em></div>';
 }
 const HUB_ROOMS = ['workshop', 'yard', 'farm', 'sail'];   // the rooms that change something (the sleeping car, signal post and engine room only tell)
 function viewRooms() {
@@ -3265,7 +3410,7 @@ function viewNewAsk() {
 function viewEveBar() {
   const open = hubOpen(), here = hubCarAt(street.x);
   let h = '<div class="uik vhub"><div class="vtop"></div><div class="vsign">' + esc(T('eve.title')) + '</div>' + hubLineHtml() +
-    '<div class="vwallet"><span>' + esc(T('eve.shells')) + '</span>' + TICKET_ICO + '<b>' + (village.shells || 0) + '</b></div>';
+    '<div class="vwallet"' + tipAttr(T('eve.shells')) + '>' + TICKET_ICO + '<b>' + (village.shells || 0) + '</b></div>';
   h += eveNote() + '<div class="vrow">' + HUB_TILES.map(function (id) { return hubButton(id, open, here === id); }).join('') + '</div>';
   return h + eveButtons() + '</div>';
 }
@@ -3277,7 +3422,7 @@ function viewLog() {
     : '<span>' + esc(T('eve.treeNext')) + '</span><b>' + esc(T('eve.treeAll')) + '</b>';
   return winHtml('log', esc(T('eve.logTitle')),
     '<div class="m4-tiles">' + tile(T('eve.runs'), village.runs || 0, '') + tile(T('eve.best'), Math.min(village.best.day || 0, D.DAYS_TOTAL), T('hud.day')) +
-      tile(T('eve.arrivals'), village.best.arrivals || 0, '') + tile(T('eve.delivered'), village.delivered || 0, '') + '</div>' +
+      tile(T('eve.arrivals'), village.best.arrivals || 0, '') + '</div>' +
     '<div class="m4-tree"><div class="top">' + iconHtml('misc', 'tree') + '<span>' + esc(T('eve.treeOf')) + '</span><b>' + td + '<small> / ' + max + esc(T('eve.treeDay')) + '</small></b></div>' +
       '<div class="m4-bar"><i style="width:' + Math.round(Math.min(td, max) / max * 100) + '%"></i>' + (nu ? '<u style="left:' + Math.round(nu.at / max * 100) + '%"></u>' : '') + '</div></div>' +
     '<div class="m4-next">' + next + '</div>' +
@@ -3309,19 +3454,24 @@ function statCardsHtml(room) {
       '<div class="mid"><div class="val">' + statShow(id, lv) + (cost === null ? '' : '<small>→</small><em>' + statShow(id, lv + 1) + '</em>') + '</div>' +
       pic + '</div>' +
       '<div class="cells">' + cells + '</div>' +
-      '<div class="s bonus' + (lv >= at ? ' plus' : '') + '"' + tipAttr(Tk('stat', id + '.bonus')) + '>' + esc(T(lv >= at ? 'stat.bonusOn' : 'stat.bonus')) + ': ' +
-        esc(D.TEXT['stat.' + id + '.bonus.short'] || Tk('stat', id + '.bonus')) + '</div>' +
+      '<div class="s bonus' + (lv >= at ? ' plus' : '') + '"' + tipAttr(Tk('stat', id + '.bonus')) + '>' +
+        esc(statBonusLine(id, lv >= at)) + '</div>' +
       (cost === null ? '<div class="maxed">' + esc(T('stat.max')) + '</div>'
         : '<button data-act="buyStat" data-arg="' + id + '" class="' + (short ? 'lack' : 'main') + '"' + (short ? ' disabled' : '') + '>' + esc(T('stat.up')) + TICKET_ICO + '<b>' + cost + '</b></button>') +
       '</div>' + (ids.length === 1 && artUiOn ? '<i class="sroom" style="background-image:url(assets/hub/room_' + room + '.png)"></i>' : '') + '</div>';
   }
   return h + '</div>';
 }
+function statBonusLine(id, on) {
+  const own = D.TEXT['stat.' + id + '.bonus.short'] || Tk('stat', id + '.bonus'), br = own.indexOf('\n');
+  if (br >= 0) return on ? T('stat.bonusOn') + own.slice(br) : own;
+  return T(on ? 'stat.bonusOn' : 'stat.bonus') + ': ' + own;
+}
 function viewStats(id) {
   return winHtml('stats' + (statIds(id).length === 1 ? ' one' : ''), esc(Tk('fac', id)),
     statCardsHtml(id) +
     '<div class="msg' + (eveOk ? ' ok' : '') + '">' + esc(eveMsg) + '</div>' +
-    '<div class="m4-foot"><span class="m4-warn">' + esc(T('stat.sub.short')) + '</span>' + btn('closeOv', T('ui.close')) + '</div>', tokenChip(), T('stat.sub'));
+    '<div class="m4-foot mid">' + btn('closeOv', T('ui.close')) + '</div>', tokenChip(), T('stat.sub'));
 }
 
 function heroUnlockHtml() {
@@ -3329,7 +3479,7 @@ function heroUnlockHtml() {
   let h = '<div class="m4-sub"' + tipAttr(T('eve.heroUnlock')) + '>' + esc(T('eve.heroUnlock.short')) + '</div>';
   for (const id of ['puncta'].concat(D.HERO_PAID)) {   // puncta costs nothing: she is here from the day the cars open
     const who = D.HEROES[id], open = C.heroOpen(village, id), short = price - village.shells;
-    h += '<div class="line who hrow">' + faceThumb(id, 48) + '<span>' + esc(who.name) + '<span class="note">' + esc(who.desc) + '</span></span>' +
+    h += '<div class="line who hrow">' + faceThumb(id, 48) + '<span>' + esc(who.name) + '<span class="note">' + heroSkillsHtml(id) + '</span></span>' +
       (open ? '<span class="small plus">' + esc(T('eve.heroDone')) + '</span>'
         : '<span' + tipAttr(short > 0 ? T('eve.heroShort').replace('{n}', short) : '') + '>' +
           '<button data-act="unlockHero" data-arg="' + id + '"' + (short > 0 ? ' class="lack" disabled' : '') + '>' + esc(T('eve.heroOpen.short')) + TICKET_ICO +
@@ -3338,15 +3488,52 @@ function heroUnlockHtml() {
   return h;
 }
 
+function viewSkills() {
+  const who = C.heroOpen(village, skillWho) ? skillWho : D.HERO_DEFAULT;
+  const lv = (village.skillLv && village.skillLv[who]) || 0, one = KIT.skillOf(who, 1), two = KIT.skillOf(who, 2);
+  const short = D.SKILL_PRICE - (village.shells || 0);
+  let h = '<div class="sh-tabs">' + D.HERO_ORDER.map(function (id) {
+    return '<button class="sh-tab' + (id === who ? ' on' : '') + '" data-act="skillWho" data-arg="' + id + '"' + (C.heroOpen(village, id) ? '' : ' disabled') + '>' +
+      faceThumb(id, 44) + '<span>' + esc(D.HEROES[id].name) + '</span></button>';
+  }).join('') + '</div><div class="sh-cards">';
+  [[two.name, '', two.desc, two.icon], [one.name, one.desc, one.up.desc, one.icon], [two.name, '', two.up.desc, two.icon]].forEach(function (c, i) {
+    const foot = lv > i ? '<span class="built">' + esc(T('skill.done')) + '</span>'
+      : lv === i ? '<button class="' + (short > 0 ? 'lack' : 'main') + '" data-act="buySkill" data-arg="' + who + '"' + (short > 0 ? ' disabled' : '') + '>' + esc(T('skill.buy')) + TICKET_ICO + '<b>' + D.SKILL_PRICE + '</b></button>'
+      : '<span class="later">' + esc(T('skill.later')) + '</span>';
+    h += '<div class="sh-card' + (lv === i ? ' next' : lv > i ? ' done' : ' far') + '"><em>' + esc(Tk('skill', 'step' + (i + 1))) + '</em>' + tileHtml(c[3]) + '<h3>' + esc(c[0]) + '</h3>' +
+      (c[1] ? '<p class="base">' + esc(c[1]) + '</p>' : '') + '<p>' + esc(c[2]) + '</p><div class="sh-foot">' + foot + '</div></div>';
+  });
+  return winHtml('shopw skills', esc(T('eve.skills')), h + '</div><div class="msg' + (eveOk ? ' ok' : '') + '">' + esc(eveMsg) + '</div>' +
+    '<div class="m4-foot mid">' + btn('closeOv', T('ui.close')) + '</div>', tokenChip());
+}
+
+function viewGoods() {
+  const have = village.bundles || [], free = village.freeBundle > 0, short = free ? 0 : D.BUNDLE_PRICE - (village.shells || 0);
+  let h = '<div class="m4-note">' + esc(T(free ? 'goods.free' : 'goods.note')) + '</div><div class="sh-cards">';
+  D.BUNDLE_ORDER.forEach(function (k) {
+    const b = D.BUNDLES[k], got = have.indexOf(k) >= 0;
+    const part = function (label, names) { return names.length ? '<em>' + esc(T(label)) + '</em><p>' + names.map(esc).join('<br>') + '</p>' : ''; };
+    const foot = got ? '<span class="built">' + esc(T('goods.have')) + '</span>'
+      : '<button class="' + (short > 0 ? 'lack' : 'main') + '" data-act="buyBundle" data-arg="' + k + '"' + (short > 0 ? ' disabled' : '') + '>' +
+        (free ? esc(T('goods.pick')) : esc(T('goods.buy')) + TICKET_ICO + '<b>' + D.BUNDLE_PRICE + '</b>') + '</button>';
+    h += '<div class="sh-card' + (got ? ' done' : ' next') + '"><h3>' + esc(b.name.replace(' 묶음', '')) + '</h3>' +
+      part('goods.gear', b.names) + part('goods.passive', b.passives.map(function (id) { return D.CHARMS[id].name; })) + '<div class="sh-foot">' + foot + '</div></div>';
+  });
+  return winHtml('shopw goods', esc(T('eve.goods')), h + '</div><div class="msg' + (eveOk ? ' ok' : '') + '">' + esc(eveMsg) + '</div>' +
+    '<div class="m4-foot mid">' + btn('closeOv', T('ui.close')) + '</div>', tokenChip());
+}
+
 function fillCut(id, lv, text) {
   if (id !== 'yard') return text;
   const who = scene !== 'eve' && run && run.heroId ? run.heroId : startOpts ? startOpts.hero : village.lastHero;
   return text.replace('{p}', pct(C.heroChargeCut(lv, C.heroPickable(village, who) ? who : D.HERO_DEFAULT)));
 }
 function lvLinesHtml(id, text) {
-  return text.split(' · ').map(function (part) {
-    const m = id === 'farm' && /^(.*?) (고철 \+?\d+)$/.exec(part);
-    return m ? '<span class="pair"><span>' + esc(m[1]) + '</span><b>' + iconHtml('misc', 'scrap') + m[2] + '</b></span>' : '<span class="one">' + esc(part) + '</span>';
+  return text.split(' · ').map(function (part, i, all) {
+    const head = i === 0 && all.length > 1 ? ' head' : '';
+    let body = esc(part);
+    if (id === 'farm') body = body.replace(/고철 \+\d+/g, function (m) { return '<b>' + iconHtml('misc', 'scrap') + m + '</b>'; });
+    return '<span class="one' + head + '">' + body + '</span>';
   }).join('');
 }
 function viewBuild() {
@@ -3384,8 +3571,8 @@ function viewPlant() {   // 12-26: nothing covers the field; the trees are count
   const tr = finalResult && finalResult.tree; if (!tr) return '';
   const max = D.TREE.max, x0 = 148, step = 33, shown = D.PLANT.count(plantT, tr);
   let row = '';
-  for (let i = 0; i < max; i++) {   // planted from the far end (right) towards the depot (left)
-    const x = x0 + i * step, planted = i >= max - shown, fresh = planted && i < max - tr.before;
+  for (let i = 0; i < max; i++) {   // 1-01 (83): planted from the far end, 푸른골 (left), towards the depot (right)
+    const x = x0 + i * step, planted = i < shown, fresh = planted && i >= tr.before;
     row += planted ? (fresh ? '<i class="glow" style="left:' + (x - 24) + 'px"></i>' : '') + '<i class="tree" style="left:' + (x - 10) + 'px"></i>' :
       '<i class="hole" style="left:' + (x + 10) + 'px"></i>';
   }
@@ -3398,7 +3585,7 @@ function viewPlant() {   // 12-26: nothing covers the field; the trees are count
     '<h1><i class="p4-sprout"></i>' + esc(T('plant.title')) + '<i class="p4-sprout flip"></i></h1>' +
     '<div class="p4-count"' + tipAttr(T('plant.why') + '\n' + T('plant.skip')) + '>' + esc(T('plant.gain')) + '<b>' + D.PLANT.count(plantT, tr) + '</b><span>/ ' + max + ' ' + esc(T('eve.treeDay')) + '</span></div>' +
     '<div class="p4-row"><i class="p4-bar" style="left:' + (x0 - 6) + 'px;width:' + (step * max + 6) + 'px"></i>' + row +
-    '<span class="a">' + esc(T('title.village')) + '</span><span class="b" style="left:' + (x0 + step * max + 22) + 'px">' + esc(T('title.to')) + '</span></div>' +
+    '<span class="a">' + esc(T('title.to')) + '</span><span class="b" style="left:' + (x0 + step * max + 22) + 'px">' + esc(T('title.village')) + '</span></div>' +
     (open ? '<div class="p4-open">' + open + '</div>' : '') +
     '<div class="p4-skip">' + esc(T('plant.skip')) + '</div>' +
     '</div>';
@@ -3493,19 +3680,27 @@ function viewFinal() {
     const shownN = l.key === 'final.days' ? Math.min(l.n, D.DAYS_TOTAL) : l.n;   // a day jump can count one day twice: never show more days than the road has
     if (l.key === 'final.days') reached = shownN;
     if (l.shells <= 0) continue;
-    const full = T(l.key) + (l.key === 'final.arrival' || l.key === 'final.midBoss' ? '' : ' ' + shownN) + '\n' + T('final.shells') + ' +' + l.shells;
-    chips += '<span class="chip"' + tipAttr(full) + '><span>' + esc(D.TEXT[l.key + '.short'] || T(l.key)) + '</span>' + TICKET_ICO + '<b class="plus">+' + l.shells + '</b></span>';
+    const full = T(l.key) + (l.key === 'final.arrival' || l.key === 'final.midBoss' || l.key === 'final.boxes' ? '' : ' ' + shownN) + '\n' + T('final.shells') + ' +' + l.shells;
+    chips += '<span class="chip"' + tipAttr(full) + '><span>' + esc(D.TEXT[l.key + '.short'] || T(l.key)) + (l.mul ? ' \u00d7' + l.mul : '') + '</span>' + TICKET_ICO + '<b class="plus">+' + l.shells + '</b></span>';
   }
   h += '<div class="figs"><div class="fig"><span>' + esc(T('final.days')) + '</span><b>' + esc(T('final.daysN').replace('{n}', reached)) + '</b></div>' +
-    '<div class="fig got"' + tipAttr(T('final.total')) + '><span>' + esc(T('final.total.short')) + '</span><em>' + TICKET_ICO + '<b class="money">+' + fin.shells + '</b></em></div></div>';
-  if (chips) h += '<div class="chips">' + chips + '</div>';
-  h += '<div class="line havel"><span' + tipAttr(T('final.kills')) + '>' + (fin.kills ? esc(T('final.kills.short')) + ' ' + fin.kills : '') + '</span>' +
-    '<span class="have">' + esc(T('final.have')) + ' ' + TICKET_ICO + '<b class="money">' + village.shells + '</b></span></div>';
-  if (finalResult.tree) h += treeMapHtml(finalResult.tree.after, finalResult.tree.before, true);
+    '<div class="fig got"' + tipAttr(T('final.total')) + '><span>' + esc(T('final.total.short')) + '</span><em>' + TICKET_ICO_BIG + '<b class="money">+' + fin.shells + '</b></em></div></div>';
   const mins = Math.max(1, Math.round((fin.playSec || fin.battleSec || 0) / 60));   // v0.9a (15): one figure in minutes, not the two test clocks
-  h += '<div class="row finfoot"><span class="small"' + tipAttr(T('final.time').replace('{n}', mins)) + '>' + esc(T('final.time.short').replace('{n}', mins)) + '</span>' +
+  const given = !!finalResult.cancelled;   // 1-01 (18): kills and time stand in the facts row then
+  if (given) h += stopFactsHtml(fin, mins);
+  if (chips) h += '<div class="chips">' + chips + '</div>';
+  h += '<div class="line havel"><span' + tipAttr(T('final.kills')) + '>' + (fin.kills && !given ? esc(T('final.kills.short')) + ' ' + fin.kills : '') + '</span>' +
+    '<span class="have"' + tipAttr(T('final.have')) + '>' + esc(T('final.have.short')) + ' ' + TICKET_ICO + '<b class="money">' + village.shells + '</b></span></div>';
+  const td = C.treeDaysOf(village), tree = finalResult.tree || { before: td, after: td };   // a run given up on day one has no tree
+  h += treeMapHtml(tree.after, tree.before, fin.outcome === 'arrive');
+  h += '<div class="row finfoot"><span class="small"' + tipAttr(T('final.time').replace('{n}', mins)) + '>' + (given ? '' : esc(T('final.time.short').replace('{n}', mins))) + '</span>' +
     btn('toEve', T('final.toEve'), 'main') + '</div>';
   return h + '</div>' + whoH + '</div>';
+}
+function stopFactsHtml(fin, mins) {
+  const one = function (k, v) { return '<div><span>' + esc(k) + '</span><b>' + esc(v) + '</b></div>'; };
+  return '<div class="stopfacts">' + one(T('final.stopDay'), finalResult.stopDay + T('hud.day')) + one(T('eve.diff'), Tk('eve', 'diff' + fin.boxes)) +
+    one(T('final.kills.short'), String(fin.kills || 0)) + one(T('final.spent'), T('final.time.short').replace('{n}', mins)) + '</div>';
 }
 
 ui.addEventListener('click', function (e) {
@@ -3515,7 +3710,6 @@ ui.addEventListener('click', function (e) {
   Sound.press(b.dataset.act);   // a click, unless the button makes a sound of its own
   act(b.dataset.act, b.dataset.arg);
 });
-ui.addEventListener('input', function (e) { if (e.target.id === 'seedIn') seedText = e.target.value; });
 ui.addEventListener('pointerover', function (e) { const b = e.target.closest && e.target.closest('[data-hub]'); hubHover = b ? b.dataset.hub : null; });
 ui.addEventListener('pointerleave', function () { hubHover = null; });
 
@@ -3566,11 +3760,16 @@ function padSync() {
   if (on !== padShown) { padShown = on; if (!on) padDrop(); padView.show(on); document.body.classList.toggle('padfight', on); }
   if (!on) return;
   const h = battle.hero, reloading = h.reloadT > 0 && h.reloadTotal > 0;
-  const sk = MV && MV.slot(battle);
-  if (sk) sk.pic = function (c) { const keep = ctx; ctx = c; const ok = stIcon(sk.icon, 0, 0, 40); ctx = keep; return ok; };
+  const sk = padSkill(1), sk2 = padSkill(2);
+  pad.second(!!sk2);
   const L = pad.layout();
   padView.paint(pad.read(), { ammo: h.ammo[h.gun], mag: B.gunStats(battle).mag, reload: reloading ? 1 - h.reloadT / h.reloadTotal : -1 }, sk,
-    L && window.I4TOUCH.covered(L.spot, battle.marks || [], bossPan()));
+    L && window.I4TOUCH.covered(L.spot, battle.marks || [], bossPan()), sk2);
+}
+function padSkill(n) {
+  const s = MV && MV.slot(battle, n);
+  if (s) s.pic = function (c) { const keep = ctx; ctx = c; const ok = stIcon(s.icon, 0, 0, 80); ctx = keep; return ok; };
+  return s;
 }
 function padAct(a) {
   if (!a) return;
@@ -3578,6 +3777,7 @@ function padAct(a) {
   else if (a.type === 'nudge') { mouse.x = clamp(mouse.x + a.dx, 0, W); mouse.y = clamp(mouse.y + a.dy, fill.top, H); }
   else if (a.type === 'reload') input.reload = true;
   else if (a.type === 'skill') input.skill = true;
+  else if (a.type === 'skill2') input.skill2 = true;
   else if (a.type === 'pause' && canPause()) { overlay = 'pause'; resetInput(); renderUI(); }
 }
 window.addEventListener('pointerdown', function (ev) {
@@ -3671,7 +3871,7 @@ window.addEventListener('keydown', function (ev) {
     else if (overlay === 'replace') act('replaceCancel');
     else if (overlay === 'start') act('startCancel');
     else if (overlay === 'wipe1' || overlay === 'wipe2') act('wipeCancel');
-    else if (overlay === 'fac' || overlay === 'guest' || overlay === 'build' || overlay === 'rooms' || overlay === 'log' || overlay === 'route') act('closeOv');
+    else if (overlay === 'fac' || overlay === 'guest' || overlay === 'build' || overlay === 'rooms' || overlay === 'log' || overlay === 'skills' || overlay === 'goods' || overlay === 'route') act('closeOv');
     else if (overlay === 'newAsk') act('newCancel');
     else if (canPause()) {
       overlay = overlay === 'pause' ? null : 'pause';
@@ -3693,7 +3893,7 @@ window.addEventListener('keydown', function (ev) {
   if (scene === 'night' || scene === 'eve') {
     if (code === 'KeyE') {
       if (ev.repeat) return;
-      if (overlay === 'fac' || overlay === 'guest' || overlay === 'build' || overlay === 'rooms' || overlay === 'log' || overlay === 'route') act('closeOv');
+      if (overlay === 'fac' || overlay === 'guest' || overlay === 'build' || overlay === 'rooms' || overlay === 'log' || overlay === 'skills' || overlay === 'goods' || overlay === 'route') act('closeOv');
       else if (!overlay) interactNearest();
       return;
     }
@@ -3708,6 +3908,7 @@ window.addEventListener('keydown', function (ev) {
     case 'KeyD': case 'ArrowRight': keys.right = true; break;
     case 'KeyR': input.reload = true; break;
     case 'Space': if (ev.preventDefault) ev.preventDefault(); if (!ev.repeat) input.skill = true; break;
+    case 'KeyE': if (!ev.repeat) input.skill2 = true; break;   // 2번 스킬(정차역의 E 는 위에서 먼저 쓰고 돌아간다)
     default: break;
   }
 });
@@ -3754,7 +3955,7 @@ function cheatJump(target) {
   setTimeout(tick, 0);
 }
 function setupCheat() {
-  cheatPanel = Cheat.buildPanel(stage, { act: act, jump: cheatJump, getRun: function () { return run; } });
+  cheatPanel = Cheat.buildPanel(stage, { act: act, jump: cheatJump, getRun: function () { return run; }, getVillage: function () { return village; } });
 }
 function setupPane() {
   pane = new Pane({ container: tuneBox, title: T('tune.title') });
@@ -3808,7 +4009,20 @@ const fx = { parts: [], nums: [], flashes: [], rings: [], bolts: [], lobs: [], b
   cases: [], kick: {}, gfx: { horn: 0, marker: 0, scope: 0, barrier: 0 },
   dust: 0, dustOff: 0, ghosts: [], blink: 0, warnY: 0, lurch: 0, lurchIn: 0, stopDone: false, stopSnd: 0 };
 const GHOST_MAX = 80, GHOST_LIFE = 0.4;
+const impact = FXF.createImpact(D.HITFEEL.impact);   // 01-01: kill burst, hit light, killing streak, gun kick (drawing only)
+const IMPACT_ROUNDS = { hero: 1, sniper: 1, gunner: 1, 'eq:turret': 1 };   // whose hits get a light: rounds, not fire or blasts
+const shooterComp = (owner) => owner === 'hero' ? null : battle.comps.find((k) => k.type === owner);   // about where a shot came from: the shooter on the car
+function impactHit(e) {
+  const c = shooterComp(e.owner);
+  impact.hit(e.x, e.y, c ? c.x : battle.hero.x, (c ? B.compFeetY() : B.heroFeetY()) - 60, e.crit);
+}
+function impactKill(e) {   // true = a killing streak
+  const at = e.knocked || e, c = shooterComp(e.owner), fy = (c ? B.compFeetY() : B.heroFeetY()) - 60;
+  if (D.ENEMIES[e.type] && D.ENEMIES[e.type].boom) impact.boom(battle.time);   // a bomb cart goes off right after
+  return impact.kill(at.x, at.y, battle.time, Math.atan2(at.y - fy, at.x - (c ? c.x : battle.hero.x)), e.air ? null : e.foot);
+}
 function resetFx() {
+  impact.reset();
   fx.parts.length = 0; fx.nums.length = 0; fx.flashes.length = 0; fx.rings.length = 0; fx.bolts.length = 0;
   fx.lobs.length = 0; fx.beams.length = 0; fx.cones.length = 0; fx.blasts.length = 0; fx.later.length = 0; fx.spr.length = 0; fx.muzzle = null; fx.aim = 0;
   gearFx.reset();
@@ -3878,8 +4092,6 @@ function addCorpse(ev) {
   if (q.style === 'fall') { FXF.fallBegin(q, D.FIELD.rowY[row] + 6, ev.id); q.dust = FXF.DUSTC[battle.zone]; }   // the glider has its own way down (fxfall.js)
   else if (q.style) q.dust = FXF.DUSTC[battle && battle.zone] || FXF.DUSTC.other;
   if (ev.toss && q.style !== 'fall') q.toss = { vx: ev.toss.vx, vy: ev.toss.vy };   // 스킬에 튕겨 나간 몸
-  const down = ev.air && q.style !== 'fall' && battle && battle.falls && battle.falls.find(function (f) { return f.id === ev.id; });
-  if (down) { q.toss = null; q.follow = { f: down, dx: q.x - down.x, dy: q.y - down.y }; q.len = Math.max(q.len, 1.6); }
   const knock = C.knockOf(ev, def, q.style, D.HITFEEL.knock);
   if (knock) {   // an ordinary kill: thrown back, leaning over in the air, then down on its own row
     const air = -2 * knock.vy / TOSS_G;
@@ -3898,11 +4110,7 @@ function updateCorpses(dt) {
       if (q.fall.hit && q.row == null) q.row = q.land;
       continue;
     }
-    if (q.follow) {   // b.falls 를 따라 내려오고, 닿으면 그 줄의 땅에 눕는다
-      const f = q.follow.f;
-      q.x = f.x + q.follow.dx; q.y = Math.min(q.floor, f.y + q.follow.dy);
-      if (f.done) { q.follow = null; q.y = q.floor; q.row = q.land; }
-    } else if (q.toss) {   // 떠올랐다가 제 줄의 땅에 떨어진다
+    if (q.toss) {   // 떠올랐다가 제 줄의 땅에 떨어진다
       const ground = q.air ? q.floor : D.FIELD.rowY[q.land];
       q.toss.vy += TOSS_G * dt; q.x += q.toss.vx * dt; q.y += q.toss.vy * dt;
       if (q.toss.vy > 0 && q.y >= ground) {
@@ -3913,7 +4121,7 @@ function updateCorpses(dt) {
       q.vy += 900 * dt; q.y = Math.min(q.floor, q.y + q.vy * dt);
       if (q.y >= q.floor) q.row = q.land;
     }
-    if (!q.follow && (q.row != null || q.air)) q.x += wreckVx(q.row != null && !q.toss ? D.FIELD.rowY[q.land] : q.floor) * dt;   // 땅에 닿은 뒤에는 그 줄의 땅 속도
+    if (q.row != null || q.air) q.x += wreckVx(q.row != null && !q.toss ? D.FIELD.rowY[q.land] : q.floor) * dt;   // 땅에 닿은 뒤에는 그 줄의 땅 속도
     if (q.style && fx.parts.length < FXF.DEATH.partCap) for (const p of FXF.deathEmit(q, dt, q.row != null || q.air ? wreckVx(q.row != null && !q.toss ? D.FIELD.rowY[q.land] : q.floor) : 0)) fx.parts.push(p);
     for (const b of FXF.paintedStep(q, stepAt(q.seq, q.t))) gearFx.boom(b.x, b.y, b.r, false, b.kind);
   }
@@ -3965,7 +4173,6 @@ function knockBurst(x, y, color) {
   }
   burst(x, y, K.dark, '#2a2a2a', 200, 0.45, 600, 4);
   burst(x, y, 3, '#fff1c8', 260, 0.14, 0, 3);
-  if (!fx.rings.some((r) => r.knock && Math.abs(r.x - x) < 90 && Math.abs(r.y - y) < 70)) fx.rings.push({ knock: true, x: x, y: y, r: 8, max: K.ring, life: 0.18, total: 0.18, color: '#ffe7b0' });
 }
 function sparks(x, y, a, n, color) {
   for (let i = 0; i < n && fx.parts.length < 500; i++) {
@@ -4149,7 +4356,7 @@ function updateHeads(dt) {   // between shots each head follows what the rules w
     for (const e of battle.enemies) {
       if (e.hp <= 0 || e.dead || e.mode === 'leave' || e.x - e.w / 2 >= D.SCREEN.W) continue;   // the rules only shoot what is on screen
       const c = B.centerOf(e), d = Math.hypot(c.x - p.x, c.y - p.y);
-      const score = q.id === 'harpoonL' ? -e.hp * 10000 + c.x : q.id === 'turret' && e.kind === 'ground' ? 1e6 + d : d;
+      const score = (e.spotUntil > battle.time ? -1e12 : 0) + (q.id === 'nailGun' && !(e.hold > 0 || e.chillT > 0) ? 1e6 : 0) + (q.id === 'harpoonL' ? -e.hp * 10000 + c.x : q.id === 'turret' && e.kind === 'ground' ? 1e6 + d : d);   // spotUntil: hit by my gun just now (aparine)
       if (best === null || score < best) { best = score; tar = C.gearAimRad(p.x, p.y, c.x, c.y, p.g.aimMin, p.g.aimMax); }
     }
     if (st.lockT > 0) { st.lockT -= dt; st.a = C.turnToward(st.a, st.lockA, D.ART.v76.gearSnap, dt); }   // just fired: stay on the shot's line
@@ -4187,6 +4394,7 @@ function gearKick(id, ang) {   // small and quick for the turret, big and slow f
 }
 function addCasing(gun) {
   if (fx.cases.length >= D.ART.casing.max || !battle) return;
+  if (gun === 'lmg' && (fx.beltShots = (fx.beltShots || 0) + 1) % 3) return;   // 14 shots a second: one shell in three, or they pile up over the face
   const a = B.heroArm(battle);
   fx.cases.push({ x: a.sx + Math.cos(a.picAng) * 20, y: a.sy + Math.sin(a.picAng) * 20 - 2, vx: -30 - Math.random() * 40, vy: -110 - Math.random() * 60, t: 0, hit: 0, red: gun === 'shotgun', man: true });
 }
@@ -4270,17 +4478,17 @@ function kicked(m, p, gun, deg, recoil, face) {   // the muzzle point moved with
 function visibleShotMuzzle(e) {
   if (!battle) return undefined;
   if (e.who === 'hero') {
-    const gn = e.gun || battle.hero.gun, hs = heroSmall(gn);
+    const gn = e.gun || KIT.lookOf(battle.hero.gun), key = heldKey(battle, gn), hs = heroSmall(key);
     if (hs) {   // layered art: the rule point is the drawn barrel tip; while the shot kicks, the flash follows the barrel
-      const ha = B.heroArm(battle), big = gn === 'rifle' || gn === 'shotgun' ? D.ART.recoil.big : 1;
-      const frac = clamp(battle.hero.recoil / FEEL.recoilKick, 0, 1), m = kicked(B.muzzleOfHero(battle), hs, gn, ha.pic / DEG, frac * D.ART.recoil.px * big, ha.face);
-      if (!battle.trip.arrived) m.x += (ha.face < 0 ? -1 : 1) * leanShift(hs, gn, ha.pic / DEG, frac);
+      const ha = B.heroArm(battle), big = gn === 'rifle' || gn === 'shotgun' || gn === 'sniper' ? D.ART.recoil.big : 1;
+      const frac = clamp(battle.hero.recoil / FEEL.recoilKick, 0, 1), m = kicked(B.muzzleOfHero(battle), hs, key, ha.pic / DEG, frac * D.ART.recoil.px * big, ha.face);
+      if (!battle.trip.arrived) m.x += (ha.face < 0 ? -1 : 1) * leanShift(hs, key, ha.pic / DEG, frac);
       return m;
     }
-    const arm = artOf(D.ART.armOf[e.gun || battle.hero.gun]), hw = artOf('hordea/hordea_walk');
+    const arm = artOf(D.ART.armOf[e.gun || KIT.lookOf(battle.hero.gun)]), hw = artOf('hordea/hordea_walk');
     if (!arm || !hw) return undefined;
     const a = B.heroArm(battle), h = battle.hero, hf = a.face < 0 ? -1 : 1, asx = h.x + hf * (a.sx - h.x);
-    const t = C.armTip(arm, asx, a.sy, a.pic, 1, e.gun === 'rifle' || e.gun === 'shotgun' ? D.ART.recoil.big : 1, D.ART.recoil);
+    const t = C.armTip(arm, asx, a.sy, a.pic, 1, e.gun === 'rifle' || e.gun === 'shotgun' || e.gun === 'sniper' ? D.ART.recoil.big : 1, D.ART.recoil);
     return { x: h.x + hf * (t.x - h.x), y: t.y };
   }
   const c = battle.comps.find(function (k) { return k.type === e.who; });
@@ -4305,8 +4513,14 @@ function roundSlide(bu) {   // how far the round still is from the rules' line, 
     bu._dx = m ? m.x - bu._ox : 0; bu._dy = m ? m.y - bu._oy : 0;
     bu._da = m ? clamp(Math.atan2(Math.sin(m.a - bu._way), Math.cos(m.a - bu._way)), -0.35, 0.35) : 0;
   }
-  const k = Math.max(0, 1 - Math.hypot(bu.x - bu._ox, bu.y - bu._oy) / Math.max(D.TRACER.blend, 2 * Math.hypot(bu._dx, bu._dy)));
-  return { x: bu._dx * k, y: bu._dy * k, a: bu._da * k };
+  const s = Math.hypot(bu.x - bu._ox, bu.y - bu._oy), L = Math.max(D.TRACER.blend, 2 * Math.hypot(bu._dx, bu._dy)), k = Math.max(0, 1 - s / L);
+  return { x: bu._dx * k, y: bu._dy * k, a: bu._da * k, flown: s, over: L };
+}
+function roundStreak(bu, slide, full) {
+  const len = Math.min(full, slide.flown), v = Math.hypot(bu.vx, bu.vy) || 1;
+  const back = Math.max(0, 1 - (slide.flown - len) / slide.over) - Math.max(0, 1 - slide.flown / slide.over);   // how much more of the slide the tail end still had
+  const rate = len > 0 ? back / len : 1 / slide.over, x = bu.vx / v - bu._dx * rate, y = bu.vy / v - bu._dy * rate, m = Math.hypot(x, y) || 1;
+  return { ux: x / m, uy: y / m, len: len * m };
 }
 function gearBoxes(b) {   // v0.7.7.2 (16): the drawn side gear as screen boxes (the same spots and pictures drawGearArt uses, car bob included)
   const out = [];
@@ -4343,15 +4557,16 @@ function onEvents(evs) {
             noFlash = C.pointCovered(vm.x, vm.y, others); } }
         const man = e.who === 'hero' || battle.comps.some(function (k) { return k.type === e.who; });   // fix-3 E3: a person's flash and smoke are drawn at their depth (drawManFx), so the side gear covers them
         if (!noFlash) {
-          const q = ownMuzzle(addSpr('fx/muzzle', e.x, e.y, e.a), e.who === 'hero' ? e.gun || battle.hero.gun : e.who), f = { x: e.x, y: e.y, a: e.a, life: 0.05, big: e.who === 'hero' ? (e.gun === 'shotgun' ? 1.6 : e.gun === 'rifle' ? 1.3 : e.gun === 'harpoon' ? 0.6 : 1) : e.who === 'sniper' ? 1.2 : 0.6, color: e.burning ? FIRE_COLOR : null };
+          const q = ownMuzzle(addSpr('fx/muzzle', e.x, e.y, e.a), e.who === 'hero' ? (e.gun === 'lmg' ? 'gunner' : e.gun === 'launcher' ? 'aparine' : e.gun || KIT.lookOf(battle.hero.gun)) : e.who), f = { x: e.x, y: e.y, a: e.a, life: 0.05, big: e.who === 'hero' ? (e.gun === 'shotgun' ? 1.6 : e.gun === 'rifle' ? 1.3 : e.gun === 'sniper' ? 1.5 : e.gun === 'harpoon' || e.gun === 'lmg' ? 0.6 : 1) : e.who === 'sniper' ? 1.2 : 0.6, color: e.burning ? FIRE_COLOR : null };
           if (q) { q.burn = !!e.burning; q.man = man; }
           fx.flashes.push(f);
-          const hold = e.who === 'hero' ? e.gun || battle.hero.gun : shooterOf(e);
+          const hold = e.who === 'hero' ? e.gun || KIT.lookOf(battle.hero.gun) : shooterOf(e);
           if (hold) { f.follow = hold; if (q) q.follow = hold; }
         }
         if (e.who === 'hero') {
           sfx(GUN_SOUND[e.gun] || 'shoot');
           addShake(FEEL.shakeShot[e.gun] || 0);
+          impact.shot(e.gun, e.a);
           addCasing(e.gun);
           if (battle.time - (fx.heroShotAt || -9) >= POSE_HOLD) fx.heroShotStart = battle.time;   // a new burst restarts the recoil frames; shots inside one burst only keep holding the last frame
           fx.heroShotAt = battle.time;
@@ -4359,9 +4574,10 @@ function onEvents(evs) {
         break;
       }
       case 'hit':
-        if (e.boss ? e.dmg >= D.HITFEEL.bossBig * (battle.boss ? battle.boss.maxHp || battle.boss.max || 1e9 : 1e9) : (e.owner === 'hero' && (e.crit || battle.hero.gun === 'harpoon')) || (e.kill && e.elite)) hitStop(e.boss ? D.HITFEEL.stopBoss : D.HITFEEL.stop);
+        if (e.boss ? e.dmg >= D.HITFEEL.bossBig * (battle.boss ? battle.boss.maxHp || battle.boss.max || 1e9 : 1e9) : (e.owner === 'hero' && (e.crit || KIT.lookOf(battle.hero.gun) === 'harpoon')) || (e.kill && e.elite)) hitStop(e.boss ? D.HITFEEL.stopBoss : D.HITFEEL.stop);
         sparks(e.x, e.y, 0, e.armored ? 7 : 5, e.crit ? CRIT_COLOR : e.kill ? '#ffffff' : e.armored ? '#c9d0d8' : '#ffe08a');
         FXF.onHit(e.boss ? battle.boss : I4BATTLE.enemyById(battle, e.id), e, battle.time);
+        if (IMPACT_ROUNDS[e.owner]) impactHit(e);
         if (e.owner !== 'gunner' && !e.noNum) dmgNumber(e.x, e.boss && diggerUp(battle) ? aboveLight(e) : e.y, e.dmg, e.crit ? CRIT_COLOR : ownerColor(e.owner), e.kill || e.crit, e.id, e.crit);
         if (e.crit) {   // crit: a yellow flash ring + star burst
           fx.rings.push({ x: e.x, y: e.y, r: 4, max: 30, life: 0.16, total: 0.16, color: CRIT_COLOR, hit: true });
@@ -4405,14 +4621,16 @@ function onEvents(evs) {
       })(e);
         break;
       case 'explosion': {
+        if (e.src === 'cart') impact.boom(battle.time);
+        const piled = e.src === 'cart' && impact.pile(battle.time);   // 01-01: a cart blast on top of another: small, no light, no shake
         const big = e.src === 'fuelcan';
         const gearBoom = e.src === 'fuelcan' || e.src === 'mine' || e.src === 'grenade';
         const col = e.src === 'fuelcan' ? '#ff7a3c' : e.src === 'mine' ? '#ffb070' : e.src === 'killblast' ? '#ffd27a' : e.src === 'frag' ? D.AMMO.frag.color : '#ffcf6a';
         const life = big ? 0.5 : 0.32;   // the rules send this when the thing lands: show it at once
-        fx.blasts.push({ x: e.x, y: e.y, r: e.r, life: life, total: life, color: col });   // the light of the place reads this list
-        if (e.src !== 'skill' && e.src !== 'frag') addShake(gearBoom ? (big ? 9 : 4) : Math.min(10, 2 + e.r / 30));   // 스킬은 새 흔들림을 넣지 않는다
+        if (!piled) fx.blasts.push({ x: e.x, y: e.y, r: e.r, life: life, total: life, color: col });   // the light of the place reads this list
+        if (!piled && e.src !== 'skill' && e.src !== 'frag') addShake(gearBoom ? (big ? 9 : 4) : Math.min(10, 2 + e.r / 30));   // 스킬은 새 흔들림을 넣지 않는다
         if (e.look === 'barrel') gearFx.boom(e.x, e.y, e.r, false, 'skillFuel');
-        else gearFx.boom(e.x, e.y, e.r, big, gearBoom ? (e.src === 'mine' ? 'mine' : null) : e.src === 'cart' ? 'cart' : 'mini');
+        else gearFx.boom(e.x, e.y, e.r, big, gearBoom ? (e.src === 'mine' ? 'mine' : null) : e.src === 'cart' && !piled ? 'cart' : 'mini');
         if (big) startZoom(e.x, e.y);   // 12-24: grenades and mines go off all the time, no zoom for them
         if (big) fx.warmFlash = 0.08;   // a short warm blink, the screen never greys out
         if (e.src !== 'frag') sfx(e.src === 'mine' ? 'mine' : 'bomb');
@@ -4485,6 +4703,7 @@ function onEvents(evs) {
           }
         }
         addShake(FEEL.shakeKill);
+        if (impactKill(e)) addShake(FEEL.shakeStreak);
         killStop();
         sfx('kill');
         if (e.knocked) sfx('killThud');
@@ -4550,11 +4769,12 @@ function onEvents(evs) {
       case 'boarCrash': dustBurst(e.x, e.y + 18, 5, 120, 0.7); burst(e.x, e.y, 7, '#8a7050', 260, 0.55, 600, 3); sfx('wallHit'); break;
       case 'bearSlam': slamBurst(e); sfx('wallHit'); break;
       case 'gateOut': dustBurst(e.x, e.y, 6, 150, 0.7); sfx('weld'); break;
-      case 'skillReady': if (MV && battle) MV.ready(battle.time); sfx('place'); break;
+      case 'skillReady': if (MV && battle) MV.ready(battle.time, e.slot); sfx('place'); break;
       case 'skillFlash': sfx('bomb'); break;
       case 'skillPierce': sfx('sniperShot'); break;
       case 'skillFire': sfx('flame'); break;
       case 'skillHit': hitStop(e.big ? 0.06 : 0.04); break;   // 맞는 순간 짧게 멈춘다
+      case 'kitSfx': sfx(e.name); if (e.shake) addShake(e.shake); break;   // kit 자리: kit 파일이 소리·흔들림을 낼 때
       case 'skillDrag': sfx('harpoon'); break;
       case 'skillBomb': sfx('launch'); break;
       case 'skillSlam': addShake(FEEL.shakeKill * 2); sfx('wallHit'); if (e.last) sfx('bomb'); if (e.corpse) addCorpse(e.corpse); break;
@@ -4647,7 +4867,7 @@ function onEvents(evs) {
         break;
       case 'spotHit':    // digger.js: a shot into the light (the star on the light is diggerview's; the body takes nothing)
         sparks(e.x, e.y, 0, e.shut ? 4 : 6, e.shut ? '#c9d0d8' : '#ffe08a');
-        if (battle.hero.gun === 'harpoon') hitStop(D.HITFEEL.stop);
+        if (KIT.lookOf(battle.hero.gun) === 'harpoon') hitStop(D.HITFEEL.stop);
         sfx('hit');
         break;
       case 'bossPush':   // digger.js: the machine is thrown back
@@ -4802,6 +5022,7 @@ function updateFx(dt) {
   fx.flashes = fx.flashes.filter(function (f) { return f.life > 0; });
   for (const r of fx.rings) r.life -= dt;
   fx.rings = fx.rings.filter(function (r) { return r.life > 0; });
+  impact.update(dt);
   if (climbMsg.t > 0) climbMsg.t = Math.max(0, climbMsg.t - dt);
   for (const lb of fx.lobs) { lb.t += dt; }
   for (let i = fx.lobs.length - 1; i >= 0; i--) if (fx.lobs[i].t >= fx.lobs[i].dur) { const d = fx.lobs[i].done; fx.lobs.splice(i, 1); if (d) d(); }
@@ -4840,7 +5061,7 @@ function stepBattle(dt) {
   if (sweepActive()) { input.fire = false; input.reload = false; }   // v0.7.5: no firing while the camera sweeps (the first wave time is unchanged)
   const hx = battle.hero.x;
   if (input.moveX !== 0) heroAnimT += dt;
-  const sp = heroSmall(battle.hero.gun);
+  const sp = heroSmall(KIT.lookOf(battle.hero.gun));
   if (sp) { const q = heroSmallPose(battle); battle.hero.artDy = bodyGlide(sp, 'hero', q, battle.time, heroWalk).upper / 2; battle.hero.artDx = 0; }
   else { battle.hero.artDy = heroArtDy(artOf('hordea/hordea_walk')); battle.hero.artDx = heroArtDx(artOf('hordea/hordea_walk')); }
   battle.god = Cheat.state.god;   // v0.7.5 cheat window: invincible
@@ -4852,6 +5073,7 @@ function stepBattle(dt) {
   const bar = battle.boss && !battle.boss.dead && battle.boss.type === 'raid';   // the train's fight draws only its own bar up there (94: under the pause button too; the ring is drawn half again as wide as its hit range)
   battle.markMinY = S ? (bar ? fill.top + 94 * fill.k + Math.ceil(battle.markMinR * 0.5) : Math.max(hudLow.trip || 0, hudLow.wallet || 0)) + battle.markMinR + 6 : 0;
   battle.viewTop = S ? fill.top : 0;   // the first picture row that shows (the digging machine sizes its red ring by it)
+  battle.skyMinY = PHONE && fill.on ? Math.max(hudLow.trip || 0, hudLow.wallet || 0) : 0;   // phone: gliders keep below the top plates
   if (battle.practice) window.I4PRACTICE.step(battle, input, dt); else B.step(battle, input, dt);
   heroWalk += Math.abs(battle.hero.x - hx);
   guideEv.walked += Math.abs(battle.hero.x - hx);
@@ -4861,8 +5083,8 @@ function stepBattle(dt) {
     else if (e.t === 'eqFire') guideEv.gear = true;
   }
   fx.smMove = battle.hero.x - hx;
-  { const rl = battle.hero.reloadT > 0 && battle.hero.reloadTotal > 0; if (rl && !fx.reloadWas) addMag(battle.hero.gun); fx.reloadWas = rl; }
-  input.reload = false; input.skill = false;
+  { const rl = battle.hero.reloadT > 0 && battle.hero.reloadTotal > 0; if (rl && !fx.reloadWas) addMag(KIT.lookOf(battle.hero.gun)); fx.reloadWas = rl; }
+  input.reload = false; input.skill = false; input.skill2 = false;
   onEvents(battle.events);
   const at = mendSpot();
   if (at) {
@@ -5024,8 +5246,8 @@ function drawStationBuilding(x, id, fresh, gy) {
 }
 const hubSignRects = [];   // every name plate / plank sign drawn this frame: the 'E ...' prompt steps under them
 const hubPlates = [];   // this frame's clickable car name plates (world x/y/w/h + the car's door spot): a click = she walks there by herself
-function hubTagW(label, key) { return Math.ceil(stWidth(label, 18, 700)) + 28 + (key ? 28 : 0); }
-function hubTag(label, x, y, w, h, col, key, down) {
+function hubTagW(label, key) { return Math.ceil(stWidth(label, 18, 700)) + 28 + (key && !PHONE ? 28 : 0); }
+function hubTag(label, x, y, w, h, col, key, down) {   // key: the one she can use (mint edge); the E cap only where there is a keyboard
   const line = key ? V5C.mint : V5C.rule;
   if (down != null) {
     const px = Math.round(clamp(down, x + 14, x + w - 14));
@@ -5033,7 +5255,7 @@ function hubTag(label, x, y, w, h, col, key, down) {
   }
   stBox(x + 1, y + 1, w - 2, h - 2, 8, V5C.panel, line, 2);
   let tx = x + w / 2;
-  if (key) {
+  if (key && !PHONE) {
     stBox(x + 8, y + h / 2 - 11, 22, 22, 5, V5C.mint);
     stText('E', x + 19, y + h / 2 + 6, 15, V5C.ink, 'center', 900);
     tx += 14;
@@ -5083,7 +5305,7 @@ function boardPic(name, id, w, h) {
   return (boardPics[key] = c);
 }
 function drawGuestTag(label, cx, y) {   // somebody here has something to say: the same tag with a warm mark in front
-  const w = hubTagW(label, true), x = Math.round(cx - w / 2), px = Math.round(cx);
+  const w = hubTagW(label) + 28, x = Math.round(cx - w / 2), px = Math.round(cx);   // 28 = the "!" mark, on a phone too
   ctx.fillStyle = V5C.warm; ctx.beginPath(); ctx.moveTo(px - 8, y + 32); ctx.lineTo(px + 8, y + 32); ctx.lineTo(px, y + 40); ctx.fill();
   stBox(x + 1, y + 1, w - 2, 30, 8, V5C.panel, V5C.warm, 2);
   stBox(x + 8, y + 5, 22, 22, 11, V5C.warm);
@@ -5592,20 +5814,27 @@ function drawHubFronts(L, cam) {   // what stands between the people and us: the
 }
 function firstStop() { return !(village.runs > 0) && !!(run && run.night && run.night.seg === 2); }   // the very first stop (night.seg is the segment ahead): the only one that shows keys and the hint sentence
 function drawKeys() {   // 12-24 quiet stop: key shapes with one word each (the sentence is under the mouse)
+  if (PHONE) {   // no keyboard: a press on a place, a car or a person walks her there (and goes in / talks)
+    const s = T('night.walkTouch'), w = Math.ceil(stWidth(s, 20, 700)) + 32;
+    stBox(24, 573, w, 36, 8, V5C.panel, V5C.mint, 2);
+    stText(s, 24 + w / 2, 598, 20, '#ffffff', 'center', 700);
+    hudTips.push({ x: 23, y: 572, w: w + 2, h: 38, s: T('street.controlsTouch') });
+    return;
+  }
   const walk = T('night.walkShort'), use = T('night.useShort');
-  let x = 8;
+  let x = 23;
   [[T('key.a'), ''], [T('key.d'), walk], [T('key.e'), use]].forEach(function (kv) {
-    stBox(x + 1, 123, 34, 34, 8, V5C.panel, V5C.mint, 2);   // under the count chips
-    stText(kv[0], x + 18, 147, 18, '#ffffff', 'center', 900);
+    stBox(x + 1, 573, 34, 34, 8, V5C.panel, V5C.mint, 2);   // over the car tiles (the state box takes the top left)
+    stText(kv[0], x + 18, 597, 18, '#ffffff', 'center', 900);
     x += 42;
     if (kv[1]) {
       const w = hubTagW(kv[1]) - 8;
-      stBox(x + 1, 123, w - 2, 34, 8, V5C.panel, V5C.rule, 2);
-      stText(kv[1], x + w / 2, 147, 18, '#ffffff', 'center', 700);
+      stBox(x + 1, 573, w - 2, 34, 8, V5C.panel, V5C.rule, 2);
+      stText(kv[1], x + w / 2, 597, 18, '#ffffff', 'center', 700);
       x += w + 18;
     }
   });
-  hudTips.push({ x: 8, y: 122, w: x - 26, h: 36, s: T('street.controls') });
+  hudTips.push({ x: 23, y: 572, w: x - 41, h: 36, s: T('street.controls') });
 }
 let streetSkyKey = '', streetSkyG = null;
 function streetSky(sky, gy) {   // one cached gradient per sky pair
@@ -6140,28 +6369,20 @@ function drawSandHaze(b) {
 function paintSandHaze(b) {
   const x0 = D.WEATHER.sandX;
   const g = ctx.createLinearGradient(x0 - 90, 0, x0 + 150, 0);
-  g.addColorStop(0, 'rgba(190,160,112,0)'); g.addColorStop(1, 'rgba(190,160,112,0.22)');
+  g.addColorStop(0, 'rgba(190,160,112,0)'); g.addColorStop(1, 'rgba(190,160,112,0.1)');
   rect(x0 - 90, -20, W - x0 + 110 + bossPan(), H + 40, g);
-  if (window.I4ROAD) { ctx.save(); ctx.globalAlpha *= 0.22; window.I4ROAD.sandNear(ctx, b.time, x0, F.groundY, settings.shake !== 'normal', A.img); ctx.restore(); }   // 12-24: flowing patches, grit and gusts (fx-road.js)
+  if (window.I4ROAD) window.I4ROAD.sandNear(ctx, b.time, x0, F.groundY, settings.shake !== 'normal', b.phone);   // 01-01: dust clumps, streaks, grit and gusts, all grains (fx-road.js)
 }
 function drawSandBehind(b) {
-  if (window.I4ROAD && b.weather && b.weather.type === 'sand' && !mouthDoor()) window.I4ROAD.sandFar(ctx, b.time, D.WEATHER.sandX, F.groundY);
+  if (window.I4ROAD && b.weather && b.weather.type === 'sand' && !mouthDoor()) window.I4ROAD.sandFar(ctx, b.time, D.WEATHER.sandX, F.groundY, settings.shake !== 'normal', b.phone);
 }
 function drawWindStreaks(b) {
   const d = b.weather.windDir > 0 ? 1 : -1, t = b.time;
   const g = C.gustAt(t);
   if (b.weather.hinder && !g.show && !g.k) return;   // only while the wind is up (and the moment before, and while it dies down)
-  const fw = W - GEO.carR, span = F.groundY + 120, was = ctx.globalAlpha;
+  const fw = W - GEO.carR, was = ctx.globalAlpha;
   const k = b.weather.hinder ? g.k : 0, G = D.WEATHER.gust, lean = g.show && !g.k ? (t % (G.calm + G.blow) - G.calm + G.warn) / G.warn : 0;
-  const n = 28 + Math.round(28 * k);   // full blow: twice the streaks, each two bands thick
-  for (let i = 0; i < n; i++) {
-    const x = GEO.carR + (((i * 211 + t * 190) % fw) + fw) % fw;
-    const y = (((i * 137 + d * t * 300) % span) + span) % span - 60;
-    const s = windStreak(i % 5, d), px = Math.round((x - s.hx) / 2) * 2, py = Math.round((y - s.hy) / 2) * 2;
-    ctx.globalAlpha = was * (0.42 + 0.06 * (i % 4)) * (i < 28 ? 1 : k);
-    ctx.drawImage(s.pic, px, py);
-    if (k > 0) { ctx.globalAlpha *= 0.8 * k; ctx.drawImage(s.pic, px + 4, py); }
-  }
+  if (window.I4ROAD) window.I4ROAD.canyonWind(ctx, t, d, k, GEO.carR, F.groundY, settings.shake !== 'normal' || !b.weather.hinder, b.phone, windStreak);   // 01-01 (fx-road.js)
   if (lean > 0) {
     for (let i = 0; i < 13; i++) {
       const x = GEO.carR + ((i * 173 + (i % 3) * 41 + t * 260) % fw), reach = 30 + 80 * lean * (0.4 + (i % 5) * 0.15);
@@ -6177,24 +6398,25 @@ function drawWindStreaks(b) {
   ctx.globalAlpha = was;
 }
 const windPics = new Map();
-function windStreak(v, d) {
-  const key = v * 2 + (d > 0 ? 1 : 0);
+function windStreak(v, d, warm) {
+  const key = v * 2 + (d > 0 ? 1 : 0) + (warm ? 100 : 0);
   let s = windPics.get(key);
   if (s) return s;
-  const len = [34, 48, 62, 78, 96][v], bend = [3, -4, 5, -6, 7][v], ux = 0.535, uy = 0.845;
+  const len = [64, 86, 110, 136, 168][v], bend = [4, 5, 6, 7, 8][v], ux = 0.894, uy = 0.447;   // about 27 degrees off level
   const cells = [];
-  for (let k = 0; k < len; k++) {
-    const u = k / len, c = Math.sin(u * Math.PI) * bend;
-    if (u > 0.55 && (k * 7 + v * 3) % 11 < (u - 0.55) * 22) continue;   // grains
+  for (let k = 0; k < len; k += 2) {
+    const u = k / len, c = Math.sin(u * Math.PI * 1.7) * bend;   // all wave the same way, so a bundle flows together
+    if (u > 0.55 && (k * 7 + v * 3) % 22 < (u - 0.55) * 30) continue;   // grains
     const x = Math.round((-ux * k - uy * c) / 2), y = Math.round(d * (-uy * k + ux * c) / 2);
-    cells.push([x, y, u < 0.35 ? '#f4fbff' : u < 0.65 ? '#d3e2ee' : '#a9bdd0']);
-    if (u < 0.3 && v > 0) cells.push([x + 1, y, '#8ea4bc']);   // the shaded side of the thick head
+    const fade = u < 0.07 ? 0.5 : u < 0.4 ? 1 : u < 0.62 ? 0.72 : u < 0.8 ? 0.46 : 0.24;   // both ends thin out
+    cells.push([x, y, u < 0.35 ? (warm ? '#fff0cc' : '#f4fbff') : u < 0.65 ? (warm ? '#e8c692' : '#d3e2ee') : (warm ? '#bd9668' : '#a9bdd0'), fade]);
+    if (u > 0.08 && u < 0.52 && v > 0) cells.push([x, y + 1, warm ? '#96714a' : '#8ea4bc', 0.9]);   // the shaded side of the thick head
   }
   const xs = cells.map((p) => p[0]), ys = cells.map((p) => p[1]), x0 = Math.min(...xs), y0 = Math.min(...ys);
   const pic = document.createElement('canvas');
   pic.width = (Math.max(...xs) - x0 + 1) * 2; pic.height = (Math.max(...ys) - y0 + 1) * 2;
   const g = pic.getContext('2d');
-  for (const [x, y, col] of cells) { g.fillStyle = col; g.fillRect((x - x0) * 2, (y - y0) * 2, 2, 2); }
+  for (const [x, y, col, al] of cells) { g.globalAlpha = al; g.fillStyle = col; g.fillRect((x - x0) * 2, (y - y0) * 2, 2, 2); }
   s = { pic, hx: -x0 * 2, hy: -y0 * 2 };
   windPics.set(key, s);
   return s;
@@ -6251,10 +6473,20 @@ function drawLampBeams(b) {
 }
 
 let darkPad = null, fanPad = null;
+function darkBeam(b) {
+  const h = b.hero, K = D.WEATHER.dark, tip = drawnTip.get('hero');
+  const m = tip ? { x: tip.x, y: tip.y + crewBob() } : B.muzzleOfHero(b);
+  const aim = Math.atan2(h.aimY - m.y, h.aimX - m.x);
+  const off = tip ? Math.atan2(Math.sin(tip.a - aim), Math.cos(tip.a - aim)) : 0;
+  const w = h.reloadT > 0 ? 1 : clamp((Math.abs(off) / DEG - K.follow[0]) / (K.follow[1] - K.follow[0]), 0, 1);
+  const ang = aim + off * w, lx = m.x + Math.cos(ang) * 400, ly = m.y + Math.sin(ang) * 400;
+  const spot = (x, y) => w * clamp((K.aimR + K.aimSoft - Math.hypot(x - h.aimX, y - h.aimY)) / (K.aimSoft * 2), 0, 1);
+  const unlit = (x, y) => C.dimAt(x) * (1 - Math.max(C.fanAt(m.x, m.y, lx, ly, x, y), spot(x, y)));   // 0 = seen as by day, 1 = the darkest
+  return { m: m, ang: ang, w: w, unlit: unlit };
+}
 function drawDarkness(b) {
-  const h = b.hero, K = D.WEATHER.dark, m = B.muzzleOfHero(b);
-  const ang = Math.atan2(h.aimY - m.y, h.aimX - m.x);
-  const unlit = (x, y) => C.dimAt(x) * (1 - C.fanAt(m.x, m.y, h.aimX, h.aimY, x, y));   // 0 = seen as by day, 1 = the darkest
+  const h = b.hero, K = D.WEATHER.dark;
+  const { m, ang, w, unlit } = darkBeam(b);
   const sl = sweepActive() ? SWEEP.off : 0;   // the day-start sweep shows that much more on the left: the dark reaches there too, else its edge is a line down the screen
   const ox = snapPx(-(bgOn() ? BG.lag() : 0) + camSweepOff() + lurchOff());
   const hint = hd.on && HD && HD.darkHints ? HD.darkHints() : null;
@@ -6286,6 +6518,11 @@ function drawDarkness(b) {
   const reach = f.createRadialGradient(m.x, m.y, 0, m.x, m.y, K.far);
   reach.addColorStop(0, '#000'); reach.addColorStop(1, 'rgba(0,0,0,' + (1 - K.farFade) + ')');
   f.globalCompositeOperation = 'destination-in'; f.fillStyle = reach; f.fillRect(...wide());
+  if (w > 0) {   // the spot round the aim
+    const s = f.createRadialGradient(h.aimX, h.aimY, K.aimR - K.aimSoft, h.aimX, h.aimY, K.aimR + K.aimSoft);
+    s.addColorStop(0, 'rgba(0,0,0,' + w.toFixed(3) + ')'); s.addColorStop(1, 'rgba(0,0,0,0)');
+    f.globalCompositeOperation = 'source-over'; f.fillStyle = s; f.fillRect(...wide());
+  }
   p.globalCompositeOperation = 'destination-out';
   p.save(); p.setTransform(1, 0, 0, 1, 0, 0); p.drawImage(fanPad, 0, 0); p.restore();
   for (const l of lamps) pool(p, l.x, '0,0,0', 0.36 * l.k);
@@ -6327,7 +6564,7 @@ function drawDarkness(b) {
       ctx.restore();
     }
     if (deep < DK.eyeAt || e.under) continue;   // under ground there is only the mound
-    const eyes = (p && p.big && MV.eyes(e)) || D.ENEMIES[e.type].eyes;   // 큰 공격 전용 그림은 렌즈 자리가 다르다
+    const eyes = (p && p.eyes) || (p && p.big && MV.eyes(e)) || D.ENEMIES[e.type].eyes;   // 큰 공격 전용 그림과 웅크린 그림은 렌즈 자리가 다르다
     const sc = p ? p.sc : 1, ang = p && p.ang ? p.ang : 0, cos = Math.cos(ang), sin = Math.sin(ang);
     const ex = e.x + (p ? p.dx + (ang ? 0 : p.ox || 0) : 0), fy = e.y + (p ? p.dy + (ang ? 0 : p.oy || 0) : 0);
     for (const o of eyes) {
@@ -6338,6 +6575,38 @@ function drawDarkness(b) {
   }
   ctx = main;
   FXF.blitLayer(main, layer);
+  drawDarkThreats(b);
+  drawDarkBars(b);
+  drawNums(2);   // and the damage numbers, which drawFx left for here
+}
+const darkBarAt = new WeakMap();
+let barBase = null;   // the transform before this enemy's own moves (dark only)
+function darkSpot(e, y) {
+  const p = barBase.inverse().multiply(ctx.getTransform()).transformPoint({ x: e.x, y: y });
+  return { dx: p.x - e.x, dy: p.y - e.y };
+}
+function noteDarkBar(e, top) { darkBarAt.set(e, darkSpot(e, top)); }
+function drawDarkBars(b) {
+  for (const e of b.enemies) {
+    const q = !e.dead && darkBarAt.get(e);
+    if (!q) continue;
+    const x = Math.round(e.x + q.dx - e.w / 2 - 2), y = Math.round(e.y + q.dy);
+    hpBar(x, y, e.w + 4, e.hp / e.maxHp, e.elite);
+    if (e.guard) rect(Math.round(e.x + q.dx), y - 2, 2, 9, '#ffffff');
+    if (q.mark) paintEliteMark(e.x + q.mark.dx, e.y + q.mark.dy);   // the word goes over the dark only with its bar
+  }
+}
+function drawDarkThreats(b) {
+  const bobY = carBob(0);
+  ctx.save(); ctx.translate(0, bobY);
+  for (const bo of b.bombs) {
+    const ty = bo.ty != null ? bo.ty : GEO.deckY, r = bo.r || D.BOMB.warnR;
+    ctx.globalAlpha = C.dimAt(bo.tx + r);   // the lit tail already shows the first drawing
+    drawWarnRing(bo.tx, ty, r, clamp(bo.shot ? bo.age / bo.flight : bo.y / ty, 0, 1), b.time);
+  }
+  for (const s of (b.shells || [])) { ctx.globalAlpha = C.dimAt(s.tx + (s.r || D.BOMB.warnR)); drawShells({ shells: [s], time: b.time }); }
+  ctx.restore();
+  for (const bo of b.bombs) drawFlyingBomb(b, bo, bobY);
 }
 
 const FAC_ROOF = { hut: '#8a6a4a', sail: '#c9c1a8', tower: '#6a7a8a', blow: '#5f8fae', workshop: '#9a7a52',
@@ -6422,6 +6691,29 @@ function gearSpotOf(id, slot) {   // v0.10: C.gearLayout places the gear for the
 function gearUnder(x) {
   return !!(battle && battle.equip && battle.equip.some(function (q, i) { return q && q.id && Math.abs(gearSpotOf(q.id, i).x - x) < 50; }));
 }
+const KIT_GEARS = ['casingToss', 'aidRifle', 'heatRocket', 'nailGun', 'linkMortar'];
+function drawKitMarks(q, s0) {
+  if (KIT_GEARS.indexOf(q.id) < 0) return;
+  if (q.id === 'casingToss') {
+    const x = Math.round(s0.x) - 13, y = Math.round(s0.y) + 2;
+    ctx.fillStyle = '#1d1b19'; ctx.fillRect(x, y, 26, 5);
+    ctx.fillStyle = '#d2a24a'; ctx.fillRect(x + 1, y + 1, Math.round(24 * (q.fill || 0)), 3);
+  }
+  if (!(q.flash > 0)) return;
+  let x, y;
+  if (aimGearOf(q.id)) {
+    const p = headPivot(q.id, false), g = p.g, a = headState(q.id).a, dx = g.muzzle[0] - g.pivot[0], dy = g.muzzle[1] - g.pivot[1];
+    x = p.x + Math.cos(a) * dx - Math.sin(a) * dy; y = p.y + Math.sin(a) * dx + Math.cos(a) * dy;
+  } else {
+    const g = artOf('gear/' + q.id), mz = D.ART.gearMuzzle[q.id];
+    if (!g) return;
+    x = Math.round(s0.x) - g.ax + mz[0]; y = Math.round(s0.y) - g.ay + mz[1];
+  }
+  const k = gearKickOf(q.id);
+  const fx = Math.round(x + k.x), fy = Math.round(y + k.y), r = Math.round(3 + q.flash * 30);
+  ctx.fillStyle = '#ffb13d'; ctx.fillRect(fx - 2, fy - 1, r + 2, 2); ctx.fillRect(fx - 1, fy - r + 2, 2, r * 2 - 4);
+  ctx.fillStyle = '#fff1c0'; ctx.fillRect(fx - 2, fy - 2, 4, 4);
+}
 function drawGearArt(b) {
   if (!b || !b.equip) return;
   const back = b.equip.map(function (q, i) { return i; }).sort(function (a, c) { return gearSpotOf((b.equip[c] || {}).id, c).x - gearSpotOf((b.equip[a] || {}).id, a).x || a - c; });
@@ -6435,7 +6727,8 @@ function drawGearArt(b) {
     if ((q.id === 'fuelcan' || q.id === 'mine') && gearFx.drawBox(q, s0)) continue;
     if (q.id === 'welder') { gearFx.drawWelder(s0); continue; }
     if (q.id === 'marker' && gearFx.drawLamp(s0)) continue;
-    if (aimGearOf(q.id)) { drawAimGear(q); continue; }
+    if (q.id === 'linkMortar' && gearFx.drawMortar(q, s0)) { drawKitMarks(q, s0); continue; }
+    if (aimGearOf(q.id)) { drawAimGear(q); drawKitMarks(q, s0); continue; }
     const g = artOf('gear/' + q.id);
     if (!g) continue;
     const k = gearKickOf(q.id);
@@ -6447,6 +6740,7 @@ function drawGearArt(b) {
       ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = fx.gfx.barrier / 0.35 * 0.45;
       put(ctx, g.img, Math.round(gx) - g.ax, Math.round(gy) - g.ay); ctx.restore();
     }
+    drawKitMarks(q, s0);
   }
   const fl = b.equip.find(function (q) { return q.id === 'flame'; });
   if (fl && aimGearOf('flame')) drawAimGear(fl, D.ART.v76.flameNose);
@@ -6463,7 +6757,7 @@ function paintLampCover(b, c, what) {
       } else {
         c.translate(0, crewBob());
         for (const m of b.comps) { const sm = compSmall(m.type); if (sm) drawCompSmall(m, sm, B.compFeetY() + D.HERO.art.footDropCombat); }
-        const hs = heroSmall(b.hero.gun);
+        const hs = heroSmall(KIT.lookOf(b.hero.gun));
         if (hs) drawHeroSmall(b, hs); else drawHero(b);
       }
       c.restore();
@@ -6636,11 +6930,11 @@ function drawGun(x, y, a, len, w, color, recoil) {
   ctx.beginPath(); ctx.moveTo(bx - Math.cos(a) * 6, by - Math.sin(a) * 6); ctx.lineTo(bx + Math.cos(a) * len, by + Math.sin(a) * len); ctx.stroke();
 }
 
-const GUN_LOOK = { pistol: [16, 5, '#22262c'], shotgun: [26, 7, '#4a3524'], rifle: [32, 5, '#1c2a22'], harpoon: [30, 6, '#3a3f46'] };
+const GUN_LOOK = { pistol: [16, 5, '#22262c'], shotgun: [26, 7, '#4a3524'], rifle: [32, 5, '#1c2a22'], harpoon: [30, 6, '#3a3f46'], lmg: [34, 7, '#2b3038'], sniper: [36, 5, '#3a2a36'], launcher: [28, 9, '#2b2e3a'] };
 let heroAnimT = 0;   // seconds spent walking (picks the walk frame; the idle frame when standing)
 const POSE_HOLD = 0.22;
 function heroPicId() { return heroForce || (run && run.heroId) || D.HERO_DEFAULT; }
-function heroSmall(gun) { const id = heroPicId(), p = person(id === 'puncta' ? 'puncta_hero' : id); return p && hasGun(p, gun) ? p : null; }
+function heroSmall(gun) { const p = drivenSet(heroPicId(), gun); return p && hasGun(p, gun) ? p : null; }
 function walkerId() {   // who walks about the hub: the person driving this run; at the vault station the pick of the departure prep, else the last run's person
   if (heroForce) return heroForce;
   if (scene !== 'eve' && run && run.heroId) return run.heroId;
@@ -6653,10 +6947,12 @@ function smallRulePoints() {   // the shoulder and barrel points of the drawn ar
   const g = { hero: {}, comp: {} };
   for (const gun of Object.keys(D.GUNS)) { const p = heroSmall(gun); if (p) g.hero[gun] = geo(p, gun); }
   for (const type of Object.keys(COMP_SMALL)) { const c = compSmall(type); if (c) g.comp[type] = geo(c.p, c.gun); }
+  const own = run && run.hero ? upArtOf(run.hero.gun, run.hero.up) : null, p = own && own.held ? heroSmall(own.held) : null;
+  if (p) g.hero[KIT.lookOf(run.hero.gun)] = geo(p, own.held);   // 강화 그림의 총구에서 나간다
   D.SMALL_GEO = g;
 }
 function heroSmallPose(b) {   // the figure this moment: walking forward or back, braced while reloading, firing, else standing with the gun on the aim (older art: brace / stand)
-  const h = b.hero, p = heroSmall(h.gun), face = h.face === -1 ? -1 : 1, move = h.stunT > 0 ? 0 : (fx.smMove || 0);
+  const h = b.hero, p = heroSmall(KIT.lookOf(h.gun)), face = h.face === -1 ? -1 : 1, move = h.stunT > 0 ? 0 : (fx.smMove || 0);
   if (Math.abs(move) > 0.01) {
     const pose = move * face > 0 ? 'walk_fwd' : 'walk_back';
     return { pose: pose, frame: walkFrame(p, pose, heroWalk) };
@@ -6726,11 +7022,12 @@ function noteTip(who, p, o, lean) {
 function drawHeroSmall(b, p, armed) {
   if (!armed && calmStand(walkerId(), b.hero.x, B.heroFeetY() + D.HERO.art.footDropCombat, b.hero.face === -1 ? -1 : 1, 0, function () { drawHeroSmall(b, p, true); })) return;
   const h = b.hero, now = b.time, a = B.heroArm(b), face = a.face;
-  const gun = h.gun === 'harpoon' && (h.cd > 0 || h.reloadT > 0) && p.data.guns.harpoon_empty ? 'harpoon_empty' : h.gun;
+  const look = KIT.lookOf(h.gun), held = heldKey(b, look);
+  const gun = held === look && look === 'harpoon' && (h.cd > 0 || h.reloadT > 0) && p.data.guns.harpoon_empty ? 'harpoon_empty' : held;
   const reloading = !b.trip.arrived && h.reloadT > 0 && h.reloadTotal > 0 && !!(p.reload && p.reload.guns[gun]);
   const q = b.trip.arrived ? { pose: 'stand', frame: 0 } : heroSmallPose(b);
   const gaze = smallGaze(p, 'hero', now, now - (fx.heroShotAt || -9) < POSE_HOLD || q.pose === 'breathe', reloading);   // breathing = the eyes stay on the sights
-  const big = h.gun === 'rifle' || h.gun === 'shotgun' ? D.ART.recoil.big : 1;
+  const big = KIT.lookOf(h.gun) === 'rifle' || KIT.lookOf(h.gun) === 'shotgun' || KIT.lookOf(h.gun) === 'sniper' ? D.ART.recoil.big : 1;
   const rest = b.trip.arrived, restPose = rest ? p.data.poses.rest : null;   // arrived: gun lowered, breathing
   const o = { x: snapPx(h.x), y: snapPx(B.heroFeetY() + D.HERO.art.footDropCombat), face: face, gun: gun, deg: restPose ? restPose.deg : rest ? REST_DEG : a.pic / DEG,
               pose: restPose ? 'rest' : q.pose, frame: restPose ? Math.floor(performance.now() / restPose.ms) : q.frame,
@@ -6746,7 +7043,7 @@ function drawHeroSmall(b, p, armed) {
     if (k > 0.5 && o.gaze !== 'hurt') o.gaze = 'up';
     if (q.pose === 'breathe') o.lift = PPL().breath(p, q.frame);
     if (bgOn()) o.flut = PPL().flutter(now, !!(b.weather && b.weather.type === 'wind'), 0);
-    o.tilt = PPL().tilt(o.deg, reloading ? o.dropT / h.reloadTotal : null, PPL().punch(gun, clamp(h.recoil / FEEL.recoilKick, 0, 1)));
+    o.tilt = PPL().tilt(o.deg, reloading ? o.dropT / h.reloadTotal : null, PPL().punch(gun.split(':')[0], clamp(h.recoil / FEEL.recoilKick, 0, 1)));
     hitPose(o, b);
     if (h.stunT > 0) {   // knocked silly (cannot shoot): thrown back, the gun sags and comes back as it wears off (no blinking)
       const k = PPL().reel(h.stunT);
@@ -6845,7 +7142,7 @@ function drawArmArt(arm, sx, sy, ang, rec, big, cutX) {
 let harpWas = false, harpSlideAt = -9;
 function drawHeroArt(b, walk) {
   const h = b.hero, AR = D.ART;
-  const arm = artOf(AR.armOf[h.gun]);
+  const arm = artOf(AR.armOf[KIT.lookOf(h.gun)]);
   const bd = heroBody(b, walk), f = bd.f, body = bd.it;
   const fy = B.heroFeetY() + D.HERO.art.footDropCombat;
   if (h.stunT > 0 && Math.floor(performance.now() / 70) % 2) ctx.globalAlpha = 0.55;
@@ -6866,14 +7163,14 @@ function drawHeroArt(b, walk) {
   if (arm && !heroReloadPose(b, bd)) {   // v0.7.6.1: while the reload frames show (the whole reload), the aimed weapon arm is not drawn on top of them
     const a = B.heroArm(b);
     const rec = clamp(h.recoil / FEEL.recoilKick, 0, 1);
-    const hide = h.gun === 'harpoon' && (h.cd > 0 || h.reloadT > 0) && arm.headX != null;   // the harpoon head is out until the next one is loaded
+    const hide = KIT.lookOf(h.gun) === 'harpoon' && (h.cd > 0 || h.reloadT > 0) && arm.headX != null;   // the harpoon head is out until the next one is loaded
     const now = b.time;
     if (harpWas && !hide) harpSlideAt = now;
     harpWas = hide;
     const asx = h.x + hf * (a.sx - h.x);
-    const sl = h.gun === 'harpoon' && arm.headX != null && !hide ? 1 - (now - harpSlideAt) / AR.harpSlide.t : 0;
+    const sl = KIT.lookOf(h.gun) === 'harpoon' && arm.headX != null && !hide ? 1 - (now - harpSlideAt) / AR.harpSlide.t : 0;
     const sliding = sl > 0 && sl <= 1;
-    drawArmArt(arm, asx, a.sy, a.pic, rec, h.gun === 'rifle' || h.gun === 'shotgun' ? AR.recoil.big : 1, hide || sliding ? arm.headX : null);
+    drawArmArt(arm, asx, a.sy, a.pic, rec, KIT.lookOf(h.gun) === 'rifle' || KIT.lookOf(h.gun) === 'shotgun' || KIT.lookOf(h.gun) === 'sniper' ? AR.recoil.big : 1, hide || sliding ? arm.headX : null);
     if (sliding) {   // the loaded harpoon (the part right of headX) sits back by up to harpSlide.px and slides forward into place
       ctx.save(); ctx.translate(Math.round(asx), Math.round(a.sy)); ctx.rotate(a.pic);
       ctx.drawImage(arm.img, arm.headX, 0, arm.w - arm.headX, arm.h, arm.headX - arm.px - AR.harpSlide.px * sl, -arm.py, arm.w - arm.headX, arm.h);
@@ -6898,8 +7195,8 @@ function drawHeroArt(b, walk) {
 function drawHero(b) {
   const h = b.hero;
   const feet = B.heroFeetY();
-  const hw = artOf('hordea/hordea_walk'), sp = heroSmall(h.gun);
-  if (sp || (hw && artOf(D.ART.armOf[h.gun]))) {
+  const hw = artOf('hordea/hordea_walk'), sp = heroSmall(KIT.lookOf(h.gun));
+  if (sp || (hw && artOf(D.ART.armOf[KIT.lookOf(h.gun)]))) {
     const dazed = (h.stunT > 0 || fx.stunText > 0) && downedFor() < 0, headY = feet + D.HERO.art.footDropCombat - 115, headX = h.x - (h.face === -1 ? -1 : 1) * 4;
     if (dazed) drawStars(ctx, headX, headY, b.time, false, 24, 8);
     if (sp) drawHeroSmall(b, sp); else drawHeroArt(b, hw);
@@ -6913,7 +7210,7 @@ function drawHero(b) {
   drawPerson(h.x, feet, 46, '#5fae9f', '#e7c9a3', false, heroWalk / 9, h.stunT > 0);
   const m = B.muzzleOfHero(b);
   const a = Math.atan2(h.aimY - m.y, h.aimX - m.x);
-  const look = GUN_LOOK[h.gun] || GUN_LOOK.pistol;
+  const look = GUN_LOOK[KIT.lookOf(h.gun)] || GUN_LOOK.pistol;
   drawGun(h.x, feet - D.HERO.muzzleY, a, look[0], look[1], look[2], h.recoil);
   if (h.reloadT > 0 && h.reloadTotal > 0) bar(h.x - 20, feet - 66, 40, 6, 1 - h.reloadT / h.reloadTotal, '#ffd36b');
   if (h.stunT > 0 || fx.stunText > 0) text(T('hud.stun'), h.x, feet - 72, 24, '#ff9c8f', 'center', true);
@@ -7360,6 +7657,12 @@ function drawElitesThroughSand(b) {
   for (const e of b.enemies) if (e.elite) drawEnemy(b, e);
   ctx.restore();
 }
+function drawFoesThroughWhirl(b, wh) {
+  const P = D.WEATHER.whirl;
+  ctx.save(); ctx.globalAlpha *= P.see * wh.k;
+  for (const e of b.enemies) if (!e.dead && !e.elite && Math.abs(e.x - wh.x) < P.half + e.w / 2 && e.y > F.groundY - P.top) drawEnemy(b, e);
+  ctx.restore();
+}
 function drawAntThroughSand(b) {
   const S = D.WEATHER.antSee;
   for (const e of b.enemies) {
@@ -7391,7 +7694,8 @@ function drawVeils(b) {
   if (w === 'sand') {
     ctx.save(); ctx.globalAlpha *= veilK(b); drawSandHaze(b); ctx.restore();
     const wh = C.whirl(b);
-    if (wh && window.I4ROAD) window.I4ROAD.whirl(ctx, b.time, wh.x, wh.k, D.WEATHER.whirl, F.groundY, A.img);
+    if (wh && window.I4ROAD) window.I4ROAD.whirl(ctx, b.time, wh.x, wh.k, D.WEATHER.whirl, F.groundY, b.phone);
+    if (wh) drawFoesThroughWhirl(b, wh);
     if (!(b.boss && (bossKind(b.boss) === 'digger' || bossKind(b.boss) === 'raid'))) drawBossThroughSand(b);
     drawElitesThroughSand(b); drawAntThroughSand(b); return;
   }
@@ -7453,12 +7757,16 @@ function bearUp(e) { return e.type === 'bear' && (e.pat ? e.pat.state === 'paw' 
 function drawEliteMark(b, e) {
   if (e.pat && (e.under || e.pat.state === 'dive')) return;   // 모래 속: 흙무더기의 표식과 글만 보인다
   if (bearUp(e)) return;
-  const top = picTop(e);
-  const my = top - (e.hp < e.maxHp ? 20 : 8);
-  const bobY = Math.sin(b.time * 5 + e.id) * 2;
+  const top = headTop(b, e);
+  const y = top - (e.hp < e.maxHp ? 20 : 8) + Math.sin(b.time * 5 + e.id) * 2;   // the tip of the marker
+  paintEliteMark(e.x, y);
+  const q = barBase && darkBarAt.get(e);   // in the tunnel: kept only beside a bar noted this time
+  if (q) q.mark = darkSpot(e, y);
+}
+function paintEliteMark(x, y) {
   ctx.fillStyle = '#ffcf5a';
-  ctx.beginPath(); ctx.moveTo(e.x - 7, my - 10 + bobY); ctx.lineTo(e.x + 7, my - 10 + bobY); ctx.lineTo(e.x, my + bobY); ctx.closePath(); ctx.fill();
-  text(T('hud.elite'), e.x, my - 14 + bobY, 12, '#ffcf5a', 'center', true);
+  ctx.beginPath(); ctx.moveTo(x - 7, y - 10); ctx.lineTo(x + 7, y - 10); ctx.lineTo(x, y); ctx.closePath(); ctx.fill();
+  text(T('hud.elite'), x, y - 14, 12, '#ffcf5a', 'center', true);
 }
 function drawEliteGlow(e) {
   const c = B.centerOf(e);
@@ -7468,7 +7776,7 @@ function drawEliteGlow(e) {
   rect(c.x - r, c.y - r, r * 2, r * 2, g);
 }
 
-function enemyMoving(e) { return e.mode === 'walk' || (e.st === 'deck' && !e.deckPush); }
+function enemyMoving(e) { return !(e.halt && e.st === 'walk' && e.mode === 'walk') && (e.mode === 'walk' || (e.st === 'deck' && !e.deckPush)); }
 let deckGlowA = 0;
 const footShades = new Map(), glowCache = new WeakMap();
 function stampOval(x, y, rx, ry, col, inner) {   // one oval (plus a smaller one on top when inner) at (x, y)
@@ -7528,9 +7836,18 @@ function stampEdge(sh, fr, x, y, sc, rim) {
 function drawWalkers(b, r) {
   for (let k = 0; k < 2; k++) for (const e of b.enemies) if (e.kind === 'ground' && e.st === 'walk' && rowIdx(e) === r && !!e.pat === (k === 1)) drawEnemy(b, e);
 }
+let lateBar = null;
+function enemyBar(e, top) {
+  hpBar(e.x - e.w / 2 - 2, top, e.w + 4, e.hp / e.maxHp, e.elite);
+  if (e.guard) rect(Math.round(e.x), top - 2, 2, 9, '#ffffff');   // 첫 공격 전에는 여기까지만 깎인다
+}
 function drawEnemy(b, e) {
+  lateBar = null;
   drawEnemyPosed(b, e);
   if (!(e.under && e.pat)) drawBurnOn(b, e);
+  if (!lateBar) return;
+  ctx.save(); ctx.setTransform(lateBar.m); enemyBar(e, lateBar.top); if (lateBar.mark) drawEliteMark(b, e); ctx.restore();   // same place and tilt as on the body pass
+  lateBar = null;
 }
 function dugOf(e) {
   if (e.type !== 'scorpion') return 0;
@@ -7542,29 +7859,61 @@ function dugOf(e) {
   if (p.state === 'tunnel') return 1;
   return Math.max(0, 1 - (p.state === 'down' ? p.dur - p.t : p.state === 'stab' ? p.t : c.rise) / c.rise);
 }
+const BITE_MOUTH = { 2: [-46, -42], 10: [-45, -50] };
+let biteFrame = null, hungBar = null;   // set while the biting dog being drawn needs its bite frame / its bar by the hit box
+function hangPose(b, e, k, tx, ty) {
+  const sc = e.scale > 1 ? e.scale : 1, tug = e.st === 'cling' ? FXF.lungeK(e.atkT, D.ENEMIES[e.type].hitInterval) : 0;
+  const fr = tug > 0.55 ? 10 : 2, m = enemyArt(e) ? BITE_MOUTH[fr] : [-e.w / 2 / sc, -e.h * 0.6 / sc];
+  const x = e.x + m[0] * sc, y = e.y + m[1] * sc, sway = Math.sin(b.time * 5.3 + e.id * 1.7);
+  return { fr: fr, x: x, y: y, a: (e.hangA + sway * 0.09 - tug * 0.12) * k,
+    tx: lerp(tx, e.hangMx - x, k), ty: lerp(ty, e.hangMy + carBob(0) - y, k) - Math.sin(Math.PI * k) * 14 };
+}
+function drawGrip(mx, my, sc) {
+  const x = Math.round(mx), y = Math.round(my + 4 * sc), x0 = GEO.carR - 5, w = x + Math.round(2 * sc) - x0;
+  ctx.fillStyle = '#17121a'; ctx.fillRect(x0, y - 3, w + 1, 6);
+  ctx.fillStyle = '#5f5055'; ctx.fillRect(x0, y - 2, w, 4);
+  ctx.fillStyle = '#a8928a'; ctx.fillRect(x0, y - 2, w, 1);
+  ctx.fillStyle = '#f2e6cf';
+  ctx.fillRect(x - Math.round(3 * sc), y - 4, 2, 4); ctx.fillRect(x - Math.round(1 * sc), y, 2, 3);
+}
 function drawEnemyPosed(b, e) {
   const deck = e.st === 'deck', cling = e.st === 'cling';
   const ground = e.kind === 'ground' && e.type !== 'beetle';
   const hop = ground && !enemyArt(e) && enemyMoving(e) ? -Math.abs(Math.sin(b.time * (e.type === 'runner' ? 16 : 9) + e.id)) * 1.8 : 0;
   ctx.save();
+  barBase = b.weather && b.weather.type === 'dark' && b.weather.hinder && ctx.getTransform ? ctx.getTransform() : null;
   const spread = spreadOf(e);   // v0.9a: looks only
   const lift = snapPx((deck ? crewBob() : 0) + hop) + spread.dy + FXF.bob(e, b.time, shakeMul());
   const push = FXF.knock(e, b.time, settings.shake !== 'normal');   // quality pass A: shoved a little by the shot (looks only)
-  const bite = FXF.lunge(e, D.ENEMIES[e.type], FXF.LINE.pile[e.type] ? spread : C.crowdOffset(e));   // quality pass A: rear up and hit the back plate (looks only; one in a line strikes from its place)
+  const hk = (cling || e.st === 'walk') && e.hangK > 0 && !e.spin ? e.hangK : 0;   // a dog biting the rear end (or coming off it)
+  const bite = hk ? null : FXF.lunge(e, D.ENEMIES[e.type], FXF.LINE.pile[e.type] ? spread : C.crowdOffset(e));   // quality pass A: rear up and hit the back plate (looks only; one in a line strikes from its place)
+  if (bite) FXF.drawBite(ctx, bite.bite, flashMul(), b.time);   // the teeth marks first: on the plate, under the body
   let tx = spread.dx + push + (bite ? bite.dx : 0), ty = lift + (bite ? bite.dy : 0);
-  const leap = FXF.climbHop(e, b.time, e.x + tx, e.y + ty);   // from the ground up to the deck in a short arc (looks only)
+  const hang = hk ? hangPose(b, e, hk, tx, ty) : null;
+  if (hang) {
+    tx = hang.tx; ty = hang.ty;
+    if (hk === 1) FXF.drawBite(ctx, { x: e.hangMx - 7, y: e.hangMy + 16 + carBob(0), since: D.ENEMIES[e.type].hitInterval - e.atkT, who: e }, flashMul(), b.time);
+  }
+  let ax = e.x + tx, ay = e.y + ty;   // where the foot anchor is drawn
+  if (hang) {
+    const c = Math.cos(hang.a), s = Math.sin(hang.a), rx = e.x - hang.x, ry = e.y - hang.y;
+    ax = hang.x + rx * c - ry * s + tx; ay = hang.y + rx * s + ry * c + ty;
+  }
+  const leap = FXF.climbHop(e, b.time, ax, ay);   // from the ground up to the deck in a short arc (looks only)
   if (leap) { tx += leap.dx; ty += leap.dy; }
   const turn = e.spin ? { a: e.spin, px: e.x, py: e.y - e.h / 2 } : bite && bite.a ? bite : leap && leap.a ? leap : null;   // spin: 작살에 낚여 도는 몸
   if (!deck && FXF.RIG[e.type]) {   // quality pass A: wheel dust stays on the ground while the body jolts
     ctx.save(); ctx.translate(spread.dx, spread.dy); FXF.drawDust(ctx, e, b.time, wreckVx(e.y), b.zone); ctx.restore();
   }
   if (e.kind === 'ground' && e.st === 'walk' && !e.under) FXF.drawShadow(ctx, e.x + tx, e.y + spread.dy + 1 + (e.lift || 0), e.w, 1 - rowIdx(e) * 0.14);
-  const hang = cling && !e.hook && D.ENEMIES[e.type].drag && !b.fence.layers.length;   // 12-31: a dog that hangs on the rear end by its teeth
-  if (hang) ty += -16 + Math.sin(b.time * 7 + e.id) * 2;
+  const base = hang && ctx.getTransform ? ctx.getTransform() : null;
   ctx.translate(tx, ty);
-  if (hang) { const px = e.x - e.w / 2, py = e.y - e.h * 0.7; ctx.translate(px, py); ctx.rotate(0.5 + Math.sin(b.time * 7 + e.id) * 0.06); ctx.translate(-px, -py); }
+  const swing = hang ? { x: hang.x, y: hang.y, a: hang.a, tx: tx, ty: ty } : null;
+  if (hang) { ctx.translate(swing.x, swing.y); ctx.rotate(swing.a); ctx.translate(-swing.x, -swing.y); }
   else if (turn) { ctx.translate(turn.px, turn.py); ctx.rotate(turn.a); ctx.translate(-turn.px, -turn.py); }
-  const flat = MV && e.pat && ctx.getTransform ? ctx.getTransform() : null;   // 체력 줄·표시는 자세를 따라 눕지 않는다
+  const curled = e.curlT > 0 && e.st === 'walk' && !e.pat;
+  const flat = base || ((curled || (MV && e.pat)) && ctx.getTransform ? ctx.getTransform() : null);   // 체력 줄·표시는 자세를 따라 눕지 않는다
+  if (curled && !enemyAct({ type: e.type + '_curl' })) { ctx.translate(e.x, e.y); ctx.scale(1.05, 0.82); ctx.translate(-e.x, -e.y); }   // no curl picture yet: pressed down
   if (MV && e.pat) MV.pose(ctx, b, e, function (n) { return enemyAct({ type: n }); });   // 들판 시험판: 일어서기 · 웅크리기 · 넘어짐(전용 그림이 없을 때)
   if (deck && !leap) {
     if (hd.boards) stampOval(e.x, e.y, e.w * 0.8, 5, 'rgba(255,90,60,0.22)', false);
@@ -7576,26 +7925,34 @@ function drawEnemyPosed(b, e) {
     if (hd.boards && enemyArt(e)) deckGlowA = a;   // the sprite takes the cached glow (drawEnemyArt)
     ctx.shadowColor = 'rgba(255,60,40,' + a.toFixed(2) + ')'; ctx.shadowBlur = 7;
   }
+  if (hang) {   // the health bar stays level over the hit box, which went with the picture
+    const c = B.centerOf(e);
+    biteFrame = cling ? hang.fr : null;
+    hungBar = { x: c.x - e.x, y: c.y - e.h / 2 - 12 + carBob(0) * hk - (headTop(b, e) - 11) };
+  }
   drawEnemyBody(b, e, turn ? turn.a : 0, flat);
+  biteFrame = null; hungBar = null;
   const seen = enemyPose.get(e);
   if (seen) {
+    seen.hang = swing;
     seen.dx = tx + (seen.ox || 0); seen.dy = ty + (seen.oy || 0);
-    if (turn) {   // the same turn told as "anchor moved + picture turned", for the redraw over the dark
+    if (turn && !swing) {   // the same turn told as "anchor moved + picture turned", for the redraw over the dark (a hanging body only swings)
       const rx = e.x + (seen.ox || 0) - turn.px, ry = e.y + (seen.oy || 0) - turn.py, c = Math.cos(turn.a), s = Math.sin(turn.a);
       seen.dx = turn.px + rx * c - ry * s - e.x + tx; seen.dy = turn.py + rx * s + ry * c - e.y + ty; seen.ang += turn.a;
     }
   }
   if (deck || hot) { ctx.shadowBlur = 0; ctx.shadowColor = 'rgba(0,0,0,0)'; deckGlowA = 0; }
-  if (cling && e.kind === 'ground' && !enemyArt(e)) {
+  if (cling && e.kind === 'ground' && !enemyArt(e) && !hang) {
     ctx.strokeStyle = e.flash > 0 ? '#fff' : '#2c2f36'; ctx.lineWidth = 4; ctx.lineCap = 'round';
     ctx.beginPath(); ctx.moveTo(e.x - 4, e.y - e.h * 0.68); ctx.lineTo(GEO.carR + 10, e.y - e.h * 1.02); ctx.stroke();
     ctx.lineCap = 'butt';
     if (e.climbWait) text('...', e.x, e.y - e.h - 22, 12, '#ffb0a6', 'center', true);
   }
   if (e.chillT > 0) drawChill(e, b.time);
+  if (hang) ctx.restore();   // the shot marks are kept where the bullet struck: not turned with the swinging body
+  if (hang && hk === 1 && cling) drawGrip(e.hangMx, e.hangMy + carBob(0), e.scale > 1 ? e.scale : 1);
   FXF.drawMarks(ctx, e, b.time, flashMul());
-  ctx.restore();
-  if (bite) FXF.drawBite(ctx, bite.bite, flashMul());
+  if (!hang) ctx.restore();
 }
 function drawChill(e, t) {
   const air = e.kind === 'air';
@@ -7605,6 +7962,32 @@ let chilledNow = 0;   // counted once a frame by lineUp: a crowd gets thinner mi
 
 function enemyArt(e) { return A.on ? FXF.cleanSheet(artOf(D.ART.enemySheet[e.type]), e.type) : null; }
 function enemyAct(e) { return A.on ? FXF.cleanSheet(artOf(D.ART.enemyAct[e.type]), e.type) : null; }
+const topHeld = new WeakMap();
+function holdTop(key, h, t) {
+  let s = topHeld.get(key);
+  if (!s || t < s.at) topHeld.set(key, s = { h: h, at: t, low: 0 });
+  else if (h >= s.h - 3) { s.h = Math.max(h, s.h); s.at = t; s.low = 0; }   // dips of 3 px are ignored
+  else {
+    s.low = Math.max(s.low, h);
+    if (t - s.at > 0.8) { s.h = s.low; s.at = t; s.low = 0; }
+  }
+  return s.h;
+}
+const glided = new WeakMap(), GLIDE = 320;   // game px a second on the way down
+function glideTop(key, h, t) {
+  let s = glided.get(key);
+  if (!s || t < s.at || h >= s.h) glided.set(key, s = { h: h, at: t });
+  else { s.h = Math.max(h, s.h - (t - s.at) * GLIDE); s.at = t; }
+  return s.h;
+}
+function headTop(b, e) {
+  const p = enemyPose.get(e), tops = p && p.sh && p.sh.tops;
+  const d = D.ENEMIES[e.type], cling = p && e.st === 'cling' && d && d.clingTop && d.clingTop[p.fr];   // the drawn-out neck: not in the measured picture
+  if (cling && enemyArt(e)) return e.y - glideTop(e, cling * (e.scale > 1 ? e.scale : 1), b.time);
+  if (!tops || !tops[p.fr] || !enemyArt(e)) return picTop(e);
+  const h = tops[p.fr] * p.sc - p.oy;
+  return e.y - (p.vis ? Math.min(h, p.vis) : holdTop(e, h, b.time));   // a burrower half in the ground: no higher than what shows
+}
 function picTop(e) {
   const d = D.ENEMIES[e.type];
   if (d && d.top && enemyArt(e)) return e.y - d.top * (e.scale > 1 ? e.scale : 1);
@@ -7632,10 +8015,7 @@ function spreadOf(e) {
   if (e.pat) return s;   // 표식이 붙은 적은 줄 세우지 않는다: 표식(mark.js)과 그림이 같은 자리에 있게
   if (!q && e.type === 'flyer' && s.dy === 0) { const l = laneOf(e); return { dx: s.dx + Math.round(l[0] * 0.6), dy: Math.round(l[1] * 0.6) }; }   // drones hang in the air as a tight stack too
   if (!q) return s;
-  const k = nearRear(e), p = FXF.linePlace(e.type, s, q, k);
-  if (e.type !== 'glider') return p;
-  const far = laneOf(e);
-  return { dx: Math.round(p.dx + far[0] * (1 - k)), dy: Math.round(p.dy + far[1] * (1 - k)) };
+  return FXF.linePlace(e.type, s, q, nearRear(e));
 }
 const rankOf = (e) => { const q = lined.get(e); return q ? q.rank : 0; };
 function lineUp(b) {
@@ -7716,7 +8096,7 @@ function rollCell(b, e, roll, pose, dust) {
   return block[0] + k + (block[1] > 1 ? roll.n * (Math.floor((b.time + e.id * 0.7) * roll.lampFps) & 1) : 0);
 }
 let tossKeg = null;
-function tossBarrel() { if (!tossKeg) { tossKeg = new Image(); tossKeg.src = 'assets/station3d/barrel.png'; } return tossKeg; }
+function tossBarrel() { if (!tossKeg) { tossKeg = new Image(); tossKeg.src = 'assets/enemies/drum.png'; } return tossKeg; }
 function drawGateDoor(b, e, act, sx, sy, sc) {
   const c = D.MARK.gatecall, p = e.pat, k = p.state === 'call' ? Math.min(1, p.t / c.open) : 1;
   const cx = sx - 60 * sc, half = 95 * sc * k;
@@ -7734,7 +8114,7 @@ function drawGateDoor(b, e, act, sx, sy, sc) {
 }
 function drawEnemyArt(b, e, sh, flash) {
   const t = b.time, air = e.kind === 'air';
-  const act = enemyAct(e), step = act ? attackPose(t, e, D.ENEMIES[e.type], act.meta) : null;
+  const act = enemyAct(e), step = !act ? null : biteFrame != null ? [biteFrame, 0, 0] : attackPose(t, e, D.ENEMIES[e.type], act.meta);
   const anim = air || enemyMoving(e) || e.mode === 'attack';
   const synced = anim && bgOn() && e.kind === 'ground' && e.st === 'walk' && e.mode === 'walk';
   const meta = (step ? act : sh).meta, roll = meta && meta.roll;
@@ -7745,7 +8125,9 @@ function drawEnemyArt(b, e, sh, flash) {
     const list = glow ? ((Math.floor(e.pat.blink) & 1) === 0 ? glow.bright : glow.dim) : null;
     mp.fr = list ? list[Math.floor(ph * list.length) % list.length] : run[0] + Math.floor(ph * run[1]) % run[1];
   }
-  const fr = mp ? mp.fr : roll ? rollCell(b, e, roll, step ? step[0] : 0, synced)
+  const curl = e.curlT > 0 && e.st === 'walk' && !mp && !step ? enemyAct({ type: e.type + '_curl' }) : null;
+  const curlAt = curl ? C.curlFrame(D.ENEMIES[e.type].curl, e.curlT) : 0;
+  const fr = curl ? curlAt : mp ? mp.fr : roll ? rollCell(b, e, roll, step ? step[0] : 0, synced)
     : step ? step[0] : synced && FOOT_GAIT[e.type] ? footFrame(b, e, sh)
     : anim && e.st === 'deck' && e.mode === 'walk' && ROOF_STRIDE[e.type] ? roofFrame(b, e, sh) : anim ? Math.floor((t + e.id * 0.137) * sh.fps) % sh.frames : 0;
   let ang = 0;
@@ -7758,18 +8140,24 @@ function drawEnemyArt(b, e, sh, flash) {
   const glow = deckGlowA, blur = ctx.shadowBlur;
   if (ang) { ctx.save(); ctx.translate(Math.round(e.x), Math.round(e.y)); ctx.rotate(ang); }
   const dug = dugOf(e);
-  const pic = mp ? (e.under ? FXF.earthPic(mp.it) : mp.it) : e.under ? FXF.earthPic(step ? act : sh) : step ? act : sh, ox = step && !mp ? step[2] * o.scale : 0, oy = step && !mp ? (step[3] || 0) * o.scale : 0;
-  const sx = ang ? 0 : e.x + ox, sy = ang ? 0 : e.y + oy;
-  if (glow) { ctx.shadowBlur = 0; stampGlow(pic, fr, sx, sy, o.scale, false, glow); }
+  const pic = curl ? curl : mp ? (e.under ? FXF.earthPic(mp.it) : mp.it) : e.under ? FXF.earthPic(step ? act : sh) : !step ? sh : e.st === 'cling' && D.ENEMIES[e.type].reachUp ? FXF.reachSheet(act, D.ENEMIES[e.type].reachUp) : act, ox = step && !mp ? step[2] * o.scale : 0, oy = step && !mp ? (step[3] || 0) * o.scale : 0;
+  const sink = dug > 0 && !e.under ? Math.round(dug * pic.ay * o.scale) : 0;
+  const sx = ang ? 0 : e.x + ox, sy = ang ? 0 : e.y + oy + sink;
+  if (glow && !sink) { ctx.shadowBlur = 0; stampGlow(pic, fr, sx, sy, o.scale, false, glow); }
   if (e.elite && !dug && b.weather && b.weather.type === 'sand') stampEdge(pic, fr, sx, sy, o.scale);
   const rising = e.riseT > 0 ? e.riseT / D.ENEMIES[e.type].burrow.riseSec : 0;
   const cut = e.under || rising > 0 || dug > 0;
+  let shows = 0;   // height of a picture cut off by the ground
+  let cutAt = 0;   // height the ground clip really leaves: a flame above it would float
   if (dug > 0) {
-    ctx.save(); FXF.clipMound(ctx, e, o.scale, D.MARK.burrow.moundH, 290, dug, b.time);
+    ctx.save(); FXF.clipMound(ctx, e, o.scale, D.MARK.burrow.moundH, e.under ? 290 : null, dug, b.time);
+    if (e.under) cutAt = D.MARK.burrow.moundH;   // tunnelling: only what is inside the ridge shows
   } else if (cut) {
     const def = D.ENEMIES[e.type], low = def.burrow.moundH;
-    const vis = e.under ? low : low + (def.top - low) * (1 - rising);
-    ctx.save(); FXF.clipMound(ctx, e, o.scale, low, vis, e.under ? 1 : rising, b.time);   // a humped ridge, not a flat cut
+    const vis = e.under ? low : low + (def.top - low) * (1 - rising), k = e.under ? 1 : rising;
+    ctx.save(); FXF.clipMound(ctx, e, o.scale, low, vis, k, b.time);   // a humped ridge, not a flat cut
+    shows = vis * o.scale;
+    cutAt = vis * (1 - k) + low * k;
   }
   drawSheet(ctx, pic, fr, sx, sy, o);
   const layers = !air && e.st !== 'deck' ? FXF.depthLayers(pic.img, e.elite ? 0 : FXF.depthOf(e.y + C.crowdOffset(e).dy), b.zone) : [];
@@ -7805,7 +8193,7 @@ function drawEnemyArt(b, e, sh, flash) {
   if (e.pat && e.pat.kind === 'gatecall' && act && !e.dead) drawGateDoor(b, e, act, sx, sy, o.scale);
   if (cut) ctx.restore();
   if (e.type === 'digworm' || dug > 0.4) FXF.drawMound(ctx, e, o.scale, b.time, wreckVx(e.y));
-  enemyPose.set(e, { sh: pic, fr: fr, ang: ang, sc: o.scale, dx: 0, dy: 0, ox: ox, oy: oy, big: !!mp });
+  enemyPose.set(e, { sh: pic, fr: fr, ang: ang, sc: o.scale, dx: 0, dy: sink, ox: ox, oy: oy, big: !!mp, vis: shows, cutAt: cutAt, eyes: curl ? D.ENEMIES[e.type].curl.eyes[curlAt] : null });
   if (glow) ctx.shadowBlur = blur;
   if (ang) ctx.restore();
   if (air && e.mode === 'hover') for (let i = 0; i < (e.bombsLeft || 0); i++) rect(Math.round(e.x - 8 + i * 7), Math.round(e.y + e.h / 2 + 3), 4, 4, '#2a2a2a');
@@ -7863,16 +8251,19 @@ function drawEnemyBody(b, e, tilt, flat) {
     const cy = picTop(e);
     ctx.save(); ctx.translate(e.x, cy); ctx.rotate(-tilt); ctx.translate(-e.x, -cy - Math.round(e.w * 0.35 * Math.abs(Math.sin(tilt))));
   }
+  if (hungBar) { ctx.save(); ctx.translate(Math.round(hungBar.x), Math.round(hungBar.y)); }
   if (C.hpBarOn(e, b.time - st.at) && !(e.intro > 0) && !(e.under && e.pat)) {
-    const top = picTop(e) - 11;   // the 5 px bar ends 6 px above the picture
-    hpBar(e.x - e.w / 2 - 2, top, e.w + 4, e.hp / e.maxHp, e.elite);
-    if (e.guard) rect(Math.round(e.x), top - 2, 2, 9, '#ffffff');   // 첫 공격 전에는 여기까지만 깎인다
-  }
+    const top = headTop(b, e) - 11;   // the 5 px bar ends 6 px above the picture
+    if (e.burn && e.burn.t > 0 && ctx.getTransform) lateBar = { top: top, m: ctx.getTransform() };
+    else enemyBar(e, top);
+    if (barBase) noteDarkBar(e, top);
+  } else darkBarAt.delete(e);
   if (e.hooked) {   // the chain that can be shot, over the hook
     const r = D.ENEMIES[e.type].hook.rect;
     bar(e.x + r[0], e.y + r[2] - 8, r[1] - r[0], 5, e.chainHp / e.chainMax, '#ffd27a');
   }
-  if (e.elite) drawEliteMark(b, e);
+  if (e.elite) { if (lateBar) lateBar.mark = true; else drawEliteMark(b, e); }   // burning: after the flames, with the bar
+  if (hungBar) ctx.restore();
   if (tilt) ctx.restore();
   if (flat) ctx.restore();
 }
@@ -8051,7 +8442,7 @@ function drawDeckMarks(b, bobY) {
   }
   drawShells(b);
   ctx.restore();
-  if (b.drag > 0.001) text(T('hud.drag').replace('{n}', Math.round(b.drag * 100)), GEO.carR + 66, GEO.deckY - 14 + bobY, 20, '#ff9c8f', 'center', true);
+  if (b.drag > 0.001) text(T('hud.drag').replace('{n}', Math.round(b.drag * 100)), GEO.carR + 66, GEO.deckY - 40 + bobY, 20, '#ff9c8f', 'center', true);   // above the dogs biting the rear end and their bars
 }
 function drawRock(x, y, bo, t) {
   const r = bo.hr || 16, a = t * 5 + bo.tx;
@@ -8072,15 +8463,16 @@ function drawRock(x, y, bo, t) {
   }
   ctx.restore();
 }
+function drawFlyingBomb(b, bo, bobY) {
+  const ty = bo.ty != null ? bo.ty : GEO.deckY;
+  if (bo.shot) { drawLobbed(bo, bobY, b.time); return; }   // a bike's lobbed shot: drawn where the bullets find it
+  const g = bo.g || D.BOMB.gravity, dyLeft = Math.max(0, ty - bo.y);
+  const tLeft = (Math.sqrt(bo.vy * bo.vy + 2 * g * dyLeft) - bo.vy) / g;
+  const bx = bo.tx != null ? bo.tx - bo.vx * tLeft : bo.x, by = bo.y - D.BOMB.r + bobY;
+  if (bo.rock) drawRock(bx, by, bo, b.time); else drawBomb(bx, by, Math.floor(b.time * 12) % 2 === 0);
+}
 function drawShots(b, bobY) {
-  for (const bo of b.bombs) {
-    const ty = bo.ty != null ? bo.ty : GEO.deckY;
-    if (bo.shot) { drawLobbed(bo, bobY, b.time); continue; }   // a bike's lobbed shot: drawn where the bullets find it
-    const g = bo.g || D.BOMB.gravity, dyLeft = Math.max(0, ty - bo.y);
-    const tLeft = (Math.sqrt(bo.vy * bo.vy + 2 * g * dyLeft) - bo.vy) / g;
-    const bx = bo.tx != null ? bo.tx - bo.vx * tLeft : bo.x, by = bo.y - D.BOMB.r + bobY;
-    if (bo.rock) drawRock(bx, by, bo, b.time); else drawBomb(bx, by, Math.floor(b.time * 12) % 2 === 0);
-  }
+  for (const bo of b.bombs) drawFlyingBomb(b, bo, bobY);
   gearFx.drawRopeFront();   // the harpoon line over the crowd, and the spear on its end
   drawBullets(b, false);
   ctx.save(); ctx.beginPath(); ctx.rect(GEO.carR, 0, W - GEO.carR, H); ctx.clip(); drawBullets(b, true); ctx.restore();
@@ -8102,8 +8494,9 @@ function drawBullets(b, people) {
   const bH = artOf('proj/harpoon'), TR = D.TRACER;
   for (const bu of b.bullets) {
     if (manShot(bu) !== people) continue;
-    let px = bu.x, py = bu.y, way = Math.atan2(bu.vy, bu.vx);
-    if (bu._by) { const s = roundSlide(bu); px += s.x; py += s.y; way += s.a; }
+    if (bu.noDraw) continue;   // kit 자리: 총이 제 그림(drawFront)으로 그리는 탄(불줄기 · 쇠공 따위)
+    let px = bu.x, py = bu.y, way = Math.atan2(bu.vy, bu.vx), slide = null;
+    if (bu._by) { slide = roundSlide(bu); px += slide.x; py += slide.y; way += slide.a; }
     if (bu.harpoon && bH) {
       let hx = px;
       if (bu.owner === 'eq:harpoonL') {   // 12-24 (13): the launcher's picture may stand aside: its shot leaves the drawn mouth and joins the rules' line
@@ -8123,14 +8516,16 @@ function drawBullets(b, people) {
         if (bu._ox == null) { const gm = gearMuzzlePos('turret'); bu._ox = bu.x; bu._oy = bu.y; bu._dx = gm ? gm.x - bu.x : 0; bu._dy = gm ? gm.y - bu.y : 0; }
         const kk = Math.max(0, 1 - Math.hypot(bu.x - bu._ox, bu.y - bu._oy) / TR.blend); bx += bu._dx * kk; by += bu._dy * kk;
       }
-      const big = bu.owner === 'sniper' || bu.gun === 'rifle' || bu.owner === 'boss';
+      const big = bu.owner === 'sniper' || bu.gun === 'rifle' || bu.gun === 'sniper' || bu.gun === 'launcher' || bu.owner === 'boss';
       const col = bu.burn ? FIRE_COLOR : bu.crit ? CRIT_COLOR : bu.ammo ? D.AMMO[bu.ammo].color : bu.owner === 'boss' ? '#ff9a7a' : ownerColor(bu.owner);
-      drawTracer(bx, by, ux, uy, tracerTail(bu, bx, by, big ? TR.tailLong : bu.gun === 'shotgun' ? TR.tailShort : TR.tailMid), col, big, bu.gun === 'shotgun' || bu.owner === 'gunner');
+      const full = big ? TR.tailLong : bu.gun === 'shotgun' ? TR.tailShort : TR.tailMid;
+      const st = slide ? roundStreak(bu, slide, full) : { ux: ux, uy: uy, len: tracerTail(bu, bx, by, full) };
+      drawTracer(bx, by, st.ux, st.uy, st.len, col, big, bu.gun === 'shotgun' || bu.owner === 'gunner');
       continue;
     }
     const tail = FEEL.tracer * (bu.owner === 'sniper' ? 1.6 : bu.harpoon ? 0.5 : 1);
     ctx.strokeStyle = bu.burn ? FIRE_COLOR : bu.crit ? CRIT_COLOR : bu.ammo ? D.AMMO[bu.ammo].color : ownerColor(bu.owner);
-    ctx.lineWidth = bu.harpoon ? 5 : bu.owner === 'sniper' ? 3 : bu.owner === 'gunner' ? 1.5 : bu.gun === 'rifle' || bu.gun === 'harpoon' ? 3 : 2;
+    ctx.lineWidth = bu.harpoon ? 5 : bu.owner === 'sniper' ? 3 : bu.owner === 'gunner' ? 1.5 : bu.gun === 'rifle' || bu.gun === 'sniper' || bu.gun === 'harpoon' ? 3 : 2;
     ctx.beginPath(); ctx.moveTo(bu.x - bu.vx * tail, bu.y - bu.vy * tail); ctx.lineTo(bu.x, bu.y); ctx.stroke();
     if (bu.harpoon) { ctx.fillStyle = '#e8f6ff'; ctx.beginPath(); ctx.arc(bu.x, bu.y, 4, 0, Math.PI * 2); ctx.fill(); }
   }
@@ -8150,6 +8545,7 @@ function drawWorld(b) {
   const en = b.enemies;
   lineUp(b);
   if (SV) SV.drawGround(ctx, b, groundVx());   // 그을음 · 내리쳐 패인 땅
+  drawKit('drawBack', b);
   for (let r = 2; r >= 0; r--) {
     if (r === 1) drawSandBehind(b);   // the far streaks pass between the walking rows
     drawWrecks(r);
@@ -8291,17 +8687,17 @@ function drawOilStrip(b, p) {
       if (fx0 < clipL + 4) continue;
       drawFlameGlow(fx0, F.groundY - 1, 22, envAt(u) * ft);
     }
-    for (let j = 0; j < n * 2; j++) {   // a low ragged bed of small flames fills the gaps, so it is not a row of equal ones
-      const pos = ((j * W2 / (n * 2) + (j * 53) % 11 + scroll) % W2 + W2) % W2, fx0 = x0 + pos;
-      if (fx0 < clipL + 4) continue;
-      drawFlame(fx0, F.groundY + (j % 3), 6 + 2 * ((j * 7) % 3), 6 + 2 * (j % 3), b.time * 1.2, j + 2, envAt(pos / W2) * ft);
-    }
-    for (let i = 0; i < n + 1; i++) {
-      const pos = ((i * sp + scroll) % W2 + W2) % W2, fx0 = x0 + pos, u = pos / W2;
-      if (fx0 < clipL + 4) continue;
-      const al = envAt(u) * ft, h = (14 + 4 * ((i * 5) % 3) + 7 * Math.abs(Math.sin(b.time * 9 + i * 1.7))) * (0.5 + 0.5 * al);
-      drawFlame(fx0, F.groundY, h, 12 + 2 * ((i * 3) % 3), b.time, i, al * 1.2);
-      if (i % 3 === 0) drawEmbers(fx0, F.groundY - h * 0.6, 12, 26, b.time, i, 2, al);
+    const L = window.I4LICK, KIND = [1, 0, 0, 2, 0, 1, 0, 0, 2, 0, 1, 0, 0];
+    for (let front = 0; L && front < 2; front++) {
+      for (let i = 0; i < KIND.length; i++) {
+        if ((KIND[i] === 0) !== (front === 1)) continue;
+        const pos = ((i * W2 / KIND.length + (i * 53) % 11 + scroll) % W2 + W2) % W2, fx0 = x0 + pos, u = pos / W2;
+        if (fx0 < clipL + 4 || fx0 > x1 - 3) continue;
+        const al = envAt(u) * ft, size = Math.max(0, KIND[i] - (u > 0.72 ? 1 : 0) - (ft < 0.5 ? 1 : 0));
+        ctx.globalAlpha = Math.min(1, Math.max(0.75, al) * ft);
+        L.draw(ctx, fx0, F.groundY + (front ? 3 : 0) + (i * 7) % 3, size, i, b.time, i * 11, u > 0.84 ? 3 : 5);
+        if (i % 4 === 0) { drawEmbers(fx0, F.groundY - 14, 12, 26, b.time, i, 2, al); }
+      }
     }
   }
   ctx.globalAlpha = 1;
@@ -8342,12 +8738,27 @@ function drawStatusMarks(b) {
   if (b.boss && !b.boss.dead) drawBossBurn(b, b.boss);
 }
 function drawBurnOn(b, e) {
-  if (e.dead || !e.burn || !(e.burn.t > 0)) return;
-  const c = seenBody(b, e), rw = c.rw, rh = c.rh;
-  for (let i = 0; i < 3; i++) {   // three tongues rooted on the body, each flickering on its own beat
-    const ph = b.time * 7 + i * 2.1 + (e.id || 0);
-    const fx0 = c.x + (i - 1) * rw * 0.55 + Math.sin(ph) * 1.5, fy0 = c.y - rh * (i === 1 ? 0.45 : 0.1) + Math.sin(ph * 1.7) * 1.5;
-    drawFlame(fx0, fy0 + 4, 14 + (i % 2) * 8, 11 + (i % 2) * 4, b.time, i + (e.id || 0), 0.95);
+  const L = window.I4LICK;   // fxlick.js
+  if (e.dead || !L || !e.burn || !(e.burn.t > 0)) return;
+  const p = enemyArt(e) && enemyPose.get(e);   // how the body was just drawn
+  if (!p) return;
+  const rh = seenBody(b, e).rh, id = e.id | 0, sc = p.sc || 1;
+  let size = 0;
+  while (size < 3 && L.SIZES[size + 1][1] <= rh * 1.2) size++;
+  if (e.burn.t < 0.7 && size > 0) size--;   // about to go out
+  const spots = L.roots(p.sh, p.fr, rh < 20 ? [0.6, 0.34] : [0.54, 0.3, 0.72]);
+  if (!spots) return;
+  const ca = Math.cos(p.ang || 0), sa = Math.sin(p.ang || 0), h = p.hang;
+  for (let i = spots.length - 1; i >= 0; i--) {   // the big one on the back last, each fire on its own frames
+    const rx = spots[i][0] * sc, ry = spots[i][1] * sc;
+    if (p.cutAt && -ry > p.cutAt) continue;   // that part is still under the ground
+    if (p.dy > 0 && -ry < p.dy) continue;   // coming out of the ground, the whole picture sunk by dy: these spots are not out yet
+    let x = e.x + p.dx + rx * ca - ry * sa, y = e.y + p.dy + rx * sa + ry * ca;
+    if (h) {   // a dog hanging by its teeth: the same swing as the picture
+      const ux = x - h.tx - h.x, uy = y - h.ty - h.y, c = Math.cos(h.a), s = Math.sin(h.a);
+      x = h.tx + h.x + ux * c - uy * s; y = h.ty + h.y + ux * s + uy * c;
+    }
+    L.draw(ctx, x, y + 2, i === 0 ? 4 + size : Math.max(0, size - 1), id + i, b.time, id * 7 + i * 9, 5, 0.22);   // the one on the back a notch bigger
   }
 }
 const fire = (x, y, w, h, at, pipe) => ({ x: x, y: y, w: w, h: h, at: at, pipe: !!pipe });
@@ -8433,7 +8844,7 @@ function followHeroFlash() {
       if (!hero) { const v = visibleShotMuzzle({ who: 'hero', gun: f.follow }); if (!v) continue; hero = drawnTip.get('hero') || { x: v.x, y: v.y, a: B.heroArm(battle).picAng }; }   // v0.11d: the barrel of the frame just painted
       m = hero;
     } else m = barrelTip(f.follow);
-    if (m) { f.x = m.x; f.y = m.y; f.a = m.a; }
+    if (m) { f.x = m.x; f.y = m.y; }   // the place only: the flash keeps the way of the shot, not the barrel thrown up by the kick
   }
 }
 
@@ -8505,7 +8916,8 @@ function drawFx() {
   for (const lb of (battle && battle.lobs) || []) {
     const k = clamp(1 - lb.t / lb.dur, 0, 1), arc = Math.min(120, 30 + Math.abs(lb.x - lb.x0) * 0.18);
     const x = lerp(lb.x0, lb.x, k), y = lerp(lb.y0, lb.y, k) - Math.sin(k * Math.PI) * arc;
-    if (gearFx.drawLob(lb.kind, lb, x, y, k)) continue;
+    const head = Math.atan2(lb.y - lb.y0 - Math.PI * Math.cos(k * Math.PI) * arc, lb.x - lb.x0);   // the slope of the arc as seen on screen
+    if (gearFx.drawLob(lb.kind, lb, x, y, k, head)) continue;
     const pic = lb.kind === 'barrier' ? null : artOf('proj/' + lb.kind);
     if (pic) { drawSingle(ctx, pic, x, y, k * Math.PI * 4); continue; }
     ctx.fillStyle = EQ_COLOR[lb.kind] || '#9b7a4e';
@@ -8563,12 +8975,25 @@ function drawFx() {
     ctx.beginPath(); ctx.arc(r.x, r.y, lerp(r.r, r.max, k), 0, Math.PI * 2); ctx.stroke();
   }
   ctx.globalAlpha = 1;
+  impact.draw(ctx);
+  drawNums(tunnelDark(battle) ? 1 : 0);
+}
+function tunnelDark(b) { return !!(b && b.weather && b.weather.type === 'dark' && b.weather.hinder); }
+function drawNums(pick) {
   for (const n of fx.nums) {
+    if (pick && (pick === 1) !== !!n.word) continue;
     ctx.globalAlpha = clamp(n.life / (n.total || FEEL.dmgNumberLife) * 2, 0, 1) * sandK(n.x, 0.5);   // half as buried: still readable
     if (n.word) text(String(n.v), Math.round(n.x), Math.round(n.y), 24, n.color, 'center', true);   // 낱말은 숫자 글씨로는 안 읽힌다
     else dmgText(String(n.v), Math.round(n.x), Math.round(n.y), n.group ? D.DMGNUM.huge : n.big ? D.DMGNUM.big : D.DMGNUM.size, 1 + (n.pop || 0) * D.DMGNUM.pop, n.color);
   }
   ctx.globalAlpha = 1;
+}
+const kitO = { flame: null, glow: null, embers: null, head: null, sheet: null, flash: 1, vx: 0, hasArt: gearHasArt };
+function gearHasArt(id) { return A.on && !!artOf(D.ART.tailcar) && !!(A.gear[id] || artOf('gear/' + id)); }
+function drawKit(which, b) {
+  kitO.flame = drawFlame; kitO.glow = drawFlameGlow; kitO.embers = drawEmbers; kitO.head = drawSpearHead; kitO.sheet = drawSheet;
+  kitO.flash = flashMul(); kitO.vx = groundVx();
+  KIT.draw(which, ctx, b, kitO);
 }
 function drawOverlays(b) {
   const wt = b.weather ? b.weather.type : 'none';
@@ -8587,6 +9012,7 @@ function drawOverlays(b) {
   if (b.boss && bossKind(b.boss) === 'raid' && window.I4RAIDVIEW) I4RAIDVIEW.drawMarks(ctx, b, { flashK: flashMul() });
   if (MV) MV.drawField(ctx, b, { k: flashMul(), barrel: tossBarrel(), scrap: A.img['gear_parts/barrier_broken'], flame: drawFlame, glow: drawFlameGlow, bomb: drawBomb, head: drawSpearHead, art: function (t) { return enemyAct({ type: t }); }, sheet: drawSheet });
   if (SV) SV.draw(ctx, b, { vx: groundVx(), flame: drawFlame, glow: drawFlameGlow, embers: drawEmbers, head: drawSpearHead, body: (e) => drawEnemy(b, e) });
+  drawKit('drawFront', b);
 }
 function drawSpearHead(x, y, ang) {
   const it = artOf('proj/harpoon');
@@ -8679,10 +9105,10 @@ function drawWindArrow(d, x, cy, words) {
 }
 const TRIP_BAR = { x0: W / 2 - 178, x1: W / 2 + 178, y: 66, h: 14 };
 let tripMarkB = null, tripMarks = null;
-function tripDestName(day) {
-  if (day >= D.DAYS_TOTAL) return T('hud.finalStop');
-  if (day % 5 === 0) return Tk('station', C.stationOfStop(run, day / 5));
-  return day + T('hud.signalPost');
+function tripDestName(day) {   // 1-01 (24): the next station and the days left to it, today included; the day number itself stays top right
+  const stop = Math.ceil(day / 5);
+  const name = stop * 5 >= D.DAYS_TOTAL ? T('hud.finalStop') : Tk('station', C.stationOfStop(run, stop));
+  return day % 5 === 0 || day >= D.DAYS_TOTAL ? name : name + T('hud.signalPost').replace('{n}', stop * 5 - day + 1);
 }
 function triPath(x, y, s) { ctx.beginPath(); ctx.moveTo(x, y - s); ctx.lineTo(x + s, y + s * 0.8); ctx.lineTo(x - s, y + s * 0.8); ctx.closePath(); ctx.fill(); }
 function starPath(x, y, s) {
@@ -8723,6 +9149,14 @@ function stBar(x, y, w, h, frac, color) {
 }
 function stIcon(name, x, y, h) {
   if (!artUiOn) return false;
+  const tile = tileOf(name);
+  if (tile) {   // a square one: `h` x `h`
+    const s = BG.slots().icons[tile.sheet]; if (!s) return false;
+    const c = D.ICONS.tiles.cell, n = s.img.width / (c * D.ICONS.tiles.cols);
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(s.img, tile.col * c * n, tile.row * c * n, c * n, c * n, x, y, h, h);
+    return true;
+  }
   for (let sh = 0; sh < D.ICONS.sheets.length; sh++) {
     const ix = D.ICONS.sheets[sh].indexOf(name); if (ix < 0) continue;
     const s = BG.slots().icons['icons_' + (sh + 1)]; if (!s) return false;
@@ -8779,19 +9213,21 @@ function drawTailHud(b) {
     if (f > 0) stBox(cx, y + 62, Math.max(3, cw * f), 14, 3, color);
   }
 }
+let walletSeen = { b: null, gain: 0, at: 0 };
 function drawWalletHud(b) {
-  const day = b.day + T('hud.day'), total = ' / ' + D.DAYS_TOTAL + T('hud.ofDays'), sum = String(run.money);
-  const boxes = C.boxesOf(run), count = '×' + boxes;   // v0.7: seed boxes on this run
+  if (walletSeen.b !== b) walletSeen = { b: b, gain: 0, at: -1000 };
+  const live = b.settled || b.practice ? 0 : C.fightScrap(run, b), now = performance.now();
+  if (live > walletSeen.gain) { walletSeen.gain = live; walletSeen.at = now; }
+  const pop = Math.max(0, 1 - (now - walletSeen.at) / 220);
+  const day = b.day + T('hud.day'), total = ' / ' + D.DAYS_TOTAL + T('hud.ofDays'), sum = String(run.money + (b.settled ? 0 : walletSeen.gain));
+  const boxes = C.boxesOf(run);   // v0.7: seed boxes on this run; 1-01 (23): shown as the difficulty's name
   const w = Math.max(224, stWidth(sum, 40, 900) + 96, stWidth('000000', 40, 900) + 96), x = W - 20 - w, y = 10, right = x + w - 16;
   hudPlate('wallet', b, x, y, w, 88, 0.6);   // round 2 (C-r4): big flyers pass behind this one, so it fades less
   stText(day, x + 16, y + 28, 18, '#ffffff', 'left', 900);
   stText(total, x + 16 + stWidth(day, 18, 900), y + 28, 14, HUD_SUB);
-  if (boxes > 0) {   // the cargo rides on the day line: one box (the art stack when it is there) and how many
-    const sbx = D.BG.art.seedbox, bx = right - stWidth(count, 18, 900) - 22;
-    if (!BG.drawStackSprite(sbx.name, bx, y + 22 + sbx.dy, sbx.k, sbx.ang, sbx.q)) rect(bx - 7, y + 15, 14, 14, '#c9ced6');
-    stText(count, right, y + 28, 18, '#ffffff', 'right', 900);
-  }
-  stText(sum, right, y + 74, 40, V5C.mint, 'right', 900);
+  if (boxes > 0) stText(Tk('eve', 'diff' + boxes), right, y + 28, 16, '#ffffff', 'right', 900);   // on the day line
+  const size = Math.round(40 * (1 + 0.22 * pop)), half = stWidth(sum, 40, 900) / 2;   // it swells about its own middle
+  stText(sum, right - half, y + 74 + Math.round((size - 40) * 0.35), size, V5C.mint, 'center', 900);
   const left = right - stWidth(sum, 40, 900) - 8;
   if (!stIcon('scrap', left - 48, y + 40, 34)) stText(T('hud.money'), left, y + 70, 15, V5C.mint, 'right', 800);
 }
@@ -8845,44 +9281,15 @@ function drawNotice(b, wt) {
   stText(head, tx, 118, 16, day ? V5C.warm : '#ffffff', 'left', 900);
   if (sub) stText(sub, tx + hw + 12, 118, 14, V5C.sub);
 }
-function gunLowText() {
-  const g = C.gunInfo(run);
-  if (g.life === null || g.life > D.GUN_LIFE.lowLife) return '';
-  return g.life <= 1 ? T('hud.gunLastDay') : T('hud.gunDaysLeft').replace('{n}', g.life);
-}
-function gunPipsWidth() {
-  const g = C.gunInfo(run);
-  return (g.life !== null ? gunLifeTagW() + g.max * 11 + 6 : 0) + D.GUN_LIFE.levelMax * 10;
-}
-function gunLifeTagW() { return stWidth(T('hud.gunLife'), 13) + 8; }
-function gunPips(x, y) {
-  const g = C.gunInfo(run);
-  const low = g.life !== null && g.life <= D.GUN_LIFE.lowLife;
-  if (g.life !== null) {
-    stText(T('hud.gunLife'), x, y + 11, 13, V5C.sub);
-    x += gunLifeTagW();
-    for (let i = 0; i < g.max; i++) stBox(x + i * 11, y, 8, 12, 2, i < g.life ? (low ? V5C.warm : '#9fd8ff') : V5C.off);
-    x += g.max * 11 + 6;
-  }
-  for (let i = 0; i < D.GUN_LIFE.levelMax; i++) rect(x + i * 10, y + 3, 6, 6, i < g.lv ? V5C.gold : V5C.off);
-}
-function gunLowTag(x, y) {
-  const s = gunLowText();
-  if (!s) return;
-  stBox(x, y, stWidth(s, 13, 800) + 24, 22, 11, V5C.panel, V5C.warm, 2);
-  stText(s, x + 12, y + 16, 13, V5C.warm, 'left', 800);
-}
 function drawGunHud(b) {
-  const h = b.hero, g = B.gunStats(b), ammo = h.ammo[h.gun], name = D.GUNS[h.gun].name;
+  const h = b.hero, g = B.gunStats(b), ammo = h.ammo[h.gun], name = KIT.gunName(h.gun, b.gunUp);
   const x = 20, y = 528, reloading = h.reloadT > 0, pips = g.mag <= 24;
   const nameW = stWidth(name, 15), cur = String(ammo), of = '/ ' + g.mag;
   const numW = stWidth(String(g.mag), 40, 900), ofW = stWidth(of, 16);   // the room for a full magazine: nothing moves while firing
   const blocks = x + 16 + Math.max(114, numW + 8 + ofW + 16);
-  const w = Math.max(270, nameW + 14 + gunPipsWidth() + 32, blocks - x + 16 + (pips ? g.mag * 12 - 3 : 0));
+  const w = Math.max(270, nameW + 32, blocks - x + 16 + (pips ? g.mag * 12 - 3 : 0));
   stBox(x, y, w, 90, 12, V5C.panel);   // ends above the slot bar
   stText(name, x + 16, y + 26, 15, V5C.sub);
-  gunPips(x + 16 + nameW + 14, y + 15);
-  gunLowTag(x, y - 28);
   drawSkillSlot(b, x + w + 10, y);
   stText(cur, x + 16, y + 72, 40, reloading ? V5C.sub : ammo > 0 ? '#ffffff' : V5C.warm, 'left', 900);
   stText(of, x + 24 + stWidth(cur, 40, 900), y + 72, 16, V5C.sub);
@@ -8895,24 +9302,26 @@ function drawGunHud(b) {
 }
 
 function drawSkillSlot(b, x, y) {
-  const s = MV && MV.slot(b);
-  if (!s) return;
-  MV.drawSlot(ctx, s, x, y, 90, 90, { box: stBox, icon: stIcon, key: '우클릭', charged: T('battle.charged'),
-    ready: T('battle.skillReady'), secs: function (n) { return T('battle.sec').replace('{n}', n); },
-    text: function (str, tx, ty, size, color) { stText(str, tx, ty, size, color, 'center', 800); } });
-  if (s.cut > 0) hudTips.push({ x: x - 3, y: y - 12, w: 96, h: 105, s: T('battle.chargedTip').replace('{p}', pct(s.cut)) });
+  for (let n = 1; n <= 2; n++) {
+    const s = MV && MV.slot(b, n);
+    if (!s) continue;
+    const sx = x + (n - 1) * 100;
+    MV.drawSlot(ctx, s, sx, y, 90, 90, { box: stBox, icon: stIcon, square: tileOf, key: n === 1 ? '우클릭' : 'E', charged: T('battle.charged'),
+      ready: T('battle.skillReady'), secs: function (k) { return T('battle.sec').replace('{n}', k); },
+      text: function (str, tx, ty, size, color) { stText(str, tx, ty, size, color, 'center', 800); } });
+    const tip = [s.desc, s.cut > 0 ? T('battle.chargedTip').replace('{p}', pct(s.cut)) : ''].filter(Boolean).join('\n');
+    if (tip) hudTips.push({ x: sx - 3, y: y - 12, w: 96, h: 105, s: tip });
+  }
 }
 
 function drawGunCard(b) {
-  const name = D.GUNS[b.hero.gun].name;
-  const w = Math.ceil(Math.max(150, stWidth(name, 16, 800) + 32, gunPipsWidth() + 32));
+  const name = KIT.gunName(b.hero.gun, b.gunUp);
+  const w = Math.ceil(Math.max(150, stWidth(name, 16, 800) + 32));
   const x = fill.stickRight + 14, y = fill.bottom - 6 - 58 * fill.k;
   hudT.k = fill.k; hudT.x = x; hudT.y = y;
   ctx.save(); ctx.translate(x, y); ctx.scale(fill.k, fill.k);
   stBox(0, 0, w, 58, 12, V5C.panel);
-  stText(name, 16, 24, 16, '#ffffff', 'left', 800);
-  gunPips(16, 34);
-  gunLowTag(0, -28);
+  stText(name, 16, 36, 20, '#ffffff', 'left', 800);
   ctx.restore();
   hudT.x = 0; hudT.y = 0; hudT.k = 1;
   const left = Math.round(x + w * fill.k + 8) + 'px';
@@ -8926,7 +9335,7 @@ function underCut(c, dx, draw) {
 }
 
 function zoneTail(b, wt) {
-  return ' · ' + Tk('zone.weather', wt) + (C.inTreeRoad(run, b.day) ? ' · ' + T('hud.treeRoad') : '') + (run.record.retries > 0 ? ' · ' + T('hud.retries') + ' ' + run.record.retries : '');
+  return ' · ' + Tk('zone.weather', wt) + (C.inTreeRoad(run, b.day) ? ' · ' + T('hud.treeRoad') : '');
 }
 function drawHud(b) {
   hudGroup(20, fill.left, function () { drawTailHud(b); });
@@ -8952,6 +9361,7 @@ function drawHud(b) {
   }
   const charms = talk ? [] : run.charms || [];   // the dialogue box's skip button sits here
   if (charms.length && !faceCut && !(bannerKind === 'day' && bannerT > 0)) hudGroup(20, fill.left, function () { drawCharmList(b, charms); });   // not under the day / zone name band, nor under the face window (v0.9a)
+  if (charms.length && !charmSeen.open && !faceCut && !(bannerKind === 'day' && bannerT > 0)) hudGroup(20, fill.left, function () { I4PASSIVES.drawCounts(ctx, b, 178, stText, stBox, fill.on ? 1.5 : 1); });   // 셈이 차는 패시브 (접힌 목록 아래)
   if (!talk) (fill.on ? drawGunCard : drawGunHud)(b);   // v0.7.7.2 (13): a dialogue box is open: the gun / ammo block stays off the box
   if (tuneBox.classList.contains('open') || (cheatPanel && cheatPanel.open)) text20('v' + D.VER_TAG, W - 12, 712, '#aab0b8', 'right');
 }
@@ -9110,15 +9520,91 @@ function drawBanner() {
   ctx.restore();
 }
 
-const JOIN = { sec: 2.6, kind: { sand: 'dust', storm: 'tunnel', star: 'portal', warm: 'tunnel' } };
-function zoneJoin() {   // { kind, t, edge } while a join is on screen; edge = where the old place ends, 2D px
+const JOIN = { sec: 2.6, melt: 260, kind: (from, to) => from === to ? null : from === 'star' ? 'tunnel' : to === 'star' ? 'portal' : 'prev' };   // melt = OLD_FADE in hd3d.js
+function zoneJoin() {   // { kind, t, edge, from } while a join is on screen; edge = where the old place ends, 2D px
   if (scene !== 'battle' || !battle || !battle.trip || battle.result) return null;
   const t = battle.trip.t, day = battle.day;
   if (day <= 1 || (day - 1) % D.SEG_DAYS || t >= JOIN.sec) return null;
-  const kind = run && run.zones && run.zones[(day - 1) / D.SEG_DAYS - 1] === 'star' ? 'tunnel' : JOIN.kind[zoneKey()]; if (!kind) return null;
+  const from = run ? C.zoneOf(run, day - 1) : null;
+  const kind = from && JOIN.kind(from, zoneKey()); if (!kind) return null;
   const v = clamp((t / JOIN.sec - 0.2) / 0.8, 0, 1);
-  const out = !!(run && run.zones && run.zones[(day - 1) / D.SEG_DAYS - 1] === 'star');
-  return { kind, t, out, edge: Math.round((-160 + (W + 340) * v * v) / 4) * 4 };
+  const pad = kind === 'prev' ? JOIN.melt : 160, run2 = kind === 'prev' ? W + 2 * JOIN.melt : W + 340;   // 'prev': the whole blend starts and ends off screen
+  return { kind, t, from, out: from === 'star', edge: Math.round((-pad + run2 * v * v) / 4) * 4 };
+}
+let oldShot = null;   // { key, pic }: one 3D picture of the place just left
+function takeOldShot(from, day) {   // day = the first day in the new place
+  const key = run.seed + ':' + run.runNo + ':' + day + ':' + from + ':' + cv.width;
+  if (!oldShot || oldShot.key !== key) oldShot = { key, pic: zonePicture(from) };
+  return oldShot;
+}
+function premakeShot() {   // the route map stands still: picture the place we are about to leave here, not as the day starts
+  if (!run || run.day % D.SEG_DAYS || !hd.on || !hd.ready) return;   // not hd3dOn() (the night street is drawn flat); no battle here either
+  const from = C.zoneOf(run, run.day);
+  if (from === 'star') return;
+  takeOldShot(from, run.day + 1); BG.setZone(zoneKey(), D.ZONES[zoneKey()]);
+}
+function prepJoin() {   // a road with no map (the last stretch): take it as the day starts
+  if (run.day <= 1 || (run.day - 1) % D.SEG_DAYS || !hd3dOn()) return;
+  const from = C.zoneOf(run, run.day - 1);
+  if (JOIN.kind(from, zoneKey()) !== 'prev') return;
+  takeOldShot(from, run.day); BG.setZone(zoneKey(), D.ZONES[zoneKey()]);
+}
+function hdJoin() {
+  const j = zoneJoin(); if (!j) return null;
+  if (j.kind !== 'prev') return { edge: j.edge, portal: j.kind === 'portal', mouth: j.out };
+  const shot = takeOldShot(j.from, battle.day); if (!shot.pic) return null;
+  const moved = j.edge + JOIN.melt;   // the old place goes with the edge, and its near ground keeps running past
+  return { edge: j.edge, pic: shot.pic, key: shot.key, far: moved + j.t * 40, near: moved + j.t * groundVx(), split: 600 };
+}
+function zonePicture(zid) {   // the backdrop of a zone alone: no train, no people
+  BG.setZone(zid, D.ZONES[zid]);
+  const sky = hdSky(zid), haze = hdFogColor(zid, sky);
+  const out = HD.render({
+    hz: hd.hz, w: cv.width, h: cv.height, view: [1, 0, 0], ox: 0, speed: groundVx(), bob: 0, zid, bridge: !!(D.BG && D.BG.zones[zid] && D.BG.zones[zid].bridge),
+    train3d: null, sceneKey: [hd.hz, zid, 0, bgOn() && BG.groundArt(zid) ? 1 : 0, treeNow(), springNow()].join('|'), tree: treeNow(), spring: springNow(), lookZid: null,
+    camX: trainX, trainX, dips: [0, 0], wheelDust: 0, sway: 0, dmg: null, haze, haze2: hdFar[hdKey(zid)], shadowK: hd.shadowK, fogK: 0.7, sky, ground: BG.groundArt(zid),
+    props: () => BG.propLanes(zid), train: null, tail: null, fronts: [], couplers: [], layers: [], dock: null, keep: null, join: null, fx: hd.fx, lights: [], red: [],
+    orb: BG.skyArtOn(zid) && (HD.zoneLook ? (HD.zoneLook(zid).sky || {}).bands !== false : true) ? { x: W * HD_SKY.orbX, y: hd.hz * HD_SKY.orbY, r: 150 } : null,
+  });
+  if (!out) return null;
+  const pic = document.createElement('canvas'); pic.width = out.width; pic.height = out.height; pic.getContext('2d').drawImage(out, 0, 0);
+  return pic;
+}
+const DUST_R = [8, 12, 16, 22], DUST_DOT = 3;   // puff radii in dots
+const DUST_RGB = { home: [166, 136, 108], sand: [186, 144, 96], storm: [148, 124, 116], star: [116, 114, 150], warm: [170, 132, 90] };
+let dustKit = null;   // { key, tone: [ [shaded, sunlit] per zone, each [puffs] ] }
+function dustPuff(rgb, r, seed) {
+  const rnd = (i) => { const n = Math.sin((seed * 31 + i) * 127.1) * 43758.5453; return n - Math.floor(n); };
+  const size = r * 2 + 2, s = document.createElement('canvas'); s.width = s.height = size;
+  const x = s.getContext('2d'), img = x.createImageData(size, size), discs = [[0, 0, 0.66]];
+  for (let k = 0; k < 7; k++) { const a = (k + rnd(k)) / 7 * Math.PI * 2, d = 0.42 + 0.22 * rnd(k + 9); discs.push([Math.cos(a) * d, Math.sin(a) * d, 0.22 + 0.2 * rnd(k + 20)]); }
+  for (let y = 0; y < size; y++) for (let i = 0; i < size; i++) {
+    const px = (i + 0.5 - size / 2) / r, py = (y + 0.5 - size / 2) / r; let a = 0;
+    for (const q of discs) { const d = Math.hypot(px - q[0], py - q[1]) / q[2]; if (d < 1) a = Math.max(a, Math.min(1, (1 - d) * 2.6)); }
+    const step = Math.floor(a * 6 + [0.1, 0.6, 0.85, 0.35][(i & 1) + (y & 1) * 2]) / 6; if (step <= 0) continue;
+    const lit = 1 - py * 0.16 + (rnd(100 + i * 53 + y) - 0.5) * 0.07, o = (y * size + i) * 4;
+    img.data[o] = rgb[0] * lit; img.data[o + 1] = rgb[1] * lit; img.data[o + 2] = rgb[2] * lit; img.data[o + 3] = Math.round(step * 255);
+  }
+  x.putImageData(img, 0, 0); return s;
+}
+function joinDust(t, edge, rnd, from, to) {
+  const key = from + '>' + to;
+  if (!dustKit || dustKit.key !== key) dustKit = { key, tone: [from, to].map((z, n) => [1, 1.2].map((lit, m) =>
+    DUST_R.map((r, k) => dustPuff((DUST_RGB[z] || DUST_RGB.home).map((v) => Math.min(255, v * lit)), r, n * 17 + m * 7 + k + 1)))) };
+  const left = clamp((JOIN.sec - t) / 0.45, 0, 1);
+  ctx.imageSmoothingEnabled = false;
+  for (let i = 0; i < 150; i++) {
+    const high = Math.pow(rnd(i + 1), 2.2), life = (t * (0.55 + 0.35 * rnd(i + 2)) + rnd(i + 3)) % 1;
+    const x = edge + (rnd(i + 4) + rnd(i + 5) - 1) * (340 - 230 * high) + (life - 0.5) * 150;
+    const y = 728 - high * 320 - life * (24 + 60 * rnd(i + 6)) + (rnd(i + 7) - 0.5) * 60;
+    const al = (0.9 - 0.68 * high) * (0.6 + 0.4 * rnd(i + 8)) * Math.min(1, 1.7 * Math.sin(Math.PI * life)) * left; if (al < 0.02) continue;
+    const size = Math.min(3, Math.floor((1 - high) * 2.4 + rnd(i + 9) * 1.8));
+    const puff = dustKit.tone[x - edge + (rnd(i + 10) - 0.5) * 260 > 0 ? 0 : 1][rnd(i + 11) < 0.35 + 0.4 * high ? 1 : 0][size];
+    const w = puff.width * DUST_DOT * (0.8 + 0.45 * life);
+    ctx.globalAlpha = al;
+    ctx.drawImage(puff, Math.round((x - w / 2) / DUST_DOT) * DUST_DOT, Math.round((y - w / 2) / DUST_DOT) * DUST_DOT, Math.round(w), Math.round(w));
+  }
+  ctx.globalAlpha = 1;
 }
 function mouthDoor() {
   const jn = zoneJoin();
@@ -9164,8 +9650,10 @@ function drawZoneJoin(hd3) {
       ctx.fillStyle = '#6f6661'; ctx.fillRect(edge - 32 - out, y, wide, 4);
       ctx.fillStyle = '#2a2628'; ctx.fillRect(edge - 32 - out, y + 24, wide, 4);
     }
+  } else if (kind === 'prev') {
+    joinDust(t, edge, rnd, jn.from, zoneKey());
   } else if (!(kind === 'portal' && hd3)) {   // in 3D the portal is the stone mouth itself (hd3d)
-    const rgb = kind === 'dust' ? '164,139,100' : '66,78,102';
+    const rgb = '66,78,102';
     ctx.fillStyle = 'rgba(' + rgb + ',0.24)';
     for (let k = 0; k < 3; k++) {   // three ragged sheets, each a little further back
       for (let y = -8, i = 0; y < H; y += 24, i++) {
@@ -9228,7 +9716,8 @@ function drawPicture() {
   const sx = shk > 0 ? Math.sin(sw * 0.7) * shk * FEEL.shakeSide : 0;
   const sy = shk > 0 ? Math.sin(sw) * shk : 0;
   ctx.save();
-  ctx.translate(snapPx(sx), snapPx(sy));
+  const kk = VIEW.shakeOff || scene !== 'battle' ? 0 : shakeMul();   // the gun kick follows the shake setting; the crosshair is drawn after the restore
+  ctx.translate(snapPx(sx + impact.kickX(kk)), snapPx(sy + impact.kickY(kk)));
   const zs = scene === 'battle' ? zoomScale() : 1;
   if (zs !== 1) { const zx = fx.zoom.x - BG.lag() + camSweepOff(), zy = fx.zoom.y; ctx.translate(zx, zy); ctx.scale(zs, zs); ctx.translate(-zx, -zy); }
   const bgx = bgOn(), hd3 = hd3dOn();
@@ -9338,7 +9827,7 @@ function hdLayers(b, m, g) {   // the same draw order as drawWorld
   const calm = (scene === 'final' || scene === 'plant') && hdValley();   // arrived at 푸른골: the fight's leftovers are not part of the picture
   const swept = calm || hdValley() || dockRest() || (!!b.trip && b.trip.arrived && !!run && run.day >= D.DAYS_TOTAL);
   const walker = (e) => e.kind === 'ground' && e.st === 'walk', en = calm ? [] : b.enemies;
-  if (!swept) add(zP, false, () => { if (bgOn()) BG.drawPuffs('roll'); drawPuddles(b); drawTowMines(b); drawDeckMarks(b, bobY); gearFx.drawScorch(); if (SV) SV.drawGround(ctx, b, groundVx()); });
+  if (!swept) add(zP, false, () => { if (bgOn()) BG.drawPuffs('roll'); drawPuddles(b); drawTowMines(b); drawDeckMarks(b, bobY); gearFx.drawScorch(); if (SV) SV.drawGround(ctx, b, groundVx()); drawKit('drawBack', b); });
   if (gearFx.hasRope()) add(zP, false, () => gearFx.drawRope());   // the harpoon line: behind the people, as in drawWorld
   const t3 = hdCar3d(g), zC = t3 ? t3.standZ : zP;   // on the 3D car the people and gear stand on the planks, not at its edge
   const person = () => { if (t3) out[out.length - 1].rim = true; };
@@ -9416,21 +9905,8 @@ function nightArt(hz) {
     }
   }
   for (const [cx, cy, r] of [[14, -10, 5], [-4, 16, 4], [19, 6, 3], [4, -19, 2]]) { m.fillStyle = '#9ea6c8'; m.fillRect(100 + cx - r, 100 + cy - r, r * 2, r * 2); m.fillStyle = '#f6f8ff'; m.fillRect(100 + cx - r, 100 + cy + r, r * 2, 2); }
-  let n = 0;
-  for (const [cx, cy, w, h] of [[110, 96, 300, 30], [470, 52, 190, 20], [770, 128, 340, 26], [1010, 80, 170, 18], [1190, 140, 220, 20]]) {
-    const tops = [];
-    for (let x = -w / 2; x < w / 2; x += 4) {
-      const e = 1 - Math.pow(Math.abs(x) / (w / 2), 2);
-      const top = Math.round((cy - h * e * (0.55 + 0.45 * Math.abs(Math.sin(x * 0.047 + n) + 0.6 * Math.sin(x * 0.113 + n * 3)) / 1.3)) / 2) * 2;
-      tops.push([cx + x, top, Math.round((cy + 6 * e + Math.sin(x * 0.09 + n) * 2) / 2) * 2]);
-    }
-    for (const [x, top, bot] of tops) for (const shift of [0, -W, W]) {
-      c.fillStyle = 'rgba(46,56,98,0.62)'; c.fillRect(x + shift, top, 4, Math.max(2, bot - top));
-      c.fillStyle = 'rgba(126,142,196,0.62)'; c.fillRect(x + shift, top, 4, 2);
-      c.fillStyle = 'rgba(86,100,150,0.55)'; c.fillRect(x + shift, top + 2, 4, Math.min(6, Math.max(0, bot - top - 2)));
-      c.fillStyle = 'rgba(30,36,70,0.5)'; c.fillRect(x + shift, bot - 2, 4, 4);
-    }
-    n++;
+  for (const [type, w, h, x, foot, seed] of [['bank', 176, 22, 40, 128, 611], ['puff', 30, 13, 382, 138, 617], ['streak', 130, 12, 640, 58, 619], ['torn', 66, 17, 1140, 104, 631]]) {
+    for (const shift of [0, -W]) paintCloud(c, type, w, h, seed, x + shift, foot, ['rgba(30,36,70,0.55)', 'rgba(46,56,98,0.62)', 'rgba(104,120,172,0.62)'], -0.35, -0.94);
   }
   nightParts = { hz, stars, moon, clouds };
   return nightParts;
@@ -9561,8 +10037,8 @@ function hdWarmSky(hz, off, t) {
     for (const [k, at, y] of list) { const im = set[k], x = Math.round((((at + off * 0.06 + t * speed) % P) + P) % P) - im.width; if (x < W) ctx.drawImage(im, x, Math.round(hz * y) - (im.height >> 1)); }
     ctx.globalAlpha = 1;
   };
-  drift(art.small, [[0, 260, 0.52], [1, 610, 0.34], [2, 900, 0.56], [1, 1330, 0.6], [0, 1640, 0.3]], 1900, 2.2, 0.85);
-  drift(art.big, [[2, 520, 0.27], [1, 1080, 0.43], [0, 1760, 0.18]], 2100, 4.6);
+  drift(art.small, [[0, 420, 0.54], [1, 1560, 0.3], [2, 2450, 0.16]], 2900, 2.2, 0.85);
+  drift(art.big, [[0, 470, 0.25], [1, 1500, 0.34], [2, 2600, 0.22]], 3200, 4.6);
   const strip = (im, par, y) => { const x = -Math.round((((-off * par) % im.width) + im.width) % im.width); ctx.drawImage(im, x, y); ctx.drawImage(im, x + im.width, y); };
   strip(art.far, 0.1, hz + 2 - art.far.height);
   strip(art.mid, 0.2, hz + 2 - art.mid.height);
@@ -9664,6 +10140,7 @@ function drawHD(b) {
   const view = [cur.a / pixelK, cur.e / pixelK, cur.f / pixelK];
   const m = ctx.getTransform().translate(ox, 0);
   const zid = hdValley() ? 'warm' : b ? zoneKey() : D.ZONES[C.zoneOf(run, run.day)] ? C.zoneOf(run, run.day) : 'home', g = HD.geo(hd.hz);   // b is null after a resume
+  const join = hdJoin();
   BG.setZone(zid, D.ZONES[zid]);
   const sky = hdSky(zid), haze = hdFogColor(zid, sky);
   let train = null, tail = null;
@@ -9696,7 +10173,7 @@ function drawHD(b) {
     camX: trainX - (bgx ? BG.lag() : 0) - (plantSceneOn() ? plantView.pan / groundShare(PLANT_FOOT) : 0), trainX, dips, wheelDust, sway: swayOf(carBob(0)), dmg: train ? hdDamage(tb) : null,
     haze, haze2: hdFar[hdKey(zid)], shadowK: hd.shadowK, fogK: 0.7, sky, ground: BG.groundArt(zid), props: () => plantSceneOn() ? plantPropLanes(zid) : BG.propLanes(zid),
     train, tail, fronts, couplers, layers: (b ? hdLayers(b, m, g) : []).concat(plantSceneOn() ? hdPlantLayers(m, g) : [], hdEndLayers(m, g, dk)),
-    dock: dk, keep: plantSceneOn() ? hdPlantKeep() : null, join: (function () { const j = zoneJoin(); return j && (j.kind === 'tunnel' || j.kind === 'portal') ? { edge: j.edge, portal: j.kind === 'portal', mouth: j.out } : null; })(),
+    dock: dk, keep: plantSceneOn() ? hdPlantKeep() : null, join,
     fx: hd.fx, lights: train ? hdLights(g, t3) : [], red, orb: BG.skyArtOn(zid) && (HD.zoneLook ? (HD.zoneLook(zid).sky || {}).bands !== false : true) ? { x: W * HD_SKY.orbX, y: hd.hz * HD_SKY.orbY, r: 150 } : null,
   });
   if (!out) return;
@@ -9742,7 +10219,7 @@ function hdNightSkyOf(zid) {   // the night light of the zone just passed: its o
     const gr = ctx.createLinearGradient(0, 0, 0, hz + 16);
     gr.addColorStop(0, 'rgba(8,11,28,0.90)'); gr.addColorStop(0.65, 'rgba(14,20,44,0.82)'); gr.addColorStop(1, 'rgba(52,48,70,0.70)');
     ctx.fillStyle = gr; ctx.fillRect(0, 0, W, H);
-    window.I4NIGHT.nightSky(ctx, W, hz);   // 12-24: stars, moonlit clouds, far lights (fx-night.js)
+    window.I4NIGHT.nightSky(ctx, W, hz, paintCloud);   // 12-24: stars, moonlit clouds, far lights (fx-night.js)
     dotMoon(Math.round(W * 0.19) * 2, 112);   // left of the middle: the stop's big thing has the right half
   });
   const low = hdRow(made.c, Math.max(0, hd.hz - 30)), c = [0, 0, 0];
@@ -9910,6 +10387,9 @@ async function prewarmZones() {
       warmZone(zids[i], i === 0);
     } catch (e) { console.warn('[boot] region ' + zids[i] + ' is made later: ' + e); }
     await bootBar(0.75 + 0.18 * (i + 1) / zids.length);
+  }
+  if (hd.on && hd.ready && HD.warmTunnel) {   // the long tunnel's walls, one per turn of the bar (23 MB kept; painted on first entry they froze phones)
+    try { for (let i = 0; i < 20 && HD.warmTunnel(hd.hz); i++) await bootBar(0.93); } catch (e) { console.warn('[boot] tunnel walls are painted later: ' + e); }
   }
   await warmHub();
   if (Music.prepare) Music.prepare(D);

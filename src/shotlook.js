@@ -1,6 +1,6 @@
 import { dotsOf, widthOf, heightOf } from './dots.js';
 
-export const SHOT_SCALE = { grenade: 2.1, fuelcan: 1.8, mine: 1.45 };
+export const SHOT_SCALE = { grenade: 3.6, fuelcan: 1.8, mine: 1.45 };
 const RING = '#c9a552', EDGE = '#3a2410';
 
 const make = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };

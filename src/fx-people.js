@@ -36,7 +36,7 @@
     const base = share == null ? Math.max(-4.5, Math.min(6, deg * 0.12)) : reloadLean(share);
     return base - (punch || 0);
   }
-  function punch(gun, frac) { return frac * (gun === 'rifle' || gun === 'shotgun' ? 4.5 : /mg/.test(gun) ? 1.2 : 2.5); }
+  function punch(gun, frac) { return frac * (gun === 'rifle' || gun === 'shotgun' || gun === 'sniper' || gun === 'launcher' ? 4.5 : /mg/.test(gun) ? 1.2 : 2.5); }
   function shoulderShift(shoulderY, t) { return Math.round((-128 - shoulderY) * Math.tan(t * Math.PI / 180)) / 2; }
 
   const FLINCH_S = 0.22, FLINCH_GAP = 0.3;

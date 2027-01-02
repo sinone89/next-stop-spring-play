@@ -2,9 +2,9 @@
   'use strict';
   const D = root.I4DATA, C = root.I4CORE;
   const RED = '#ff3b30', DARK = 'rgba(10,8,12,0.85)', TAU = Math.PI * 2;
-  const ICON = { hordea: 'grenade', puncta: 'piercer', ignea: 'flame', natans: 'harpoon', aparine: 'barrel' };
+  const ICON = { hordea: 'sk_flash', puncta: 'sk_pierce', ignea: 'sk_oil', natans: 'sk_hook', aparine: 'sk_bomb' };
   const clamp = function (v, a, b) { return Math.max(a, Math.min(b, v)); };
-  let readyAt = -9;
+  const readyAt = [-9, -9];
 
   function circle(c, x, y, r, color, width) {
     if (root.I4PIXELFX) { root.I4PIXELFX.ring(c, x, y, r, r, color, Math.max(2, Math.round(width / 2) * 2)); return; }
@@ -114,25 +114,13 @@
     c.strokeStyle = color; c.lineWidth = 3.5; c.stroke();
     c.restore();
   }
-  function drawFalls(c, b) {
-    const G = 1200, ground = D.FIELD.groundY;   // 1200 = the pull battle.js (updateFalls) brings it down with
-    for (const f of b.falls || []) {
-      if (f.done) continue;
-      const tau = f.vy / G, rest = (Math.sqrt(f.vy * f.vy + 2 * G * Math.max(0, ground - f.y)) - f.vy) / G;
-      drawLanding(c, f.x, ground, f.r, tau / Math.max(1e-6, tau + rest), FALL.rim);
-      const ys = [];
-      for (let i = 0; i <= 5; i++) { const s = Math.min(tau, i * 0.04); ys.push(f.y - f.vy * s + G * s * s / 2); }
-      drawTrail(c, f.x, ys.map(function (y) { return y - 46; }), FALL.rim);   // 46: 꼬리와 테가 몸 그림을 덮지 않게
-      circle(c, f.x, f.y, 46, DARK, 6); circle(c, f.x, f.y, 46, FALL.rim, 3);
-    }
-  }
   function drawScraps(c, b, img, o) {
     const drone = o && o.art && o.art('flyer_mark'), load = o && o.art && o.art('flyer_load'), keg = o && o.barrel;
     for (const e of b.enemies) {
       const q = e.pat;
       if (!e.dead && q && (q.state === 'lift' || q.state === 'toss') && keg && keg.naturalWidth) {   // 강한 트럭이 던지는 통
-        const off = C.crowdOffset(e), w = keg.naturalWidth, h = keg.naturalHeight, k = 92 / h;
-        drawFalling(c, e.x + off.dx + q.bx, e.y + off.dy + q.by, q.spin, 1, { key: 'barrel', img: keg, sx: 0, sy: 0, sw: w, sh: h, dx: -w * k / 2, dy: -h * k / 2, dw: w * k, dh: h * k });
+        const off = C.crowdOffset(e), w = keg.naturalWidth, h = keg.naturalHeight;   // 그림 점 그대로, 통 한가운데를 축으로 돈다
+        drawFalling(c, e.x + off.dx + q.bx, e.y + off.dy + q.by, q.spin, 1, { key: 'barrel', img: keg, sx: 0, sy: 0, sw: w, sh: h, dx: -w / 2, dy: -Math.floor(h / 2), dw: w, dh: h });
       }
       if (e.dead || !e.pat || (e.pat.state !== 'hold' && e.pat.state !== 'run') || (drone && e.type === 'flyer')) continue;
       c.strokeStyle = DARK; c.lineWidth = 2;
@@ -159,7 +147,6 @@
         drawFalling(c, d.x, d.y, (d.y - d.y0) * 0.012, size, { key: 'load', img: load.img, sx: 0, sy: 0, sw: load.cw, sh: load.ch, dx: -load.ax / n, dy: -load.ay / n, dw: load.cw / n, dh: load.ch / n });
       } else drawFalling(c, d.x, d.y, (d.y - d.y0) * 0.045, size, img ? { key: 'scrap', img: img, sx: 0, sy: 36, sw: 66, sh: 62, dx: -19, dy: -18, dw: 38, dh: 36 } : null);
     }
-    drawFalls(c, b);
   }
   function sparkle(c, x, y, arm) {
     const u = 2, L = arm * u;
@@ -219,6 +206,8 @@
   function markSheet(e, art, time) {
     const rise = e.intro > 0 ? D.ELITE.introSec - D.ELITE.introIn : 0;
     const p = e.pat || (e.intro > 0 && e.intro <= rise ? { state: 'wind', kind: e.type, mark: { dur: rise, t: e.intro } } : null), it = p ? art(e.type + '_mark') : null;
+    const paw = p && p.state === 'paw' ? art(e.type + '_scratch') : null;   // 들이받기 전의 예고: 발로 땅 긁기
+    if (paw) return { it: paw, fr: Math.floor(p.t * paw.fps) % paw.meta.frames, scale: 0 };
     if (it && (p.state === 'lift' || p.state === 'toss')) {   // 통 던지기: 크레인을 들어 올렸다가 휘두른다
       const a = it.meta.acts, w = a.wind, i = Math.floor(p.t * it.fps);
       const fr = p.state === 'toss' ? (p.t < 0.25 ? a.slam[0] : w[0]) : i < w[1] ? w[0] + i : it.meta.windup_loop[0] + (i - w[1]) % it.meta.windup_loop[1];
@@ -235,11 +224,12 @@
       return { it: it, fr: list[Math.floor(time * it.fps) % list.length], scale: BIG[e.type] ? 1 : 0 };
     }
     const since = p.state === 'skid' || p.state === 'back' ? p.t : p.state === 'open' ? p.dur - p.t : -1;
-    const fr = since >= 0 ? Math.min(act[1] - 1, Math.floor(since * it.fps)) : Math.floor(time * it.fps) % act[1];
+    const rate = (it.meta.actFps && it.meta.actFps[actName(p)]) || it.fps;   // one act can run at its own speed (the drone's rotors)
+    const fr = since >= 0 ? Math.min(act[1] - 1, Math.floor(since * rate)) : Math.floor(time * rate) % act[1];
     return { it: it, fr: act[0] + fr, scale: BIG[e.type] ? 1 : 0 };
   }
   const EYES = { cart: { charge: [[-43, -71]] }, ant: { charge: [[-28, -17]] }, bike: { aim: [[-23, -83]] },
-    bear: { wind: [[-33, -193]], slam: [[-100, -120]], rest: [[-100, -120]], down: [[115, -101]] },
+    bear: { wind: [[-33, -193]], paw: [[-102, -87]], slam: [[-100, -120]], rest: [[-100, -120]], down: [[115, -101]] },
     scorpion: { wind: [[-24, -72]], slam: [[-41, -71]], rest: [[-41, -71]], down: [[-26, -61]] },
     shield: { charge: [[-37, -116]], open: [[48, -134]] }, patrol: { aim: [[-28, -49]] }, flyer: { approach: [[-28, 1]] },
     gate: { wind: [[-55, -219], [9, -221]], slam: [[-72, -217], [-5, -222]], rest: [[-73, -218], [-6, -222]], down: [[-61, -222], [6, -225]] } };
@@ -506,12 +496,12 @@
     drawSlugs(c, b);   // 날아오는 탄은 고리 위에: 고리에 가려 안 보이지 않게
   }
 
-  function ready(now) { readyAt = now; }
-  function slot(b) {
-    const s = b && !b.practice && b.skill;
+  function ready(now, n) { readyAt[n === 2 ? 1 : 0] = now; }
+  function slot(b, n) {   // n = 2 면 2번 칸(아직 안 열렸으면 null)
+    const s = b && !b.practice && (n === 2 ? b.skill2 : b.skill);
     if (!s) return null;
-    const since = b.time - readyAt;
-    return { left: Math.max(0, s.cd), name: s.name, icon: ICON[s.hero], frac: s.max > 0 ? clamp(1 - s.cd / s.max, 0, 1) : 1, flash: since >= 0 && since < 0.6, since: since, cut: s.cut || 0 };
+    const since = b.time - readyAt[n === 2 ? 1 : 0];
+    return { left: Math.max(0, s.cd), name: s.name, desc: s.desc || '', icon: s.icon || ICON[s.hero], frac: s.max > 0 ? clamp(1 - s.cd / s.max, 0, 1) : 1, flash: since >= 0 && since < 0.6, since: since, cut: s.cut || 0 };
   }
   function drawSlot(c, s, x, y, w, h, o) {
     const full = s.frac >= 1;
@@ -531,9 +521,15 @@
       c.strokeStyle = 'rgba(255,210,122,' + (1 - q).toFixed(3) + ')'; c.lineWidth = 5;
       c.strokeRect(x - q * 10, y - q * 10, w + q * 20, h + q * 20);
     }
+    const sq = o.square && o.square(s.icon);   // a square framed tile fills the slot, one dot a point
     c.globalAlpha = full ? 1 : 0.4;
-    o.icon(s.icon, x + w / 2 - 31, y + 9, 44);
+    if (sq) o.icon(s.icon, x + w / 2 - 40, y + 5, 80);
+    else o.icon(s.icon, x + w / 2 - 28, y + 11, 40);
     c.restore();
+    if (sq) {   // dark backing so the words stay readable over the picture
+      o.box(x + 5, y + 55, w - 10, 30, 4, 'rgba(10,8,12,0.84)');
+      if (!full) o.box(x + w / 2 - 27, y + 17, 54, 31, 8, 'rgba(10,8,12,0.72)');
+    }
     o.text(s.name, x + w / 2, y + 68, 13, full ? '#fff' : '#8b91a5');
     if (full) {   // ready: a filled gold tag that says so, with how to use it
       o.box(x + 7, y + 72, w - 14, 16, 5, '#ffd27a');
@@ -549,5 +545,5 @@
     }
   }
 
-  root.I4MARKVIEW = { drawField: drawField, drawScraps: drawScraps, drawFalls: drawFalls, drawAmber: drawAmber,markSheet: markSheet, eyes: eyes, pose: pose, hot: hot,slot: slot, drawSlot: drawSlot, ready: ready, ICON: ICON };
+  root.I4MARKVIEW = { drawField: drawField, drawScraps: drawScraps, drawAmber: drawAmber,markSheet: markSheet, eyes: eyes, pose: pose, hot: hot,slot: slot, drawSlot: drawSlot, ready: ready, ICON: ICON };
 })(typeof window !== 'undefined' ? window : globalThis);

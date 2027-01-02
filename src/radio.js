@@ -21,7 +21,7 @@
     let cats;
     if (day >= D.DAYS_TOTAL) cats = ['last'];
     else if (D.BOSS_DAYS[day]) cats = ['boss'];
-    else if (D.ELITE_DAYS.indexOf(day) >= 0) cats = ['elite'];
+    else if (D.ELITE_DAYS.indexOf(day) >= 0 || ((D.BOX.table[info.boxes || 1] || {}).eliteDays || []).indexOf(day) >= 0) cats = ['elite'];
     else if ((day - 1) % D.SEG_DAYS === 0) cats = [zone];
     else if (day % D.SEG_DAYS === D.SEG_DAYS - 1 && info.station) cats = ['station'];
     else {

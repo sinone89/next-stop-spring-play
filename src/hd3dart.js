@@ -1,3 +1,6 @@
+import { accent } from './zoneaccent.js?v=0.20';
+import { cloudShape } from './cloudshape.js?v=0.20';
+
 const hash = (a, b) => { let h = (a * 374761393 + b * 668265263) | 0; h = (h ^ (h >>> 13)) * 1274126177; return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
 export const seeded = (s) => { let i = 0; return () => hash(s, ++i); };
 
@@ -605,6 +608,7 @@ function tunnelFloor(avg) {
   return G.c;
 }
 export function ground(avg, kind) {
+  if (kind === 'ash') return accent(ground(avg, ''), avg, 'ash');   // 잿빛 들판: pale drifts, dry tufts, bright stones
   if (kind === 'tunnel') return tunnelFloor(avg);
   const r = seeded(77), G = sheet(GW, GH), tone = (k) => rgb(avg, k);
   G.rect(0, 0, GW, GH, tone(1));
@@ -719,7 +723,7 @@ export function sandGround(avg) {
   }
   litter(G, avg, 'sand', true);
   buried(G, avg);
-  return G.c;
+  return accent(G.c, avg, 'dune');
 }
 function buried(G, avg) {
   const r = seeded(517), tone = (k) => rgb(avg, k);
@@ -1803,40 +1807,18 @@ function noise(x, y, px) {   // smooth value noise that repeats every px cells a
   const a = hash(m(xi), yi), b = hash(m(xi + 1), yi), c = hash(m(xi), yi + 1), d = hash(m(xi + 1), yi + 1);
   return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
 }
-function cloudPlate(cw, ch, seed, blobs, lit, body, belly) {   // wind-torn cloud: lumps smeared sideways, lit from the upper left
-  const scale = 1.5, W = Math.round(cw * scale), H = Math.round(ch * scale);
-  const P = sheet(W, H), img = P.x.createImageData(W, H), d = img.data, r = seeded(seed), L = [];
-  for (let i = 0; i < blobs; i++) { const rx = 26 + r() * r() * 74, ry = ch * (0.1 + r() * 0.17); L.push({ x: (i + r() * 0.7) * cw / blobs, y: ry + 2 + r() * (ch - ry * 2 - 4), rx, ry }); }
-  const dens = (x, y) => {
-    let best = -1;
-    for (const B of L) { let dx = x - B.x; dx -= Math.round(dx / cw) * cw; dx -= (y - B.y) * 1.5; const q = 1 - (dx / B.rx) ** 2 - ((y - B.y) / B.ry) ** 2; if (q > best) best = q; }
-    return best + (noise((x - y * 1.6) / 16, y / 4, cw / 16) - 0.5) * 1.35 + (noise(x / 5, y / 3, cw / 5) - 0.5) * 0.55 - 0.12;
-  };
-  const under = belly.map((v, i) => Math.round(v * [0.86, 0.85, 0.92][i])), soft = body.map((v, i) => Math.round((v + belly[i]) / 2));
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-    const px = x / scale, py = y / scale, q = dens(px, py) + (hash(x, y + seed) - 0.5) * 0.08;
-    if (q <= 0 || (q < 0.07 && hash(x + seed, y) < 0.35)) continue;
-    const c = dens(px - 0.7, py - 1.2) <= 0.02 ? lit : dens(px + 0.5, py + 1.2) <= 0.02 ? under : dens(px + 0.5, py + 4) <= 0.02 ? belly : dens(px + 0.5, py + 7) <= 0.02 && hash(x, y + seed) > 0.5 ? soft : body, i = (y * W + x) * 4;
-    d[i] = c[0]; d[i + 1] = c[1]; d[i + 2] = c[2]; d[i + 3] = 255;
+function cloudPlate(cw, ch, items, lit, body, shade, light) {
+  const P = sheet(cw, ch), img = P.x.createImageData(cw, ch), d = img.data, ramp = [shade, body, lit];
+  for (const [type, w, h, x0, y0, seed] of items) {
+    const C = cloudShape(type, w, h, seed, light[0], light[1]);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const v = C.tone[y * w + x]; if (!v) continue;
+      const c = ramp[v - 1], i = ((y0 + y) * cw + ((x0 + x) % cw)) * 4;
+      d[i] = c[0]; d[i + 1] = c[1]; d[i + 2] = c[2]; d[i + 3] = 255;
+    }
   }
-  dropCrumbs(d, W, H, 80);   // the loose specks round a cloud read as noise, not as cloud
   P.x.putImageData(img, 0, 0);
   return P.c;
-}
-function dropCrumbs(d, w, h, min) {   // clear every painted island smaller than `min` pixels (the picture repeats sideways)
-  const seen = new Uint8Array(w * h);
-  for (let start = 0; start < w * h; start++) {
-    if (seen[start] || !d[start * 4 + 3]) continue;
-    const isle = [start]; seen[start] = 1;
-    for (let n = 0; n < isle.length; n++) {
-      const px = isle[n] % w, py = (isle[n] / w) | 0;
-      for (let oy = -1; oy <= 1; oy++) for (let ox = -1; ox <= 1; ox++) {
-        const y = py + oy, at = y * w + ((px + ox + w) % w);
-        if (y >= 0 && y < h && !seen[at] && d[at * 4 + 3]) { seen[at] = 1; isle.push(at); }
-      }
-    }
-    if (isle.length < min) for (const at of isle) d[at * 4 + 3] = 0;
-  }
 }
 function farMesas(W, H, seed, body, lit, line, lo, shade) {   // one pale range of table mountains far away
   const P = sheet(W, H), r = seeded(seed), rf = seeded(seed + 5), tops = new Int16Array(W).fill(H);
@@ -1866,10 +1848,12 @@ function farMesas(W, H, seed, body, lit, line, lo, shade) {   // one pale range 
 }
 export function canyonSky(x, W, hz, off, t, noSun) {
   if (!skyPlates) skyPlates = {
-    high: cloudPlate(640, 46, 401, 9, [222, 206, 204], [168, 160, 186], [130, 132, 170]),
-    low: cloudPlate(640, 56, 419, 6, [255, 230, 196], [188, 162, 170], [120, 110, 144]),
-    far: farMesas(2048, 76, 431, '#a99db4', '#cdb8b4', '#b4a6b8', 0.14, '#9a8fab'),
-    near: farMesas(2048, 54, 447, '#94859f', '#d0a994', '#a3909f', 0.1, '#83748f'),
+    high: cloudPlate(1500, 44, [['streak', 190, 14, 60, 4, 431], ['torn', 84, 26, 520, 14, 433], ['flat', 150, 14, 1010, 24, 439]],
+      [222, 206, 204], [168, 160, 186], [136, 136, 174], [-0.8, 0.6]),
+    low: cloudPlate(1700, 70, [['tower', 112, 66, 150, 2, 443], ['puff', 30, 15, 108, 50, 449], ['bank', 270, 40, 740, 18, 457], ['hump', 130, 34, 1330, 32, 461], ['wisp', 44, 13, 1478, 50, 463]],
+      [255, 230, 196], [188, 162, 170], [170, 148, 168], [-0.9, 0.35]),
+    far: farMesas(2048, 88, 431, '#aca6bf', '#d2c4c6', '#bbb2c6', 0.14, '#a099b6'),
+    near: farMesas(2048, 66, 447, '#7c6682', '#e6b190', '#99798a', 0.1, '#5c4866'),
   };
   const g = x.createLinearGradient(0, 0, 0, hz);
   [[0, '#405486'], [0.4, '#6c81a9'], [0.68, '#a9a2b0'], [0.84, '#d8b7a2'], [1, '#c9aaa6']].forEach(([p, c]) => g.addColorStop(p, c));
@@ -1884,7 +1868,7 @@ export function canyonSky(x, W, hz, off, t, noSun) {
     x.drawImage(softSun(), sx - 40, sy - 40);
   }
   tile(skyPlates.high, off * 0.05 + t * 3, 4, 2);
-  tile(skyPlates.far, off * 0.09, hz - 74, 1);
+  tile(skyPlates.far, off * 0.09, hz - 92, 1);
   tile(skyPlates.low, off * 0.1 + t * 8 - 260, Math.round(hz * 0.2), 2);
   if (!noSun) {   // shafts of light breaking through the torn cloud
     x.save(); x.globalCompositeOperation = 'screen';
@@ -1894,5 +1878,6 @@ export function canyonSky(x, W, hz, off, t, noSun) {
     }
     x.restore();
   }
-  tile(skyPlates.near, off * 0.17 - 700, hz - 40, 1);
+  for (const [up, a] of [[50, 0.16], [40, 0.2], [30, 0.22]]) { x.fillStyle = 'rgba(206,196,210,' + a + ')'; x.fillRect(0, hz - up, W, up + 2); }
+  tile(skyPlates.near, off * 0.17 - 700, hz - 58, 1);
 }

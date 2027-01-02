@@ -40,7 +40,8 @@
   "tower",
   "vault",
   "valley",
-  "marker"
+  "marker",
+  "tree_full"
  ],
  "bosses": [
   "worm"
@@ -84,5 +85,9 @@
   "icons_3",
   "icons_4",
   "icons_5"
+ ],
+ "tiles": [
+  "tiles",
+  "tiles_old"
  ]
 }

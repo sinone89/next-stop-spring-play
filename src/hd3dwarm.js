@@ -1,3 +1,4 @@
+import { cloudShape } from './cloudshape.js?v=0.20';
 const hash = (a, b) => { let h = (a * 374761393 + b * 668265263) | 0; h = (h ^ (h >>> 13)) * 1274126177; return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
 const seeded = (s) => { let i = 0; return () => hash(s, ++i); };
 const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
@@ -607,26 +608,9 @@ export function meadowGrass(lv = 4) {
   return B.canvas();
 }
 
-function cumulus(w, h, seed, ramp, holes) {
-  const B = buf(w, h, false), r = seeded(seed), P = [];
-  const n = 7 + Math.floor(r() * 5);
-  for (let i = 0; i < n; i++) {
-    const q = (i + 0.5) / n, hump = Math.sin(q * Math.PI), rad = h * (0.16 + hump * 0.24 + r() * 0.1);
-    P.push([w * 0.12 + q * w * 0.76 + (r() - 0.5) * w * 0.08, h * 0.82 - rad * (0.55 + r() * 0.5), rad * 1.15, rad]);
-  }
-  P.sort((a, b) => a[1] - b[1]);
-  const floor = h * 0.84;
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    let hit = null;
-    const wob = (noise(x, y, 11, 8, seed) - 0.5) * 0.34 + (noise(x, y, 4, 4, seed + 1) - 0.5) * 0.16;
-    for (const p of P) { const nx = (x - p[0]) / p[2], ny = (y - p[1]) / p[3]; if (nx * nx + ny * ny < 1 + wob) hit = [nx, ny]; }
-    const base = !hit && y > floor - 7 && y < floor + 3 && Math.abs(x - w / 2) < w * (0.46 - Math.abs(y - floor + 1) / h * 0.5);
-    if (!hit && !base) continue;
-    if (y > floor + 3 * noise(x, 0, 20, 20, seed + 2)) continue;
-    const l = 0.56 + (hit ? (hit[0] * 0.46 - hit[1] * 0.62) * 0.55 : 0) - Math.max(0, y / h - 0.48) * 1.1 + (noise(x, y, 7, 5, seed + 3) - 0.5) * 0.22 + (bayer(x, y) - 0.5) * 0.14;
-    if (holes && y > floor - 6 && bayer(x, y) < (y - floor + 6) / 10) continue;
-    B.set(x, y, pick(ramp, l));
-  }
+function cumulus(type, w, h, seed, ramp) {
+  const B = buf(w, h, false), C = cloudShape(type, w >> 1, h >> 1, seed, 0.8, -0.45, true);
+  for (let y = 0; y < C.h; y++) for (let x = 0; x < C.w; x++) { const v = C.tone[y * C.w + x]; if (v) B.rect(x * 2, y * 2, 2, 2, ramp[v - 1]); }
   return B.canvas();
 }
 function mountains(W, H, dawn) {
@@ -710,7 +694,7 @@ export function valleyBackdrop({ lv, dry, dawn }) {
   const far = dawn ? [[170, 150, 182], [204, 164, 182], [240, 190, 174], [255, 214, 186]] : [[174, 186, 190], [200, 198, 186], [232, 212, 178], [250, 228, 186]];
   return (skyCache[key] = {
     far: mountains(1700, 190, dawn), mid: ridge(2100, 110, dawn), floor: valleyFloor(2200, 66, dawn, lv, dry),
-    big: [cumulus(330, 116, 51, big), cumulus(250, 92, 67, big), cumulus(400, 128, 83, big)],
-    small: [cumulus(150, 36, 91, far, true), cumulus(108, 28, 97, far, true), cumulus(196, 40, 99, far, true)],
+    big: [cumulus('crest', 270, 150, 51, [big[1], big[3], big[5]]), cumulus('bank', 520, 84, 67, [big[1], big[3], big[5]]), cumulus('hump', 300, 86, 83, [big[1], big[3], big[5]])],
+    small: [cumulus('flat', 190, 32, 91, [far[1], far[2], far[3]]), cumulus('torn', 150, 48, 97, [far[1], far[2], far[3]]), cumulus('streak', 320, 26, 99, [far[1], far[2], far[3]])],
   });
 }

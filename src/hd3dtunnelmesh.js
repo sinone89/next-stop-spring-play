@@ -1,6 +1,6 @@
-import * as ART from './hd3dart.js?v=0.19';
-import * as TN from './hd3dtunnel.js?v=0.19';
-import * as HA from './hd3dtunnelhall.js?v=0.19';
+import * as ART from './hd3dart.js?v=0.20';
+import * as TN from './hd3dtunnel.js?v=0.20';
+import * as HA from './hd3dtunnelhall.js?v=0.20';
 
 const { BAY, SHEET, CY } = TN;
 export const HALL = { dz: 230, cy: -240, cells: HA.BAYS };
@@ -314,7 +314,7 @@ export function make(kit) {
     const n = TN.SHEET_NAMES.find((x) => !T.sheets[x]);
     if (n) return sheet(T, n);
     const c = TN.blinkCells().find((x) => !T.offs[x.sheet]);
-    if (c) unlit(T, c);
+    if (c) return unlit(T, c);   // falls through (undefined) only when every picture is there
   }
 
   const lampFor = (c) => {   // what lights a bay: { x, y (screen hint), c, pool }

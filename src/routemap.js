@@ -135,16 +135,13 @@
       return { id: id, cls: cls, state: st, x: x, y: y, big: big, icon: icon, name: name, pic: pic, body: body, core: core, label: label, zone: n.zone, station: n.station, row: n.row };
     });
 
-    const bossDays = D.BOSS_DAYS, days = [];
+    const bossDays = D.BOSS_DAYS, days = [], gw = (1272 - 156) / (m.rows.length - 1);
     for (let i = 1; i < m.rows.length; i++) {
-      const day = i * D.SEG_DAYS, boss = bossDays[day] || null;
-      const top = day + T('hud.day'), under = i === m.curRow ? T('route.now') : boss ? T('boss.' + boss) : T('hud.elite');
-      const w = 20 + (boss ? 78 : 0) + Math.max(textW(top, 20), textW(under, 20));
-      const x = i === m.rows.length - 1 ? 1172 : m.X[i] * 2;
-      days.push({ kind: 'day', row: i, cls: i < m.curRow ? 'past' : i === m.curRow ? 'now' : '', boss: boss, top: top, under: under, x: x - Math.round(w / 2), y: 8, w: w, h: 54 });
+      const day = i * D.SEG_DAYS, boss = bossDays[day] || null, done = i <= m.curRow;
+      days.push({ kind: 'day', row: i, cls: done ? 'past' : i === m.curRow + 1 ? 'now' : '', boss: boss,
+        span: (day - D.SEG_DAYS + 1) + '~' + day + T('route.day'), tag: done ? T('route.done') : boss ? T('boss.' + boss) : T('hud.elite'),
+        x: 156 + (i - 1) * gw, y: 4, w: gw, h: 48 });
     }
-    days.forEach(function (d, i) { d.x = Math.max(d.x, i ? days[i - 1].x + days[i - 1].w + 6 : BACK.x + BACK.w + 6); });
-    for (let i = days.length - 1; i >= 0; i--) days[i].x = Math.min(days[i].x, i < days.length - 1 ? days[i + 1].x - days[i].w - 6 : 1280 - 4 - days[i].w);
 
     const legendText = [T('route.legend.past'), T('route.legend.sel'), T('route.legend.can')];
     const legend = { kind: 'legend', x: 8, y: 548, h: 28, text: legendText, w: 24 + 32 + legendText.reduce(function (a, s) { return a + 42 + textW(s, 20); }, 0) };
@@ -157,15 +154,7 @@
     nodes.forEach(function (n) { taken.push(n.body); if (n.label) taken.push(n.label); });
 
     const here = nodes.filter(function (n) { return n.id === m.cur; })[0];
-    const others = taken.filter(function (t) { return t !== here.body; });
-    const pins = [
-      { side: 'top', x: here.x - 24, y: here.y - 154, w: 48, h: 68 },
-      { side: 'left', x: here.x - 138, y: here.y - 62, w: 64, h: 48 },
-      { side: 'right', x: here.x + 78, y: here.y - 62, w: 64, h: 48 },
-      { side: 'bottom', x: here.x - 24, y: here.y + 54, w: 48, h: 68 },
-    ];
-    const pin = pins.filter(function (p) { return free(p, others); })[0] || pins[0];
-    pin.kind = 'pin';
+    const pin = { kind: 'pin', id: here.id, x: here.x - 22, y: here.y - 92, w: 44, h: 44 };   // its id: it may sit on its own station
     taken.push(pin);
 
     const cur = m.nodes[m.cur], ribbons = [];
@@ -212,7 +201,7 @@
     L.flags.forEach(function (f) { all.push(['flag ' + f.id, f, f.id]); });
     L.ribbons.forEach(function (r) { all.push(['ribbon ' + r.id, r]); });
     L.small.forEach(function (r) { all.push(['land ' + r.id, r]); });
-    all.push(['pin', L.pin], ['legend', L.legend], ['back', L.back], ['strip', L.strip], ['go', L.go]);
+    all.push(['pin', L.pin, L.pin.id], ['legend', L.legend], ['back', L.back], ['strip', L.strip], ['go', L.go]);
     for (let i = 0; i < all.length; i++) {
       if (!inScreen(all[i][1])) out.push('out ' + all[i][0]);
       for (let j = i + 1; j < all.length; j++) {

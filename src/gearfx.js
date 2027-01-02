@@ -1,12 +1,11 @@
-const BOX = { fuelcan: { box: 'fuelbox', item: 'fuel_can', anchor: [26, 49], at: [25, 13], floor: 37, drop: 24 },
-              mine: { box: 'minebox', item: 'mine_one', anchor: [28, 50], at: [26, 24], floor: 37, drop: 13 } };
+const BOX = { fuelcan: { box: 'fuelbox', item: 'fuel_can', anchor: [26, 49], at: [0, 0], floor: 35, drop: 24 },
+              mine: { box: 'minebox', item: 'mine_one', anchor: [28, 50], at: [0, 0], floor: 37, drop: 13 } };
 const LOOSE = { fuelcan: ['fuel_can_loose', 10, 13], mine: ['mine_one_loose', 12, 7] };
-const CRATE_LOOK = { fuelcan: { top: [1, -8], mark: [8, 31] }, mine: { top: [1, -13], mark: [4, 32] } };
 const CAN = { size: 48, band: 3, lit: 'rgba(255,212,160,0.34)', shade: 'rgba(38,4,22,0.42)' };   // fix-4 (8): the flying can's two tones
-const LAMP = { pivot: [5, 20], min: -45, max: 35, lens: { u: 24, v: 0.5, rx: 6, ry: 15 } };
+const LAMP = { pivot: [22, 21.5], min: -45, max: 35, lens: { u: 24, v: -1, rx: 6, ry: 15 } };
 export const GEAR_PARTS = ['fuel_can', 'fuel_can_loose', 'fuelbox_back', 'fuelbox_front', 'mine_one', 'mine_one_loose', 'minebox_back', 'minebox_front',
   'grenade_shell', 'steel_plate_folded', 'marker_base', 'marker_front', 'marker_head', 'marker_head_off',
-  'welder_base', 'welder_arm', 'barrier', 'barrier_dented', 'barrier_broken']
+  'welder_base', 'welder_arm', 'barrier', 'barrier_dented', 'barrier_broken', 'mortar_base', 'mortar_shell']
   .map(function (n) { return 'gear_parts/' + n; });
 
 const PX = 2;   // flame and explosion blocks snap to this so they read as dot art
@@ -18,25 +17,42 @@ function disc(c, x, y, r, col) {   // a blocky disc
 }
 function noise(a, b) { const s = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return s - Math.floor(s); }
 import { planBoom, drawBoom, prewarm, ride, KINDS } from './fxboom.js';
-import { airWave } from './fxstatus.js?v=0.19';
-import { drawStream, warmStream } from './fxflame.js?v=0.19';
-import './fxfire.js?v=0.19';   // 이그네아의 바닥 불(window.I4FIRE, skillview.js 가 쓴다)
-import './fxburn.js?v=0.19';   // 보스 몸에 붙은 불(window.I4BURN, game.js 가 쓴다)
+import { airWave } from './fxstatus.js?v=0.20';
+import { drawStream, warmStream } from './fxflame.js?v=0.20';
+import './fxfire.js?v=0.20';   // 이그네아의 바닥 불(window.I4FIRE, skillview.js 가 쓴다)
+import { makeWeld } from './fxweld.js?v=0.20';   // 용접기의 불똥·깜박임·연기
+import './fxlick.js?v=0.20';   // 일반 적과 기름 띠의 불(window.I4LICK, game.js 가 쓴다)
+import './fxburn.js?v=0.20';   // 보스 몸에 붙은 불(window.I4BURN, game.js 가 쓴다)
 import { dotsOf, widthOf, heightOf, put, putPart } from './dots.js';
-import { SHOT_SCALE, ringed, ringedPic, shotStreak } from './shotlook.js?v=0.19';
+import { SHOT_SCALE, ringed, ringedPic, shotStreak } from './shotlook.js?v=0.20';
 export function markHalf(rw, rh) { return Math.max(14, Math.min(40, Math.round(Math.max(rw, rh)) + 4)); }
+
+export const SHELL = { dirs: 32, side: 18, tail: 22 };
+export function shellDir(ang) { return ((Math.round(ang / (Math.PI * 2 / SHELL.dirs)) % SHELL.dirs) + SHELL.dirs) % SHELL.dirs; }
+export function turnDots(data, src, size, ang) {
+  const out = new Uint8ClampedArray(size * size * 4), co = Math.cos(ang), si = Math.sin(ang), flip = co < -1e-9 ? -1 : 1;
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+    const dx = x + 0.5 - size / 2, dy = y + 0.5 - size / 2;
+    const sx = Math.floor(dx * co + dy * si + src / 2), sy = Math.floor((dy * co - dx * si) * flip + src / 2);
+    if (sx < 0 || sy < 0 || sx >= src || sy >= src) continue;
+    const from = (sy * src + sx) * 4, to = (y * size + x) * 4;
+    for (let c = 0; c < 4; c++) out[to + c] = data[from + c];
+  }
+  return out;
+}
 
 export function createGearFx(h) {
   const D = h.D, A = h.A, cache = new Map();
   prewarm(D.FIELD.groundY);
   warmStream();
   let ctx = null;   // game.js switches its draw target (layers on the 3D path), so it is read again at every draw call
-  let booms = [], boomN = 0, clock = 0, flame = null, lampA = 0, rope = null, trails = new Map(), sparkT = 0, armA = 0, welding = false;
+  let booms = [], boomN = 0, clock = 0, flame = null, lampA = 0, rope = null, trails = new Map(), armA = 0, welding = false;
+  const weld = makeWeld();
   let puffs = [], knocks = [];
   const gustSeen = new WeakMap();   // per horn gust: how far its dust is laid and how many enemies it has reached
 
   let contacts = [], fenceQuiet = 0, fenceN = 0, weldAt = null;
-  function reset() { booms = []; puffs = []; knocks = []; flame = null; lampA = 0; rope = null; trails = new Map(); sparkT = 0; armA = 0; welding = false; contacts = []; fenceQuiet = 0; fenceN = 0; weldAt = null; }
+  function reset() { booms = []; puffs = []; knocks = []; flame = null; lampA = 0; rope = null; trails = new Map(); armA = 0; welding = false; contacts = []; fenceQuiet = 0; fenceN = 0; weldAt = null; weld.reset(); }
   function img(name) { return A.img['gear_parts/' + name] || null; }
   function look() { const b = h.battle(), L = D.ART.gearLight; return (b && L[b.zone]) || L.home; }
 
@@ -77,57 +93,6 @@ export function createGearFx(h) {
     steel(x - 20, deck - lift, 40, 4);                                      // top plate under the base
   }
 
-  const DARK = '#1d1a22', FLAME = ['...o....', '..oo....', '..ooo.o.', '.oooooo.', '.ooyyoo.', 'oooyyooo', 'ooyyyyoo', '.oyyyyo.', '..oooo..'];
-  const crateArt = {};
-  function sheet(w, h, paint) {
-    const c = document.createElement('canvas'); c.width = w; c.height = h;
-    const x = c.getContext('2d');
-    paint(function (px, py, pw, ph, col) { x.fillStyle = col; x.fillRect(px, py, pw, ph); });
-    return c;
-  }
-  function crateLook(id) {
-    if (crateArt[id]) return crateArt[id];
-    let top, mark;
-    if (id === 'fuelcan') {
-      top = sheet(30, 13, function (r) {   // a drum lid seen from a little above: rolled rim, sunken plate, two painted bands, wear
-        const RED = ['#f0907c', '#d8584c', '#bf443e', '#a03638', '#7a2a30', '#561f2a'], BAND = ['#ffcf74', '#f0a03c', '#d8842c', '#b06424', '#864a22', '#5c3220'];
-        for (let y = 3; y < 13; y++) for (let x = 0; x < 30; x++) {
-          const dx = (x - 14.5) / 15, dy = (y - 7.5) / 5, d = dx * dx + dy * dy; if (d > 1) continue;
-          let k;
-          if (d > 0.86) { r(x, y, 1, 1, DARK); continue; }
-          if (d > 0.62) k = dy < -0.2 ? (dx < 0.35 ? 0 : 1) : dy > 0.35 ? 4 : dx < 0 ? 1 : 3;              // the rolled rim
-          else if (d > 0.5) k = dy < 0 ? 5 : 3;                                                              // the groove inside it
-          else { const v = dx * 0.7 + dy * 0.9; k = v < -0.32 ? 1 : v < 0.2 ? 2 : 3; if ((x * 7 + y * 13) % 11 === 0) k++; }   // the plate
-          r(x, y, 1, 1, (x === 7 || x === 8 || x === 21 || x === 22 ? BAND : RED)[k]);
-        }
-        r(5, 8, 1, 1, '#4a2a24'); r(17, 9, 3, 1, '#7a2a30'); r(18, 8, 2, 1, '#e8a08c'); r(24, 6, 2, 1, '#4a2a24'); r(24, 7, 1, 1, '#6e4030');   // chips and rust
-        r(11, 0, 9, 6, DARK); r(12, 1, 7, 4, '#6d7484'); r(12, 1, 7, 1, '#d5dbe6'); r(12, 2, 2, 2, '#aeb6c4'); r(17, 2, 2, 3, '#464c5c');   // filler cap
-        r(14, 2, 1, 3, '#8a92a2'); r(16, 2, 1, 3, '#565d6e'); r(12, 6, 8, 1, '#561f2a');
-      });
-      mark = sheet(8, 9, function (r) {
-        for (let y = 0; y < FLAME.length; y++) for (let x = 0; x < 8; x++) if (FLAME[y][x] !== '.') r(x, y, 1, 1, FLAME[y][x] === 'y' ? '#ffd860' : '#f0742c');
-      });
-    } else {
-      top = sheet(24, 18, function (r) {   // a stack of plate mines: each lid is lit from the upper left, bolts on its edge, the red cap on top
-        const M = ['#e4e9f0', '#b6bfcd', '#8b94a5', '#666e80', '#454b5a'];
-        for (let n = 2; n >= 0; n--) {
-          const y = 6 + n * 4, w = 12 + n * 5, x = 12 - Math.floor(w / 2);
-          r(x, y, w, 4, DARK); r(x - 1, y + 1, w + 2, 2, DARK);
-          for (let i = 1; i < w - 1; i++) { const t = i / (w - 1); r(x + i, y, 1, 1, M[t < 0.12 ? 2 : t < 0.55 ? 0 : t < 0.8 ? 1 : 2]); r(x + i, y + 1, 1, 1, M[t < 0.4 ? 1 : t < 0.75 ? 2 : 3]); r(x + i, y + 2, 1, 1, M[t < 0.3 ? 3 : 4]); }
-          for (let i = 2; i < w - 2; i += 4) if (Math.abs(x + i - 11.5) > 2) { r(x + i, y + 1, 1, 1, DARK); r(x + i, y, 1, 1, '#ffffff'); }   // bolts
-          if (n) { r(x + 1, y + 2, 1, 1, '#8a5a3c'); r(x + w - 4, y + 2, 2, 1, '#7a4c36'); }   // rust at the rim
-          r(10, y, 4, 3, DARK); r(11, y, 2, 1, '#ff9a80'); r(11, y + 1, 2, 1, '#e5483c'); r(11, y + 2, 2, 1, '#8e2a30');
-        }
-        r(9, 0, 6, 4, DARK); r(10, 1, 4, 2, '#e5483c'); r(10, 1, 2, 1, '#ff9a80'); r(13, 2, 1, 1, '#8e2a30'); r(10, 3, 4, 3, DARK); r(11, 3, 1, 3, '#d5dbe6'); r(12, 3, 1, 3, '#666e80');   // the arming prong
-      });
-      mark = sheet(16, 8, function (r) {
-        r(0, 0, 16, 8, DARK);
-        for (let y = 1; y < 7; y++) for (let x = 1; x < 15; x++) if ((x + y) % 6 < 3) r(x, y, 1, 1, '#f2c530');
-      });
-    }
-    return (crateArt[id] = { top: top, mark: mark });
-  }
-
   function drawBox(q, s) {
     const B = BOX[q.id];
     if (!B) return false;
@@ -139,9 +104,22 @@ export function createGearFx(h) {
     const vis = Math.min(heightOf(item), B.floor - B.at[1] - dy);
     if (vis > 0) putPart(ctx, lit(item), 0, 0, widthOf(item), vis, x + B.at[0], y + B.at[1] + dy);
     put(ctx, lit(front), x, y);
-    const C = CRATE_LOOK[q.id], P = crateLook(q.id);
-    drawLit(P.top, x + C.top[0], y + C.top[1]);
-    ctx.drawImage(lit(P.mark), x + C.mark[0], y + C.mark[1]);
+    return true;
+  }
+
+  const RAIL = { anchor: [30, 56], at: [[9, 34], [18, 29], [27, 24], [36, 19], [50.5, 4]], shell: [12, 11], t: 0.14 };
+  function drawMortar(q, s) {
+    const base = img('mortar_base'), shell = img('mortar_shell');
+    if (!base || !shell) return false;
+    const x = Math.round(s.x) - RAIL.anchor[0], y = Math.round(s.y) - RAIL.anchor[1], b = h.battle();
+    drawLit(base, x, y);
+    const u = b && q.shotAt != null ? Math.max(0, Math.min(1, (b.time - q.shotAt) / RAIL.t)) : 1;
+    for (let i = 0; i < 4; i++) {
+      const to = RAIL.at[u < 1 ? i + 1 : i], from = RAIL.at[i];
+      if (u < 1 && i === 3 && u > 0.6) continue;   // inside the mouth
+      const cx = from[0] + (to[0] - from[0]) * (u < 1 ? u : 0), cy = from[1] + (to[1] - from[1]) * (u < 1 ? u : 0);
+      put(ctx, lit(shell), x + Math.round(cx - RAIL.shell[0] / 2), y + Math.round(cy - RAIL.shell[1] / 2));
+    }
     return true;
   }
 
@@ -155,7 +133,7 @@ export function createGearFx(h) {
     ctx.save(); ctx.translate(x, y - ARM.pivotUp); ctx.rotate(t.a); put(ctx, lit(arm), -ARM.pivot[0], -ARM.pivot[1]); ctx.restore();
   }   // the arc itself is drawn with the other contacts, over every gear (drawContacts)
 
-  function lampFrame(s) { const px0 = Math.round(s.x) - 28, py0 = Math.round(s.y) - 75; return { px0: px0, py0: py0, x: px0 + 21, y: py0 + 20 }; }
+  function lampFrame(s) { const px0 = Math.round(s.x) - 29, py0 = Math.round(s.y) - 76; return { px0: px0, py0: py0, x: px0 + LAMP.pivot[0], y: py0 + LAMP.pivot[1] }; }
   function marked() {   // the beam goes to the newest mark (most time left); an older one keeps only its ring
     const b = h.battle(); if (!b) return null;
     let best = null;
@@ -166,13 +144,13 @@ export function createGearFx(h) {
     const base = img('marker_base'), head = img(marked() ? 'marker_head' : 'marker_head_off'), front = img('marker_front');
     if (!base || !head || !front) return false;
     const f = lampFrame(s);
-    drawLit(base, f.px0, f.py0 + 36);
+    drawLit(base, f.px0, f.py0);
     ctx.save(); ctx.translate(f.x, f.y); ctx.rotate(lampA);
     put(ctx, rim(head), -LAMP.pivot[0] - 1, -LAMP.pivot[1] - 1);
     put(ctx, marked() ? head : lit(head), -LAMP.pivot[0], -LAMP.pivot[1]);
     if (marked()) put(ctx, lensLit(head), -LAMP.pivot[0], -LAMP.pivot[1]);
     ctx.restore();
-    put(ctx, lit(front), f.px0, f.py0 + 12);
+    put(ctx, lit(front), f.px0, f.py0);
     return true;
   }
   function lensLit(pic) {
@@ -185,7 +163,7 @@ export function createGearFx(h) {
     const src = x.getImageData(0, 0, c.width, c.height).data, out = x.createImageData(c.width, c.height);
     const cx = LAMP.pivot[0] + LAMP.lens.u, cy = LAMP.pivot[1] + LAMP.lens.v, n = dotsOf(pic);
     for (let i = 0; i < src.length; i += 4) {
-      if (src[i + 3] < 200 || Math.abs(src[i] - 250) > 6 || Math.abs(src[i + 1] - 207) > 6 || Math.abs(src[i + 2] - 216) > 6) continue;
+      if (src[i + 3] < 200 || Math.abs(src[i] - 252) > 6 || Math.abs(src[i + 1] - 204) > 6 || Math.abs(src[i + 2] - 228) > 6) continue;
       const px = i / 4 % c.width, py = Math.floor(i / 4 / c.width);
       const r = Math.hypot(((px + 0.5) / n - cx) / LAMP.lens.rx, ((py + 0.5) / n - cy) / LAMP.lens.ry);
       out.data.set(r < 0.42 ? [255, 253, 240, 255] : r < 0.8 ? [255, 226, 148, 255] : [226, 146, 74, 255], i);
@@ -503,23 +481,44 @@ export function createGearFx(h) {
     g.addColorStop(0, 'rgba(' + rgb + ',' + k.toFixed(3) + ')'); g.addColorStop(0.45, 'rgba(' + rgb + ',' + (k * 0.4).toFixed(3) + ')'); g.addColorStop(1, 'rgba(' + rgb + ',0)');
     ctx.save(); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = g; ctx.fillRect(x - r, y - r, r * 2, r * 2); ctx.restore();
   }
-  function drawLob(kind, key, x, y, u) {
+  const shellTurns = new WeakMap();
+  function turnedShells(pic) {
+    let list = shellTurns.get(pic);
+    if (list) return list;
+    const n = dotsOf(pic), src = heightOf(pic) * n, size = SHELL.side * n;
+    const from = document.createElement('canvas'); from.width = from.height = src;
+    const f = from.getContext('2d'); f.drawImage(pic, 0, 0, src, src, 0, 0, src, src);   // the first frame: nose to the right
+    const data = f.getImageData(0, 0, src, src).data;
+    list = [];
+    for (let i = 0; i < SHELL.dirs; i++) {
+      const c = document.createElement('canvas'); c.width = c.height = size; c.dots = n;
+      const x = c.getContext('2d'), im = x.createImageData(size, size);
+      im.data.set(turnDots(data, src, size, i * Math.PI * 2 / SHELL.dirs)); x.putImageData(im, 0, 0);
+      list.push(c);
+    }
+    shellTurns.set(pic, list);
+    return list;
+  }
+  function drawLob(kind, key, x, y, u, ang = 0) {
     if (kind === 'barrier') return true;   // fix-4 (5): the wall does not fly; it is drawn coming out of the press (game.js drawIncomingPlate)
     if (kind === 'grenade' || kind === 'fuelcan') {
       let t = trails.get(key);
       if (!t) { t = []; trails.set(key, t); }
-      if (!t.length || clock - t[t.length - 1].at >= 0.03) t.push({ x: x, y: y, at: clock, seed: t.length * 3 + Math.floor(x) });
+      const back = kind === 'grenade' ? SHELL.tail : 0, behind = kind === 'grenade' ? 0 : 6;
+      const px = x - Math.cos(ang) * back, py = y - Math.sin(ang) * back, n = t.length;
+      if (back && n > 1 && t[n - 1].at - t[n - 2].at < 0.03) { t[n - 1].x = px; t[n - 1].y = py; t[n - 1].at = clock; }
+      else if (!n || back || clock - t[n - 1].at >= 0.03) t.push({ x: px, y: py, at: clock, seed: n * 3 + Math.floor(x) });
       while (t.length && clock - t[0].at > TRAIL) t.shift();
       const vx = h.groundVx(), list = t.map(function (p) {
         const age = clock - p.at, k = age / TRAIL, r = 5 + k * 9;
-        return [p.x - 6 + vx * age * 0.9, p.y - k * 6, r, r * 0.9, ramp01(k * 1.3 - 0.3), ramp01(k * 1.4 - 0.5), p.seed];
+        return [p.x - behind + vx * age * 0.9, p.y - k * 6, r, r * 0.9, ramp01(k * 1.3 - 0.3), ramp01(k * 1.4 - 0.5), p.seed];
       });
       if (kind === 'grenade') paintSmoke(list, 0.85, POWDER);
       shotStreak(ctx, t, clock, 0.2, kind === 'grenade' ? 9 : 12);
       heatGlow(x, y, kind === 'grenade' ? 30 : 36, 0.55, '255,190,80');
     }
     const sheet = img(kind === 'grenade' ? 'grenade_shell' : '');
-    if (sheet) { const w = heightOf(sheet), f = Math.floor(clock * 10) % 4, big = ringedPic(lit(sheet), SHOT_SCALE.grenade, f * w, 0, w, w); put(ctx, big, Math.round(x - widthOf(big) / 2), Math.round(y - heightOf(big) / 2)); return true; }
+    if (sheet) { const big = ringedPic(turnedShells(lit(sheet))[shellDir(ang)], SHOT_SCALE.grenade); put(ctx, big, Math.round(x - widthOf(big) / 2), Math.round(y - heightOf(big) / 2)); return true; }
     const L = LOOSE[kind], pic = L && img(L[0]);
     if (!pic) return false;
     if (kind === 'fuelcan') { drawTumblingCan(pic, L, x, y, u * 4.2); return true; }
@@ -621,7 +620,7 @@ export function createGearFx(h) {
   }
   function drawBooms() {
     if (!booms.length) return;
-    const o = { vx: h.groundVx(), ground: D.FIELD.groundY, flash: h.flashMul(), sand: h.sand };
+    const o = { vx: h.groundVx(), ground: D.FIELD.groundY, flash: h.flashMul(), sand: h.sand, grey: !!(h.battle() && h.battle().zone === 'star') };   // 'star' = the long tunnel
     for (const e of booms) if (e.t >= 0) drawBoom(ctx, e.plan, e.t, o);
   }
 
@@ -710,20 +709,7 @@ export function createGearFx(h) {
       } else struck(c, soft);
       ctx.restore();
     }
-    if (welding && weldAt) {   // the arc where the welder touches: a flickering blue-white point and the hot seam beside it
-      const x = snap(weldAt.x), y = snap(weldAt.y), on = Math.floor(clock * 18) % 4 !== 3;
-      ctx.save();
-      ctx.fillStyle = '#3a1c14'; ctx.fillRect(x - 14, y + PX, 20, PX * 3);
-      ctx.fillStyle = '#ff9a3c'; ctx.fillRect(x - 12, y + PX * 2, 16, PX);
-      if (on) {
-        const g = ctx.createRadialGradient(x, y, 2, x, y, 58);
-        g.addColorStop(0, 'rgba(190,230,255,' + (0.8 * f).toFixed(3) + ')'); g.addColorStop(0.3, 'rgba(140,200,255,' + (0.34 * f).toFixed(3) + ')'); g.addColorStop(1, 'rgba(110,180,255,0)');
-        ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = g; ctx.fillRect(x - 58, y - 58, 116, 116);
-        ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = soft;
-        ctx.fillStyle = '#ffffff'; ctx.fillRect(x - PX * 3, y - PX / 2, PX * 6, PX); ctx.fillRect(x - PX / 2, y - PX * 3, PX, PX * 6); ctx.fillRect(x - PX, y - PX, PX * 2, PX * 2);
-      }
-      ctx.restore();
-    }
+    weld.draw(ctx, welding ? weldAt : null, f);   // the arc, its sparks and smoke (fxweld.js)
   }
 
   function update(dt) {
@@ -756,13 +742,9 @@ export function createGearFx(h) {
       if (welding && Math.abs(goal - armA) < 0.1) {   // no spark until the tip has reached the plate
         const t = armTip(w);
         weldAt = { x: t.x, y: t.y + h.bob() };
-        sparkT -= dt;
-        if (sparkT <= 0) {
-          sparkT = 0.22;
-          h.burst(weldAt.x, weldAt.y, 1, '#e6f6ff', 0, 0.1, 0, 9); h.burst(weldAt.x, weldAt.y, 8, '#ffe39a', 170, 0.3, 520, 3); h.burst(weldAt.x, weldAt.y, 3, '#ffffff', 50, 0.1, 0, 4); h.burst(weldAt.x, weldAt.y, 2, '#9fd8ff', 60, 0.14, 0, 3);
-        }
       }
     } else welding = false;
+    weld.update(dt, welding ? weldAt : null, h.groundVx());
   }
 
   const MUZZLE_T = { pistol: 0.2, shotgun: 0.32, rifle: 0.26, harpoon: 0.3, sniper: 0.15, comp: 0.09, turret: 0.14, grenade: 0.3,
@@ -976,7 +958,7 @@ export function createGearFx(h) {
     ctx.restore();
   }
 
-  const api = { reset: reset, update: update, drawLit: drawLit, rim: rim, lit: lit, drawMount: drawMount, drawBox: drawBox, drawWelder: drawWelder, drawLamp: drawLamp,
+  const api = { reset: reset, update: update, drawLit: drawLit, rim: rim, lit: lit, drawMount: drawMount, drawBox: drawBox, drawMortar: drawMortar, drawWelder: drawWelder, drawLamp: drawLamp,
                 drawBeam: drawBeam, lamplit: lamplit, drawMark: drawMark, spray: spray, drawFlame: drawFlame, drawRope: drawRope, drawRopeFront: drawRopeFront, drawDart: drawDart, hasRope: hasRope, drawGusts: drawGusts, drawLob: drawLob, boom: boom, drawScorch: drawScorch, drawBooms: drawBooms,
                 muzzleTime: muzzleTime, drawMuzzle: drawMuzzle, drawLeak: drawLeak, contact: contact, drawContacts: drawContacts, jolt: jolt };
   Object.keys(api).forEach(function (k) { const f = api[k]; api[k] = function () { ctx = h.ctx(); return f.apply(null, arguments); }; });

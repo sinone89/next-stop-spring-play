@@ -1,4 +1,4 @@
-import * as K from './hd3dstkit.js?v=0.19';
+import * as K from './hd3dstkit.js?v=0.20';
 const rnd = (i, k) => { const h = Math.sin(i * 127.1 + k * 311.7) * 43758.5453; return h - Math.floor(h); };
 const mat = (m, c) => Object.assign(c.slice(), { mat: m });   // a face of this colour gets the grain picture of material m (K.dress)
 const shade = (c, k) => { const o = c.map((v) => v * k); if (c.mat) o.mat = c.mat; return o; };

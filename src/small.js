@@ -1,5 +1,5 @@
 
-import { loadPic, loadData } from './load.js?v=0.19';
+import { loadPic, loadData } from './load.js?v=0.20';
 
 export const SMALL = { on: false, set: {} };
 const K = 0.5;                       // art px -> screen units
@@ -43,6 +43,41 @@ export async function loadSmall(base, v) {
   const folders = Object.keys(FOLDERS);
   const got = await Promise.all(folders.map(function (f) { return loadOne(base, f, FOLDERS[f], v || ''); }));   // all at once: over the internet one after another is slow
   folders.forEach(function (folder, i) { if (got[i]) { SMALL.set[folder] = got[i]; SMALL.on = true; } });
+  if (SMALL.set.puncta) SMALL.set.puncta_long = lendWalk(SMALL.set.puncta, SMALL.set.puncta_hero);
+}
+
+export async function loadGunUp(base, folder, p, look, file, v) {
+  if (!p || !p.data.guns[look]) return null;
+  const key = look + ':' + file, sheet = 'up/' + file + '.png';
+  if (p.data.guns[key] && p.sheets[sheet]) return key;
+  const j = await loadData(base + folder + '/up/' + file + '.json' + v);
+  if (!j || !j.angles) return null;
+  const im = await loadPic(base + folder + '/' + sheet + v);
+  if (!im) return null;
+  for (const a of Object.values(j.angles)) {
+    for (const layer of Object.values(a)) for (const e of layer && layer.sheet ? [layer] : Object.values(layer || {})) if (e && e.sheet) e.sheet = sheet;
+  }
+  p.sheets[sheet] = im; p.data.guns[key] = { angles: j.angles };
+  if (p.reload && p.reload.guns[look]) p.reload.guns[key] = p.reload.guns[look];
+  return key;
+}
+
+export function lendWalk(p, from) {
+  const poses = Object.assign({}, p.data.poses), sheets = Object.assign({}, p.sheets);
+  for (const k of ['walk_fwd', 'walk_back']) {
+    const P = from && from.data.poses[k]; if (!P) continue;
+    poses[k] = Object.assign({}, P, { frames: P.frames.map(function (f) {
+      const sheet = 'walk ' + f.legs.sheet; sheets[sheet] = from.sheets[f.legs.sheet];
+      return Object.assign({}, f, { sway: f.sway - f.sway % 2, legs: Object.assign({}, f.legs, { sheet: sheet }) });
+    }) });
+  }
+  return Object.assign({}, p, { data: Object.assign({}, p.data, { poses: poses }), sheets: sheets, whites: {}, reds: {}, dyed: { whites: new WeakMap(), reds: new WeakMap() } });
+}
+
+export function drivenSet(id, gun) {
+  if (id !== 'puncta') return person(id);
+  const p = person('puncta_hero');
+  return hasGun(p, gun) ? p : person('puncta_long');
 }
 
 export function person(folder) { return SMALL.set[folder] || null; }
@@ -155,7 +190,9 @@ function waving(ctx, sheets, e, dy, f) {
 
 function shot(gun, recoil) {
   const rec = (recoil || 0) / K;                                       // art px: 7 at its strongest, 11.2 for the big guns
-  const kick = gun.indexOf('mg') >= 0 || rec <= 0 ? 0 : rec <= 7 ? rec * 5 / 7 : Math.min(10, 5 + (rec - 7) * 1.2);
+  const look = gun.split(':')[0];   // an upgrade picture kicks like its gun
+  const most = look === 'sniper' || look === 'rifle' ? 2.5 : 10;
+  const kick = look.indexOf('mg') >= 0 || rec <= 0 ? 0 : Math.min(most, rec <= 7 ? rec * 5 / 7 : 5 + (rec - 7) * 1.2);
   return { rec: rec, kick: kick, give: Math.round(Math.min(4, rec > 0 ? rec * 2 / 7 : 0)) };
 }
 

@@ -1,6 +1,8 @@
-import { treeSprite } from './hd3dwarm.js?v=0.19';
-import { drawDustCloud, dustSize } from './dustpic.js?v=0.19';
-import { loadPic, loadData } from './load.js?v=0.19';
+import { treeSprite } from './hd3dwarm.js?v=0.20';
+import { drawDustCloud, dustSize } from './dustpic.js?v=0.20';
+import { drawCloudFx } from './skyclouds.js?v=0.20';
+import { crispSky } from './zoneaccent.js?v=0.20';
+import { loadPic, loadData } from './load.js?v=0.20';
 import { SIDE as SW, setSideTrack, trackRange } from './sidetrack.js';
 
 const W = 1280, H = 720;
@@ -480,7 +482,7 @@ export async function loadSlots(Dd, enabled) {
   for (const name of man.trainParts || []) tryLoad('bosses/' + name, async () => { SLOT.parts[name.replace(/^train_/, '')] = await loadImgP(dir + 'bosses/' + name + '.png'); });
   for (const name of man.ui || []) tryLoad('ui/' + name, async () => { const [img, meta] = await pair('ui/', name); SLOT.ui[name.replace(/^frame_/, '')] = { img, meta }; });
   for (const name of man.sky || []) tryLoad('sky/' + name, async () => { SLOT.sky[name] = await loadImgP(dir + 'sky/' + name + '.png'); try { SLOT.skyMeta[name] = await loadJsonP(dir + 'sky/' + name + '.json'); } catch (e) { /* the json is only a speed hint */ } });   // v0.7.7: band_high / band_cumulus / band_dust (grey), sun, moon
-  for (const name of man.icons || []) tryLoad('icons/' + name, async () => { const [img, meta] = await pair('icons/', name); SLOT.icons[name] = { img, meta }; });
+  for (const name of (man.icons || []).concat(man.tiles || [])) tryLoad('icons/' + name, async () => { const [img, meta] = await pair('icons/', name); SLOT.icons[name] = { img, meta }; });   // tiles: square skill / passive pictures (D.ICONS.tiles)
   await Promise.all(jobs);
   buildArtLayers();
   for (const k of Object.keys(ZN)) delete ZN[k];   // a zone built before the art arrived is rebuilt with it
@@ -526,7 +528,7 @@ export function propLanes(zid) {
 export const skyArtOn = (zid) => !!(SLOT.dk[zid] && SLOT.dk[zid].sky);
 export function drawSkyArt(zid) {
   const a = SLOT.dk[zid]; if (!a || !a.sky || !ctx) return false;
-  ctx.imageSmoothingEnabled = true; ctx.drawImage(a.sky, 0, 0, a.sky.width, a.sky.height, 0, 0, W, Math.ceil(V.hz + 10)); st.DC++;
+  ctx.imageSmoothingEnabled = true; ctx.drawImage(crispSky(a.sky, W, Math.ceil(V.hz + 10)), 0, 0); st.DC++;
   return true;
 }
 const driftCache = {};
@@ -643,6 +645,8 @@ export function drawSkyBands(zid, off, tint, night, K) {
   const oname = night ? 'moon' : 'sun', orb = tintedBand(oname, zid, K.orbTint || '#cccccc');
   const soft = K.feather ? (im) => feather(im, K.feather) : (im) => im;
   if (orb && !K.noOrb) { ctx.drawImage(orb, Math.round(W * (K.orbX || 0.78) - orb.width / 2), Math.round(V.hz * (K.orbY || 0.3) - orb.height / 2)); st.DC++; }
+  const made = drawCloudFx(ctx, { W, hz: V.hz, off, sky: SLOT.dk[zid] && SLOT.dk[zid].sky, tint, lamp: K.orbTint, orbX: K.orbX, orbY: K.orbY, bandY: K.bandY, speed: Object.fromEntries(['high', 'cumulus', 'dust'].map((n) => { const m = SLOT.skyMeta['band_' + n]; return [n, m && typeof m.speed_hint === 'number' ? m.speed_hint : K[n]]; })) });
+  if (made >= 0) { st.DC += made; return true; }
   for (const [name, y, fb] of [['band_high', K.bandY.high, K.high], ['band_cumulus', K.bandY.cumulus, K.cumulus], ['band_dust', K.bandY.dust, K.dust]]) {
     if (!SLOT.sky[name]) continue;
     const meta = SLOT.skyMeta[name], sp = meta && typeof meta.speed_hint === 'number' ? meta.speed_hint : fb;
@@ -723,18 +727,27 @@ function bakeSheet(slot, fog, dark, kk) {
   return { side: mk(1, 1), w, d: h, n, vx: Float32Array.from(sx), vy: Float32Array.from(sy), vz: Uint16Array.from(sz), vc: Uint32Array.from(sc), cache: new Map(), meta: null };
 }
 
-const VTREE = { oak: [118, 1.2], poplar: [156, 0.4], fruit: [82, 1.1], bush: [34, 2.2], sapling: [62, 0.7] };
-function bakeTree(sp, sc, seed, fog, dark) {
-  const [h0, wk] = VTREE[sp], h = Math.max(14, Math.round(h0 * sc)), w = Math.max(10, Math.round(h * wk)) + 8, H = h + Math.round(h * 0.16) + 6;
-  const c = treeSprite(sp, w, H, h, seed), px = c.getContext('2d').getImageData(0, 0, w, H).data;
-  const sx = [], sy = [], sz = [], sc2 = [];
+function bakeSlab(c, fog, dark) {
+  const w = c.width, H = c.height, px = c.getContext('2d').getImageData(0, 0, w, H).data;
+  const sx = [], sy = [], sz = [], sc = [];
   for (let y = 0; y < H; y++) for (let x = 0; x < w; x++) {
     const k = (y * w + x) * 4; if (px[k + 3] < 128) continue;
     let col = [px[k], px[k + 1], px[k + 2]];
     if (fog) col = mix(col, PHAZE, fog); if (dark) col = mix(col, DARK, dark);
-    for (const d of [-0.5, 0.5]) { sx.push(x - (w - 1) / 2); sy.push(d); sz.push(H - 1 - y); sc2.push((col[0] | 0) | ((col[1] | 0) << 8) | ((col[2] | 0) << 16)); }
+    for (const d of [-0.5, 0.5]) { sx.push(x - (w - 1) / 2); sy.push(d); sz.push(H - 1 - y); sc.push((col[0] | 0) | ((col[1] | 0) << 8) | ((col[2] | 0) << 16)); }
   }
-  return { side: mk(1, 1), w, d: 2, n: H, vx: Float32Array.from(sx), vy: Float32Array.from(sy), vz: Uint16Array.from(sz), vc: Uint32Array.from(sc2), cache: new Map(), meta: null };
+  return { side: mk(1, 1), w, d: 2, n: H, vx: Float32Array.from(sx), vy: Float32Array.from(sy), vz: Uint16Array.from(sz), vc: Uint32Array.from(sc), cache: new Map(), meta: null };
+}
+function bakeFlat(img, fog, dark, kk) {
+  const c = mk(Math.round(img.width * kk), Math.round(img.height * kk)), x = c.getContext('2d');
+  x.imageSmoothingEnabled = false; x.drawImage(img, 0, 0, c.width, c.height);
+  return bakeSlab(c, fog, dark);
+}
+
+const VTREE = { oak: [118, 1.2], poplar: [156, 0.4], fruit: [82, 1.1], bush: [34, 2.2], sapling: [62, 0.7] };
+function bakeTree(sp, sc, seed, fog, dark) {
+  const [h0, wk] = VTREE[sp], h = Math.max(14, Math.round(h0 * sc)), w = Math.max(10, Math.round(h * wk)) + 8, H = h + Math.round(h * 0.16) + 6;
+  return bakeSlab(treeSprite(sp, w, H, h, seed), fog, dark);
 }
 
 function makeGroundTex(g, line) {
@@ -778,7 +791,8 @@ function buildLane(L, li, seedBase, orchard) {
   o.kinds.forEach(([kind], ki) => {
     const names = ((D.BG.art && D.BG.art.props && D.BG.art.props[kind]) || []).filter((n) => SLOT.stacks[n]);
     const species = orchard && (kind === 'ltree' || kind === 'tgreen') ? ['oak', 'poplar', 'fruit', 'bush', 'sapling'].map((sp, k) => bakeTree(sp, o.s, seedBase + li * 89 + k * 31, o.fog, o.dark || 0)) : [];
-    if (names.length) { o.models[kind] = names.map((n) => bakeSheet(SLOT.stacks[n], o.fog, o.dark || 0, o.s * D.BG.art.stackK)).concat(species); return; }
+    const kk = o.s * D.BG.art.stackK, fimg = (n) => SLOT.flat[D.BG.art.grownFlat[n]];
+    if (names.length) { o.models[kind] = names.map((n) => (fimg(n) ? bakeFlat(fimg(n), o.fog, o.dark || 0, kk) : bakeSheet(SLOT.stacks[n], o.fog, o.dark || 0, kk))).concat(species); return; }
     const nv = kind === 'pole' ? 1 : 3; o.models[kind] = [];
     for (let vi = 0; vi < nv; vi++) {
       const g = GEN[kind](rng(seedBase + li * 97 + ki * 13 + vi * 7), o.s, {});
@@ -1257,12 +1271,12 @@ function puff(x, y, r, life, fs, opt) {
 }
 export function footDust(x, y, row, share) { puff(x, y, 2 + FXR() * 2, 0.32 + FXR() * 0.15, share || sAt(y), { foot: row || 0 }); }
 export function roofDust(x, y) { puff(x, y, 2 + FXR() * 2, 0.32 + FXR() * 0.15, 0, { foot: 'roof' }); }
-const FOOT_DUST = [178, 142, 112];
+const FOOT_DUST = [178, 142, 112], TUNNEL_DUST = [134, 136, 150];   // in the tunnel the brown reads as yellow against the blue walls
 export function drawFootDust(row, strong) {
   const was = ctx.globalAlpha;
   for (const p of puffs) {
     if (p.foot !== row) continue;
-    cloud(p, FOOT_DUST, was * (strong ? 0.75 : 0.55) * Math.min(1, (p.life / p.max) * 1.6));
+    cloud(p, cur && cur.tunnel ? TUNNEL_DUST : FOOT_DUST, was * (strong ? 0.75 : 0.55) * Math.min(1, (p.life / p.max) * 1.6));
     st.DC++;
   }
   ctx.globalAlpha = was;
@@ -1303,13 +1317,13 @@ export function update(dt, o) {
   st.rollAcc = (st.rollAcc || 0) + dt * clamp((st.V - B.wake.rollV) / (st.base - B.wake.rollV), 0, 2) * B.wake.roll;
   while (st.rollAcc >= 1) {
     st.rollAcc -= 1;
-    puff(o.carRight - 30 + FXR() * 46, C.railY - 10 + FXR() * 12, 3 + FXR() * 2.5, 0.8 + FXR() * 0.5, 0.45 + FXR() * 0.3, { vy: -10 - FXR() * 18, a: 0.4, col: [158, 138, 114], grow: 4, roll: 1 });
+    puff(o.carRight - 30 + FXR() * 46, C.railY - 10 + FXR() * 12, 3 + FXR() * 2.5, 0.8 + FXR() * 0.5, 0.45 + FXR() * 0.3, { vy: -10 - FXR() * 18, a: 0.4, col: cur && cur.tunnel ? TUNNEL_DUST : [158, 138, 114], grow: 4, roll: 1 });
   }
   st.wakeAcc += dt * sp * B.wake.rate;
   while (st.wakeAcc >= 1) {
     st.wakeAcc -= 1; const low = FXR() < 0.4;
     puff(o.carRight + FXR() * 6, low ? C.railY - 10 + FXR() * 14 : C.railY - 95 + FXR() * 90, 1.5 + FXR() * 2, 0.7 + FXR() * 0.4,
-      low ? 1 : 0.45 + FXR() * 0.4, { vy: (FXR() - 0.5) * 20, swirl: low ? 0 : 1, a: low ? 0.4 : 0.22, col: low ? [140, 130, 118] : [214, 204, 188], grow: 8 });
+      low ? 1 : 0.45 + FXR() * 0.4, { vy: (FXR() - 0.5) * 20, swirl: low ? 0 : 1, a: low ? 0.4 : 0.22, col: cur && cur.tunnel ? (low ? TUNNEL_DUST : [190, 192, 204]) : low ? [140, 130, 118] : [214, 204, 188], grow: 8 });
   }
   for (let i = puffs.length - 1; i >= 0; i--) {
     const p = puffs[i]; p.life -= dt; if (p.life <= 0) { puffs.splice(i, 1); continue; }

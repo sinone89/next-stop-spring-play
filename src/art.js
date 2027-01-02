@@ -1,6 +1,7 @@
 
 import { markDots, put } from './dots.js';
-import { loadPic, loadData } from './load.js?v=0.19';
+import { loadPic, loadData } from './load.js?v=0.20';
+import { measureTops } from './foetop.js?v=0.20';
 
 export const A = { on: false, it: {}, dmg: null, pieces: {}, fail: [], count: 0, img: {}, gear: {} };   // img: plain pictures (v0.7.6), gear: aimable gear heads
 
@@ -118,6 +119,7 @@ export async function loadArt(D, enabled) {
     jobs.push(withTimeout(loadImg(M.dir + 'tailcar/' + n + '.png'), WAIT_MS).then(function (im) { if (im) A.pieces[n + '.png'] = im; else warn(n, 'picture did not load'); }));
   }
   await Promise.all(jobs);
+  measureTops(D, A.it);
   A.on = true;
   return A;
 }

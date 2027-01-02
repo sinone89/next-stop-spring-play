@@ -88,7 +88,6 @@
       const card = C.cardById(id);
       const mode = C.buyMode(st, card);
       if (mode === 'maxed') continue;
-      if (card.kind === 'gun') { const gs = C.gunWant(st, card, tag, 'gun'); if (gs > 0) wants.push({ id: id, score: gs }); continue; }
       if (card.kind === 'companion') { if (mode === 'hire' || mode === 'levelUp') wants.push({ id: id, score: 20 }); continue; }
       const inTag = card.tags.indexOf(tag) >= 0;
       if (mode === 'equip') wants.push({ id: id, score: inTag ? 100 : 5 });
@@ -134,8 +133,8 @@
     const nx = C.afterSettle(st);
     if (nx === 'final') return false;
     if (nx === 'charm') {
-      const ch = C.drawCharms(st);
-      if (ch.length) C.pickCharm(st, ch[0]);
+      const ch = C.drawLoot(st);
+      if (ch.length) C.pickLoot(st, ch[0]);
       if (C.afterCharm(st) === 'night') { nightRush(st); return true; }
     }
     shopRush(st, tagOf(st));
@@ -164,14 +163,6 @@
 
   function mark(run) { if (run) run.cheat = true; return run; }
   function addScrap(run, n) { if (run) { run.money = Math.max(0, run.money + (n === undefined ? K.scrap : n)); mark(run); } return run; }
-  function gunSet(run, what) {
-    if (!run) return run;
-    const h = run.hero, pistol = h.gun === 'pistol';
-    if (what === 'one' && !pistol) h.life = 1;
-    if (what === 'full' && !pistol) h.life = C.gunDays(run);
-    if (what === 'level') { const lv = (pistol ? h.pistolLv || 1 : h.lv || 1) % D.GUN_LIFE.levelMax + 1; if (pistol) h.pistolLv = lv; h.lv = lv; }
-    return mark(run);
-  }
   function maxEquip(run) {
     if (!run) return run;
     for (const e of run.equip) e.lv = D.EQUIP.levelMax;
@@ -239,9 +230,6 @@
     D.STATS.order.forEach(function (id) { btn(rs, short[id], function () { hooks.act('cheatStat', id); }, 'sm'); });
     const rs2 = row();
     [0, D.STATS.bonusAt, D.STATS.costs.length].forEach(function (n) { btn(rs2, T('cheat.statAll') + ' ' + n, function () { hooks.act('cheatStat', String(n)); }, 'sm'); });
-    lab(T('cheat.gun'));
-    const rg = row();
-    [['one', T('cheat.gun.one')], ['full', T('cheat.gun.full')], ['level', T('cheat.gun.level')]].forEach(function (w) { btn(rg, w[1], function () { hooks.act('cheatGun', w[0]); }, 'sm'); });
     btn(el, T('cheat.unlock'), function () { hooks.act('cheatUnlock'); }, 'wide');
     lab(T('cheat.tree'));
     const r5 = row();
@@ -250,7 +238,52 @@
     const r6 = row();
     for (let n = D.BOX.min; n <= D.BOX.max; n++) btn(r6, String(n), (function (m) { return function () { hooks.act('setBoxes', m); mark(hooks.getRun()); }; })(n), 'sm');
 
+    const KIT = root.I4KIT;
+    const sel = function (fn) {
+      const s = doc.createElement('select');
+      s.addEventListener('change', function () { const v = s.value; s.value = ''; s.blur(); if (v) fn(v); sync(); });
+      s.addEventListener('keydown', function (ev) { ev.stopPropagation(); });
+      el.appendChild(s); return s;
+    };
+    const fill = function (s, list) {
+      const key = JSON.stringify(list);
+      if (s.dataset.list === key) return;
+      s.dataset.list = key; s.textContent = '';
+      [['', T('cheat.pick')]].concat(list).forEach(function (o) { const op = doc.createElement('option'); op.value = o[0]; op.textContent = o[1]; s.appendChild(op); });
+    };
+    const gunLab = lab(T('cheat.gun'));
+    const gunSel = sel(function (v) { hooks.act('cheatGun', v); });
+    lab(T('cheat.up'));
+    const r7 = row();
+    const upBtns = [T('cheat.upStep0'), T('cheat.upStep1'), T('cheat.upStep2')].map(function (label, n) { return btn(r7, label, function () { hooks.act('cheatUp', n); sync(); }, 'pic'); });
+    const skillLab = lab(T('cheat.skill'));
+    const r8 = row();
+    const skBtns = [T('cheat.skillShut'), T('skill.step1'), T('skill.step2'), T('skill.step3')].map(function (label, n) { return btn(r8, label, function () { hooks.act('cheatSkill', n); sync(); }, 'pic'); });
+    lab(T('cheat.passive'));
+    const passSel = sel(function (v) { hooks.act('cheatPassive', v); });
+    lab(T('cheat.bundle'));
+    const r9 = row();
+    const bunBtns = D.BUNDLE_ORDER.map(function (id) { return [id, btn(r9, D.BUNDLES[id].name.replace(/ 묶음$/, ''), function () { hooks.act('cheatBundle', id); sync(); }, 'pic')]; });
+    const kitSync = function () {
+      const run = hooks.getRun(), v = hooks.getVillage(), live = !!(run && !run.ended);
+      const who = live ? run.heroId : v.lastHero;
+      const guns = [D.HEROES[who].gun].concat(KIT.gunsOf(who).filter(function (id) { return id !== D.HEROES[who].gun; }));
+      const held = live ? run.hero.gun : D.HEROES[who].gun;
+      gunLab.textContent = T('cheat.gun') + ' · ' + D.HEROES[who].name + ' · ' + KIT.gunName(held, live ? run.hero.up : 0);
+      fill(gunSel, guns.map(function (id) { return [id, D.GUNS[id].name]; }));
+      upBtns.forEach(function (b, n) { b.classList.toggle('on', live && (run.hero.up || 0) === n); });
+      const lv = live ? run.hero.skillLv || 0 : (v.skillLv && v.skillLv[who]) || 0;
+      skillLab.textContent = T('cheat.skill') + ' · ' + D.HEROES[who].name;
+      skBtns.forEach(function (b, n) { b.classList.toggle('on', lv === n); });
+      fill(passSel, Object.keys(KIT.passives).map(function (id) {
+        const has = live && run.charms.indexOf(id) >= 0;
+        return [id, D.CHARMS[id].name + (has ? ' ' + T('cheat.have') : '') + (KIT.passives[id].ready === false ? ' ' + T('cheat.noEffect') : '')];
+      }));
+      bunBtns.forEach(function (p) { p[1].classList.toggle('on', v.bundles.indexOf(p[0]) >= 0); });
+    };
+
     function sync() {
+      kitSync();
       godB.textContent = state.god ? T('cheat.godOn') : T('cheat.godOff');
       godB.classList.toggle('on', state.god);
       spBtns.forEach(function (p) { p[1].classList.toggle('on', state.speed === p[0]); });
@@ -270,7 +303,7 @@
   }
 
   const api = { state: state, makeBot: makeBot, playDay: playDay, startJump: startJump, jumpTo: jumpTo, freshLike: freshLike, mark: mark,
-                addScrap: addScrap, gunSet: gunSet, maxEquip: maxEquip, setGod: setGod, setSpeed: setSpeed, buildPanel: buildPanel };
+                addScrap: addScrap, maxEquip: maxEquip, setGod: setGod, setSpeed: setSpeed, buildPanel: buildPanel };
   if (isNode) module.exports = api;
   else root.I4CHEAT = api;
 })(typeof window !== 'undefined' ? window : globalThis);

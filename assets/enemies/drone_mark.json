@@ -1,1 +1,1 @@
-{"cell": [150, 153], "anchor": [77, 65], "fps": 12, "made_from": "212_drone source sheet", "acts": {"approach": [0, 4], "release": [4, 1], "hit": [5, 2]}, "load_at": [-2, 68], "mark": [0, 0], "frames": 7}
+{"cell": [150, 153], "anchor": [77, 65], "fps": 12, "actFps": {"approach": 24}, "made_from": "212_drone source sheet", "acts": {"approach": [0, 4], "release": [4, 1], "hit": [5, 2]}, "load_at": [-2, 68], "mark": [0, 0], "frames": 7}

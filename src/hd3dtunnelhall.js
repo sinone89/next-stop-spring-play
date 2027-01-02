@@ -1,5 +1,6 @@
-import * as ART from './hd3dart.js?v=0.19';
-import * as K from './hd3dstkit.js?v=0.19';
+import * as ART from './hd3dart.js?v=0.20';
+import * as K from './hd3dstkit.js?v=0.20';
+import { lift } from './hd3dtunneldress.js?v=0.20';
 
 export const BAYS = 8;
 export const artReady = K.ready;   // the station pieces: without them the insides are painted bare
@@ -485,8 +486,11 @@ export function hallArt(W, H, id) {
 
   EXTRA(id);
 
+  for (let i = 0; i < BAYS; i++) if (['collapse', 'brick', 'stairs'].includes(kinds[i])) { const px = Math.round((i + 0.5) * BW) + 20; cable(px, top, px, ys - 24 * u, 0, OUT, 2); lamp(px, ys - 22 * u, WARM, '214,150,80', 70, 66); }
+
   R(0, H - 14, W, 14, '#1b1923'); R(0, H - 14, W, 2, '#6c667a');
   for (let i = 0; i < W / 9; i++) { const px = r() * W, s = 3 + r() * 7; solid(px, H - 14 - s * 0.6, s, s * 0.6, ['#47424e', '#625c6c', '#2a2631']); }
+  lift(P);
   return P.c;
 
   function EXTRA(kind) {

@@ -1,4 +1,4 @@
-import { drawBurn as drawGround, FIRE_CAPS as GROUND } from './fxground.js?v=0.19';   // the defeat screen's fire
+import { drawBurn as drawGround, FIRE_CAPS as GROUND } from './fxground.js?v=0.20';   // the defeat screen's fire
 const TONES = ['#8c2116', '#cf3a15', '#f26d1a', '#ffa526', '#ffdc5c', '#3a2e30', '#56474a', '#4a1410', '#a8341a', '#f08a24'];
 const ALPHA = [235, 255, 255, 255, 255, 120, 68, 255, 255, 255];
 const pack = (hex, a) => (a << 24 | parseInt(hex.slice(5, 7), 16) << 16 | parseInt(hex.slice(3, 5), 16) << 8 | parseInt(hex.slice(1, 3), 16)) >>> 0;
@@ -10,7 +10,7 @@ const hash = (a, b) => { const s = Math.sin(a * 127.1 + b * 311.7) * 43758.5453;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const frac = (v) => v - Math.floor(v);
 
-const NOISE = new Int16Array(4096);
+export const NOISE = new Int16Array(4096);
 for (let y = 0; y < 64; y++) for (let x = 0; x < 64; x++) {
   let sum = 0;
   for (const [cell, part] of [[10.67, 0.64], [5.34, 0.36]]) {

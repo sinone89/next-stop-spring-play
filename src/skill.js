@@ -3,16 +3,19 @@
   const isNode = typeof module !== 'undefined' && module.exports;
   const D = isNode ? require('./data.js') : root.I4DATA;
   const MARK = isNode ? require('./mark.js') : root.I4MARK;
+  const KIT = isNode ? require('./kit.js') : root.I4KIT;
   const F = D.FIELD;
 
   D.SKILL = {
-    hordea:  { id: 'flash',  name: '섬광탄',        cd: 18, r: 220, stun: 2.5 },
-    puncta:  { id: 'pierce', name: '꿰뚫는 한 발',  cd: 12, width: 16, len: 1500, mul: 6, chargeK: 0.8 },
-    ignea:   { id: 'barrel', name: '불붙은 기름통',  cd: 24, r: 32, speed: 500, roll: 150, mul: 5, boomR: 160, boomMul: 20, dur: 4, die: 1.1, stopBurn: 0, burnMul: 8, tick: 0.25, markPts: 6, bossBoomMul: 15, bossBurnMul: 4.5 },
-    natans:  { id: 'hurl',   name: '낚아 내리치기',  cd: 21, r: 170, mul: 5, bigMul: 8, bossMul: 7, stun: 1.5, markPts: 6 },
-    aparine: { id: 'bomb',   name: '큰 폭탄',       cd: 15, r: 170, mul: 10, flight: 0.6, markPts: 6 },
+    hordea:  { id: 'flash',  name: '섬광탄', desc: '조준한 곳의 적을 잠깐 멈춘다',        cd: 18, r: 220, stun: 2.5 },
+    puncta:  { id: 'pierce', name: '꿰뚫는 한 발', desc: '한 줄의 적을 모두 꿰뚫는다',  cd: 12, width: 16, len: 1500, mul: 6, chargeK: 0.8 },
+    ignea:   { id: 'barrel', name: '불붙은 기름통', desc: '기름통을 굴려 터뜨리고 불을 남긴다',  cd: 24, r: 32, speed: 500, roll: 150, mul: 5, boomR: 160, boomMul: 20, dur: 4, die: 1.1, stopBurn: 0, burnMul: 8, tick: 0.25, markPts: 6, bossBoomMul: 15, bossBurnMul: 4.5 },
+    natans:  { id: 'hurl',   name: '낚아 내리치기', desc: '적을 낚아 올려 내리친다',  cd: 21, r: 170, mul: 5, bigMul: 8, bossMul: 7, stun: 1.5, markPts: 6 },
+    aparine: { id: 'bomb',   name: '큰 폭탄', desc: '조준한 곳에 큰 폭탄을 던진다',       cd: 15, r: 170, mul: 10, flight: 0.6, markPts: 6 },
   };
-  if (D.PHONE && D.PHONE.pad) D.PHONE.pad.skill = { x: 138, y: 56, r: 32 };
+  D.BOSS_SKILL = { shot: 1.25, eliteMark: 0.5 };
+  if (D.PHONE && D.PHONE.pad) D.PHONE.pad.skill = { x: 138, y: 64, r: 32 };
+  if (D.PHONE && D.PHONE.pad) D.PHONE.pad.skill2 = { x: 158, y: 90, r: 24 };
 
   const HOOK = 0.14, UP = 0.5, IMPACT = [0.76, 1.36, 1.96], LET = 2.2;
   const APEX = 200;   // 들어 올린 몸의 가운데 높이(화면 y)
@@ -20,10 +23,25 @@
   let env = null;
   function use(e) { env = e; }
 
+  function slotOf(b, n) {
+    const K = KIT.skillOf(b.heroId, n), lv = b.skillLv || 0, now = D.SKILL[b.heroId] || D.SKILL.hordea;
+    if (n === 2 && (!K || lv < 1)) return null;
+    const def = n === 2 || (K && K.cast) ? K : null, c = def || now;
+    const cut = ((b.segBuff && b.segBuff.skillCut) || 0) * (c.chargeK == null ? 1 : c.chargeK);
+    return { slot: n, id: c.id, name: c.name, desc: c.desc || '', icon: (def && def.icon) || null, hero: b.heroId,
+      cd: 0, max: c.cd * (1 - cut), cut: cut, def: def, up: lv >= n + 1 };
+  }
+
   function init(b) {
-    const c = D.SKILL[b.heroId] || D.SKILL.hordea;
-    const cut = ((b.segBuff && b.segBuff.skillCut) || 0) * (c.chargeK == null ? 1 : c.chargeK);   // 충전칸: only the driven person's skill comes back sooner. chargeK: a person whose skill gains more from it gets a smaller share
-    b.skill = { id: c.id, name: c.name, hero: b.heroId, cd: 0, max: c.cd * (1 - cut), cut: cut };
+    b.skill = slotOf(b, 1);
+    b.skill2 = slotOf(b, 2);
+    b.skills = b.skill2 ? [b.skill, b.skill2] : [b.skill];
+    for (const s of b.skills) {
+      for (const k of ['dmg', 'hit', 'kill', 'reload', 'reloaded', 'wall']) {
+        const f = s.def && s.def[k];
+        if (f) (b.on[k] || (b.on[k] = [])).push(function () { return f.apply(null, Array.prototype.slice.call(arguments).concat(s)); });
+      }
+    }
     b.skillFx = [];
     b.groundD = 0;   // 전투가 시작된 뒤 땅이 흘러간 거리(화면 px). 땅에 놓인 스킬 흔적은 이만큼 같이 흐른다
     b.skillPrey = null; b.skillCorpse = null;   // 들어 올린 적(쓰러져도 시체를 따로 눕히지 않는다)
@@ -145,7 +163,7 @@
   function burnSpan(q) { return { x0: Math.max(F.carRightX, q.tail), x1: Math.min(D.SCREEN.W, q.head) }; }
   const HURT = 0.25;   // 남은 세기가 이보다 크면 아직 다친다(그 아래는 흩어진 잔불)
   function burnTick(b, c, q, g) {
-    const s = burnSpan(q), dmg = g.dmg * c.burnMul * c.tick;
+    const s = burnSpan(q), dmg = g.skillDmg * c.burnMul * c.tick;
     if (s.x1 <= s.x0) return;
     const share = function (o) { return o === q.stopper ? c.stopBurn : 1; };   // 통을 터뜨린 놈의 몫
     counted(b, function () {
@@ -155,7 +173,7 @@
       }
       for (const m of b.marks.slice()) if (!m.noHit && m.host && m.host.kind === 'ground' && m.x >= s.x0 - m.r && m.x <= s.x1 + m.r) if (share(m.host)) MARK.hurtPts(b, m, c.markPts * c.tick / 3 * share(m.host));
       const boss = onBoss(b);
-      if (boss && share(boss) && grounded(boss) && boss.x - boss.w / 2 <= s.x1 && boss.x + boss.w / 2 >= s.x0) env.damageBoss(b, g.dmg * c.bossBurnMul * c.tick * share(boss), 'hero', boss.x, F.groundY - 16, null);
+      if (boss && share(boss) && grounded(boss) && boss.x - boss.w / 2 <= s.x1 && boss.x + boss.w / 2 >= s.x0) env.damageBoss(b, g.skillDmg * c.bossBurnMul * c.tick * share(boss), 'hero', boss.x, F.groundY - 16, null);
     });
   }
   function barrelStep(b, c, q, dt) {
@@ -252,16 +270,16 @@
       for (const m of b.marks.slice()) if (!m.noHit && m.host !== q.e && Math.hypot(m.x - x, m.y - (y - 30)) <= c.r) MARK.hurtPts(b, m, c.markPts);
       for (const o of live(b)) {
         if (o === q.e || o.kind !== 'ground' || o.st === 'deck' || Math.abs(o.x - x) > c.r + o.w / 4) continue;
-        hit(b, o, g.dmg * c.mul, 6, o.x, y - o.h / 2);
+        hit(b, o, g.skillDmg * c.mul, 6, o.x, y - o.h / 2);
         toss(b, o, (o.x >= x ? 1 : -1) * (110 + (o.id % 5) * 62), -250 - (o.id % 4) * 115);
       }
       const boss = onBoss(b);
-      if (boss && inRadius(boss, x, y - 30, c.r)) env.damageBoss(b, g.dmg * c.mul, 'hero', x, y - 30, null);
+      if (boss && inRadius(boss, x, y - 30, c.r)) env.damageBoss(b, g.skillDmg * c.mul, 'hero', x, y - 30, null);
       if (!last) return;
       if (q.e.dead) { corpse = b.skillCorpse; if (corpse) { corpse.x = q.x; corpse.toss = { vx: 90, vy: -260 }; } }
       else {
         letGo(b, c, q);
-        hit(b, q.e, g.dmg * c.bigMul, 4, q.e.x, centerY(q.e));
+        hit(b, q.e, g.skillDmg * c.bigMul, 4, q.e.x, centerY(q.e));
         toss(b, q.e, 90, -260);
       }
       b.skillPrey = null; b.skillCorpse = null;
@@ -287,7 +305,7 @@
         q.n += 1;
         counted(b, function () {
           for (const m of b.marks.slice()) if (m.host === o && !m.noHit && !m.dead) MARK.breakMark(b, m);
-          if (env.bossHittable(b)) env.damageBoss(b, g.dmg * c.bossMul / 3, 'hero', at.x, at.y, o.part ? { part: o.part } : null);
+          if (env.bossHittable(b)) env.damageBoss(b, g.skillDmg * c.bossMul / 3, 'hero', at.x, at.y, o.part ? { part: o.part } : null);
         });
         b.events.push({ t: 'skillSlam', x: at.x, y: at.y, boss: true });
       }
@@ -318,9 +336,9 @@
         for (const m of b.marks.slice()) if (!m.noHit && segDist(a.mx, a.my, x1, y1, m.x, m.y) <= m.r + c.width) MARK.breakMark(b, m);
         for (const e of live(b)) {
           const q = env.rectOf(e), wide = { x0: q.x0 - c.width, x1: q.x1 + c.width, y0: q.y0 - c.width, y1: q.y1 + c.width };
-          if (env.segRect(a.mx, a.my, x1, y1, wide) >= 0) { const at = env.centerOf(e); hit(b, e, g.dmg * c.mul, 4, at.x, at.y); }
+          if (env.segRect(a.mx, a.my, x1, y1, wide) >= 0) { const at = env.centerOf(e); hit(b, e, g.skillDmg * c.mul, 4, at.x, at.y); }
         }
-        if (!train(b) && env.bossHittable(b) && env.segRect(a.mx, a.my, x1, y1, env.rectOf(b.boss)) >= 0) env.damageBoss(b, g.dmg * c.mul, 'hero', b.boss.x, b.boss.y - b.boss.h / 2, null);
+        if (!train(b) && env.bossHittable(b) && env.segRect(a.mx, a.my, x1, y1, env.rectOf(b.boss)) >= 0) env.damageBoss(b, g.skillDmg * c.mul, 'hero', b.boss.x, b.boss.y - b.boss.h / 2, null);
       });
       b.events.push({ t: 'skillPierce', x0: a.mx, y0: a.my, x1: x1, y1: y1 });
       b.skillFx.push({ kind: 'pierce', x0: a.mx, y0: a.my, x1: x1, y1: y1, t: 0, dur: 0.35 });
@@ -330,14 +348,14 @@
       const T = train(b);
       if (T && onBoss(b)) {   // 땅에 굴리면 옆 철로에 닿지 않는다: 겨눈 부위로 던져 터뜨린다
         const p = T.aimPart(b, x, y), a = env.heroArm(b);
-        b.skillFx.push({ kind: 'drum', part: p.part, x0: a.mx, y0: a.my, x: p.x, y: p.y, t: 0, dur: D.RAIDTRAIN.drumSec, dmg: g.dmg * c.boomMul });
+        b.skillFx.push({ kind: 'drum', part: p.part, x0: a.mx, y0: a.my, x: p.x, y: p.y, t: 0, dur: D.RAIDTRAIN.drumSec, dmg: g.skillDmg * c.boomMul });
         b.events.push({ t: 'skillBomb', x0: a.mx, y0: a.my });
         return true;
       }
       const x0 = F.carRightX - 6;
       const q = { kind: 'barrel', x: x0, x0: x0, r: c.r, speed: c.speed, v: c.speed, rolled: 0, burn: c.dur, fade: c.die, t: 0, dur: c.dur + c.die, end: null, boomed: false, next: 0, hit: {}, marked: {}, knocks: 0,
         head: x0, tail: x0, die: 1, hx: null, dEnd: 0, dCut: null,
-        dmg: g.dmg * c.mul, boomDmg: g.dmg * c.boomMul, bossDmg: g.dmg * c.bossBoomMul };
+        dmg: g.skillDmg * c.mul, boomDmg: g.skillDmg * c.boomMul, bossDmg: g.skillDmg * c.bossBoomMul };
       b.skillFx.push({ kind: 'scorch', of: q, t: 0, dur: c.dur + 3.4 });   // 지나간 자리의 그을음
       b.skillFx.push(q);
       shakeOff(b, q);
@@ -368,7 +386,7 @@
     },
     bomb: function (b, c, x, y, g) {
       const a = env.heroArm(b);
-      b.skillFx.push({ kind: 'bomb', x0: a.mx, y0: a.my, x: x, y: Math.min(y, F.groundY), t: 0, dur: c.flight, dmg: g.dmg * c.mul });
+      b.skillFx.push({ kind: 'bomb', x0: a.mx, y0: a.my, x: x, y: Math.min(y, F.groundY), t: 0, dur: c.flight, dmg: g.skillDmg * c.mul });
       b.events.push({ t: 'skillBomb', x0: a.mx, y0: a.my });
       return true;
     },
@@ -391,22 +409,31 @@
     counted(b, function () { for (const e of live(b)) if (inRadius(e, q.x, q.y, c.boomR)) { const at = env.centerOf(e); hit(b, e, q.dmg, 8, at.x, at.y); } });
   }
 
+  function cool(b, s, dt) {
+    if (s.cd <= 0) return;
+    s.cd = Math.max(0, s.cd - dt);
+    if (!s.cd) b.events.push({ t: 'skillReady', slot: s.slot });
+  }
+  function fire(b, s) {
+    if (b.practice || b.trip.arrived || s.cd > 0 || b.hero.stunT > 0) return;
+    const g = env.gunStats(b, b.hero.gun), x = b.hero.aimX, y = b.hero.aimY;
+    const used = s.def ? !!(s.def.cast && s.def.cast(b, s, x, y, g)) : CAST[s.id](b, D.SKILL[s.hero] || D.SKILL.hordea, x, y, g);
+    if (!used) return;
+    s.cd = s.max; s.bossHit = false;   // 보스에 보태는 몫은 한 번 쓸 때 한 번
+    b.stats.skill.casts += 1;
+    b.events.push({ t: 'skill', id: s.id, slot: s.slot, x: x, y: y });
+    if (b.on.skill) for (const f of b.on.skill) f(b, s);
+  }
+
   function step(b, input, dt) {
     const c = D.SKILL[b.skill.hero] || D.SKILL.hordea;
     const moved = groundVx(b) * dt;
     b.groundD += moved;
-    if (b.skill.cd > 0) {
-      b.skill.cd = Math.max(0, b.skill.cd - dt);
-      if (!b.skill.cd) b.events.push({ t: 'skillReady' });
-    }
-    if (input.skill && !b.practice && !b.trip.arrived && b.skill.cd <= 0 && b.hero.stunT <= 0) {
-      const g = env.gunStats(b, b.hero.gun);
-      if (CAST[c.id](b, c, b.hero.aimX, b.hero.aimY, g)) {
-        b.skill.cd = b.skill.max;
-        b.stats.skill.casts += 1;
-        b.events.push({ t: 'skill', id: c.id, x: b.hero.aimX, y: b.hero.aimY });
-      }
-    }
+    cool(b, b.skill, dt);
+    if (b.skill2) cool(b, b.skill2, dt);
+    if (input.skill) fire(b, b.skill);
+    if (input.skill2 && b.skill2) fire(b, b.skill2);
+    for (const s of b.skills) if (s.def && s.def.tick) s.def.tick(b, s, dt);
     if (!b.skillFx.length) return;
     for (const q of b.skillFx.slice()) {   // 그림 조각(불꽃 기둥 · 패인 자리)이 돌면서 더해진다
       q.t += dt;

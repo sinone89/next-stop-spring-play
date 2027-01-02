@@ -6,8 +6,6 @@
   const rnd = function (i, n) { const v = Math.sin(i * 12.9898 + n * 78.233) * 43758.5453; return v - Math.floor(v); };
   const rgb = function (c, a) { return 'rgba(' + c + ',' + clamp(a, 0, 1).toFixed(3) + ')'; };
 
-  if (root.I4MARKVIEW) Object.assign(root.I4MARKVIEW.ICON, { ignea: 'oil', natans: 'piercer' });
-
   function blob(c, x, y, r, color, seed) {
     const u = 3, n = Math.max(1, Math.round(r / u)), x0 = Math.round(x / u), y0 = Math.round(y / u);
     c.fillStyle = color;

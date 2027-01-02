@@ -14,7 +14,7 @@ function blob(c, cx, cy, rx, ry, col, k = 1) {
   }
 }
 
-function nightSky(c, W, hz) {
+function nightSky(c, W, hz, paint) {
   for (let i = 0; i < 1500; i++) {
     const u = hash(i * 1.7 + 5), x = u * W, y = 40 + (1 - u) * (hz * 0.42) + (hash(i * 2.3 + 9) - 0.5) * 90 * (0.4 + hash(i + 2));
     if (y < 0 || y > hz - 100) continue;
@@ -32,16 +32,11 @@ function nightSky(c, W, hz) {
     c.fillStyle = 'rgba(190,206,255,0.34)'; c.fillRect(x - 3, y, 8, 2); c.fillRect(x, y - 3, 2, 8);
     c.fillStyle = 'rgba(255,255,255,0.95)'; c.fillRect(x, y, 2, 2);
   }
-  const bank = (cx, cy, len, seed) => {
-    for (let i = 0; i < 9; i++) {
-      const x = cx + (i / 8 - 0.5) * len + 24 * (hash(seed + i) - 0.5), thick = Math.sin((i + 0.6) / 9.2 * Math.PI);
-      const rx = len * 0.13 + 26 * hash(seed + i * 3), ry = 6 + 15 * thick * (0.6 + hash(seed + i * 5));
-      blob(c, x, cy - ry * 0.55, rx * 0.9, ry * 0.8, 'rgba(122,136,190,0.34)', 1.3);
-      blob(c, x + 4, cy, rx, ry * 0.85, 'rgba(34,40,70,0.80)', 1.5);
-      blob(c, x, cy + ry * 0.4, rx * 1.2, ry * 0.5, 'rgba(20,24,46,0.62)', 1.2);
-    }
-  };
-  bank(230, hz * 0.50, 300, 10); bank(690, hz * 0.34, 250, 40); bank(1010, hz * 0.58, 330, 70); bank(520, hz * 0.70, 420, 90);
+  const moonX = W * 0.38, tones = ['rgba(20,24,46,0.72)', 'rgba(36,43,76,0.80)', 'rgba(104,118,172,0.62)'];
+  if (paint) for (const [type, w, h, x, foot, seed] of [['bank', 190, 25, 320, 0.52, 641], ['puff', 32, 15, 712, 0.55, 643],
+    ['torn', 84, 22, 40, 0.64, 647], ['flat', 72, 8, 840, 0.40, 653], ['streak', 120, 11, 960, 0.18, 659]]) {
+    paint(c, type, w, h, seed, x, Math.round(hz * foot / 2) * 2, tones, x + w < moonX ? 0.5 : -0.5, -0.87);
+  }
   const gr = c.createLinearGradient(0, hz - 110, 0, hz + 6);
   gr.addColorStop(0, 'rgba(150,104,90,0)'); gr.addColorStop(1, 'rgba(176,122,96,0.20)');
   c.fillStyle = gr; c.fillRect(0, hz - 110, W, 116);

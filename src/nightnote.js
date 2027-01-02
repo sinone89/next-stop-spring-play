@@ -21,9 +21,7 @@
     const key = info.fac + '.' + info.act;
     if (key === 'sail.heal') { const n = run.wall.hp - b.hp; return n > 0 ? fill(L['sail.heal'], { n: n }) : L['sail.full']; }
     if (key === 'sail.max') return fill(L['sail.max'], { n: D.FACILITIES.sail.acts.max.maxAdd });
-    if (key === 'workshop.tune') {
-      return info.arg === 'life' ? fill(L['workshop.life'], { n: run.hero.life }) : L['workshop.level'];
-    }
+    if (key === 'workshop.swap') return fill(L['workshop.swap'], { give: D.CHARMS[r.give].name, take: D.CHARMS[r.take].name });
     if (key === 'tower.ammo') return fill(L['tower.ammo'], { name: D.AMMO[r.ammo].name });
     if (key === 'farm.harvest') return fill(L['farm.harvest'], { n: r.scrap });
     if (key === 'fire.talk') {

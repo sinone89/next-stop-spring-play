@@ -5,7 +5,7 @@ export function seatList(met) {
 }
 
 export function gunBox(T, gun) {
-  const c = T.crop[gun[0]], w = c[2] * T.gunScale, h = c[3] * T.gunScale, a = -gun[1] * Math.PI / 180;
+  const c = T.crop[gun[0]], s = gun[5] || T.gunScale, w = c[2] * s, h = c[3] * s, a = -gun[1] * Math.PI / 180;
   const bw = Math.abs(w * Math.cos(a)) + Math.abs(h * Math.sin(a)), bh = Math.abs(w * Math.sin(a)) + Math.abs(h * Math.cos(a));
   return { x: gun[2], y: gun[3] === null ? T.deck - bh : gun[3], bw: bw, bh: bh, w: w, h: h, a: a, src: c };
 }
@@ -32,7 +32,10 @@ function shifted(src, cuts, make) {
 
 export function pose(still, groups, state, make) {
   const hair = shifted(still, groups.map(function (g, i) { return [state[i][1] ? g.hair : [], state[i][1] === 1 ? 2 : -2]; }), make);
-  return shifted(hair, groups.map(function (g, i) { return [state[i][0] ? [g.chest] : [], g.lift || 2]; }), make);   // lift: for a picture drawn with finer dots
+  return shifted(hair, [].concat(...groups.map(function (g, i) {
+    const lift = g.lift || 2, on = state[i][0];
+    return [[on ? [g.chest] : [], lift], [on && g.ease ? g.ease : [], lift - 1]];
+  })), make);
 }
 
 export async function loadCab(T, load) {
@@ -154,12 +157,16 @@ export function drawSeats(ctx, T, art, o) {
   const put = function (im, x, y) { ctx.drawImage(im, ox + Math.round(x * d), oy + Math.round(y * d)); };
   ctx.save();
   ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.imageSmoothingEnabled = false;
-  for (const n of list) {   // the guns first: they stand behind the people
-    T.gun[n].forEach(function (gun, i) {
-      const b = gunBox(T, gun), key = 'gun:' + n + i;
-      put(map[key] || (map[key] = gunAt(b, art.icons[gun[0]], d, sharpen, o.make)), b.x, b.y);
-    });
-  }
+  const guns = function (front) {   // a gun stands behind the people unless it is set down in front of them (gun[4])
+    for (const n of list) {
+      T.gun[n].forEach(function (gun, i) {
+        if (!!gun[4] !== front) return;
+        const b = gunBox(T, gun), key = 'gun:' + n + i;
+        put(map[key] || (map[key] = gunAt(b, art.icons[gun[0]], d, sharpen, o.make)), b.x, b.y);
+      });
+    }
+  };
+  guns(false);
   for (const n of list) {
     const still = art.pics[n], at = T.at[n], groups = (T.motion && T.motion[n]) || [];
     const state = motionState(groups, o.t), key = n + ':' + state.join();
@@ -169,6 +176,7 @@ export function drawSeats(ctx, T, art, o) {
     }
     put(map[key], at[0], at[1]);
   }
+  guns(true);
   const dot = Math.max(1, Math.round(2 * d));
   for (const n of list) {
     for (const s of T.steam[n] || []) {

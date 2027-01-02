@@ -12,7 +12,7 @@
     first: 7, gap: [8, 12], stopBefore: 4,         // 첫 표식까지(초) · 표식 사이(초) · 도착 직전에는 새로 내지 않는다
     gapHot: [5, 7],                                // 몰아치기와 마지막 고비의 표식 사이(초). 숨 고르기에는 새로 내지 않는다
     callOut: 20, callIn: 40,                       // 부른 몸은 화면 오른쪽 끝에서 callOut 밖에 나타나, 끝에서 callIn 안으로 들어오면 표식을 받는다
-    hit: { pistol: 1, rifle: 2, harpoon: 3, shotgun: 0.5 },   // 총알 한 발이 깎는 표식 체력
+    hit: { pistol: 1, rifle: 2, harpoon: 3, shotgun: 0.5, sniper: 6, launcher: 4 },   // 총알 한 발이 깎는 표식 체력
     aimPad: 10,                                    // 조준점이 고리에서 이만큼 안이면 그 총알은 표식까지 간다
     day1Mul: 0.5, fenceCut: 0.3,
     runSec: 0.55,   // 까마귀·드론: 고리가 다 조인 뒤 떨어뜨릴 자리까지 날아가는 시간의 윗값(초). 멀리 있으면 그만큼 빨리 움직인다. 그다음 fall 초 동안 떨어진다
@@ -380,7 +380,7 @@
     const alive = b.enemies.filter(function (x) { return !x.dead && x.fromGate; }).length;
     const x = h.x - c.doorDx;
     for (let i = 0; i < c.max - alive; i++) {
-      const en = env.spawnEnemy(b, { type: 'patrol', seq: -1, row: i % F.rowY.length, alt: 0, hoverX: 0 });
+      const en = env.spawnEnemy(b, { type: 'patrol', seq: -1, row: i % F.rowY.length, alt: 0, hoverX: 0, unit: 'gate' + h.id + '-' + b.time });   // one squad
       en.x = x - i * c.gap; en.fromGate = true;
     }
     b.events.push({ t: 'gateOut', x: x, y: h.y });
@@ -407,7 +407,8 @@
         if (!canBear(b, e)) continue;
         startBear(b, e); e.slamNext = false;
       }
-      e.slamT = M.gap[0] + b.markRng() * (M.gap[1] - M.gap[0]);
+      const span = D.ELITE.gap || M.gap;   // an elite's own pause between big attacks (the warning time before each is not touched)
+      e.slamT = span[0] + b.markRng() * (span[1] - span[0]);
     }
   }
   function call(b, kind) {
@@ -470,7 +471,11 @@
     b.events.push({ t: 'markHit', id: m.id, x: m.x, y: m.y, left: Math.max(0, m.hp) / m.maxHp });
     if (m.hp <= 1e-9) breakMark(b, m);
   }
-  function kill(b, e, c) { env.damageEnemy(b, e, e.hp * 4 + 1, 2, 'hero', c.x, c.y, null); }
+  function kill(b, e, c) {   // 반드시 쓰러뜨리는 큰 피해를 주되, 뜨는 숫자는 실제로 깎인 체력만큼
+    const left = e.hp, n = b.events.length;
+    env.damageEnemy(b, e, e.hp * 4 + 1, 2, 'hero', c.x, c.y, null);
+    for (let i = n; i < b.events.length; i++) if (b.events[i].t === 'hit' && b.events[i].id === e.id) b.events[i].dmg = left - Math.max(0, e.hp);
+  }
   function breakMark(b, m) {
     if (m.dead) return;
     m.dead = true;

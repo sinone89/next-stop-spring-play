@@ -1,4 +1,4 @@
-import * as K from './hd3dstkit.js?v=0.19';
+import * as K from './hd3dstkit.js?v=0.20';
 
 export const ready = K.ready;
 export const atlas = K.canvas;

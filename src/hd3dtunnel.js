@@ -1,4 +1,5 @@
-import * as ART from './hd3dart.js?v=0.19';
+import * as ART from './hd3dart.js?v=0.20';
+import { dress, lift } from './hd3dtunneldress.js?v=0.20';
 
 export const BAY = 420, SHEET = 12, CY = -60, FLOOR = 600;
 const SHEETS = {
@@ -252,6 +253,7 @@ export function wallSheet(name, W, H, off, cut) {
     if (rust) P.rect(x, len, 2, 8, 'rgba(132,66,36,0.22)');
   }
   for (let i = 0; i < SHEET * 2; i++) { const x = Math.round(r() * W); if (plain(Math.min(SHEET - 1, (x / BW) | 0))) ART.crack(P, r, x, Math.round(20 + r() * H * 0.6), 20 + Math.floor(r() * 56)); }
+  dress(P, CELLS, name, W, H);   // each plain bay gets its own door, pipe, cabinet or timber (hd3dtunneldress.js)
   for (const c of cells) {
     if (off && blinks(c)) continue;
     if (c.kind === 4) pool(P, c.j * BW + BW * 0.5, H, BW, '170,204,255');
@@ -286,6 +288,7 @@ export function wallSheet(name, W, H, off, cut) {
     else if (c.kind === 3) galleryCut(P, r, x0, BW, H);
   }
   if (off) for (const c of cells) if (blinks(c)) dusk(P, lightRng(c.j * 977 + 13), (c.j + 0.5) * BW, BW, H);
+  lift(P, cut && cut.x0, cut && cut.w);
   if (cut) return { canvas: P.c };
   const a = P.x.getImageData(0, 0, W, H).data, open = new Int32Array(W + 1);
   for (let x = 0; x < W; x++) {

@@ -7,6 +7,7 @@
   const SKILL = isNode ? require('./skill.js') : root.I4SKILL;   // 다섯 사람의 스킬 (skill.js)
   const DG = isNode ? require('./digger.js') : root.I4DIGGER;   // 15일째 굴착 기계 (digger.js)
   const RAID = isNode ? require('./raidtrain.js') : root.I4RAID;   // 30일째 약탈단 열차 (raidtrain.js)
+  const KIT = isNode ? require('./kit.js') : root.I4KIT;   // 총 · 스킬 · 패시브 · 새 장비가 끼어드는 자리 (kit.js)
   const F = D.FIELD;
   const FX = D.EQUIP_FX;
   const DEG = Math.PI / 180;
@@ -22,12 +23,12 @@
     tune = tune || D.TUNE_DEFAULT;
     const day = state.day;
     const zone = C.zoneOf(state, day);
-    const cfg = C.dayConfig(day, zone);
+    const cfg = C.dayConfig(day, zone, undefined, C.boxesOf(state));
     const layout = C.dayLayoutFor(state, day, tune);
     const spawns = layout.list;
     const wallMax = C.wallMax(state, tune);
     const wallHp = Math.min(state.wall.hp, wallMax);
-    const heroDef = { guns: state.hero.guns.slice(), gun: state.hero.gun, mods: Object.assign({}, state.hero.mods), lv: state.hero.lv, pistolLv: state.hero.pistolLv, stats: C.cleanStats(state.hero.stats), part: state.hero.part };
+    const heroDef = { guns: state.hero.guns.slice(), gun: state.hero.gun, mods: Object.assign({}, state.hero.mods), stats: C.cleanStats(state.hero.stats), up: state.hero.up || 0 };
     const perk = { rate: C.statBonus(heroDef.stats, 'rate'), reload: C.statBonus(heroDef.stats, 'reload'),
                    mag: C.statBonus(heroDef.stats, 'mag'), wall: C.statBonus(heroDef.stats, 'wall'),
                    rateT: 0, magCd: 0, magNext: 0, safeT: 0, wallSaved: false };
@@ -38,7 +39,6 @@
     const eqState = { equip: equipSrc };
     const stats = equipSrc.length ? C.equipStats(state) : [];
     const sm = C.supportMods(state);
-    const part = state.hero && D.PARTS[state.hero.part] ? state.hero.part : null;
     const b = {
       perk: perk,
       day: day, zone: zone, kind: cfg.kind, time: 0, tune: tune,
@@ -48,8 +48,9 @@
       bonusRng: C.makeRng(C.hashSeed(state.seed, 'bonus', state.day)),
       bonusEnd: Math.max(D.WAVES.firstSpawn + 2, layout.span - D.WAVES.endMargin),
       bossDay: !!cfg.boss, rests: layout.rests, endAt: layout.endAt, beats: layout.beats, clearT: 0,
-      hpMulTough: cfg.hpMulTough * C.dayHpMul(state) * hpAllFor(day) * D.DIFF.toughHp, hpMulSwarm: cfg.hpMulSwarm * C.dayHpMul(state) * hpAllFor(day) * D.DIFF.swarmHp,
-      countMul: C.dayCountMul(state, day), treeRoad: C.inTreeRoad(state, day), keyMul: C.keyDmgMul(state, day),
+      hpMulTough: cfg.hpMulTough * C.dayHpMul(state, day) * hpAllFor(day) * D.DIFF.toughHp, hpMulSwarm: cfg.hpMulSwarm * C.dayHpMul(state, day) * hpAllFor(day) * D.DIFF.swarmHp,
+      hpMulBoss: cfg.hpMulTough * C.dayHpMul(state, day) * hpAllFor(day, true) * D.DIFF.toughHp,   // 01-02 bosses: no hpLate
+      countMul: C.dayCountMul(state, day), floor1: (C.boxMul(C.boxesOf(state)).early || {}).floor1, treeRoad: C.inTreeRoad(state, day), keyMul: C.keyDmgMul(state, day),
       trip: { sec: layout.sec, t: 0, frac: 0, blocked: false, arrived: false, arriveT: 0 },
       waves: layout.waves, waveWarned: {}, waveStarted: {}, fellAway: 0, bossPending: cfg.boss || null, aliveMax: 0, aliveSum: 0, aliveN: 0,
       weather: { type: C.inTreeRoad(state, day) ? 'none' : (D.ZONES[zone].weather || 'none'), windDir: C.windDir(state.seed, cfg.seg), hinder: !cfg.boss },   // v0.7: no weather on a tree-road day
@@ -58,18 +59,20 @@
       wall: { hp: wallHp, max: wallMax, start: wallHp },
       heroDef: heroDef,
       heroId: D.HEROES[state.heroId] ? state.heroId : D.HERO_DEFAULT,
-      trait: D.HEROES[D.HEROES[state.heroId] ? state.heroId : D.HERO_DEFAULT].trait,
-      falls: [],
+      skillLv: state.hero.skillLv || 0,   // 금고역에서 산 스킬 단계: 1 = 2번 열림, 2 = 1번 강화, 3 = 2번 강화
       hero: null,
       comps: [],
       charms: charms, segBuff: segBuff,
-      equipSrc: equipSrc, part: part, regen: sm.regen || 0, fenceRegen: sm.fenceRegen || 0,
+      equipSrc: equipSrc, regen: sm.regen || 0, fenceRegen: sm.fenceRegen || 0,
       equip: [], slow: { t: 0, mul: 1 }, nextMineId: 1,
       stats: { dmg: { hero: 0, equip: 0, comp: 0 }, byCard: {}, casts: {}, climbed: 0, climbDmg: 0, reached: 0, byComp: {}, help: { repair: 0, hold: 0, slow: 0, push: 0, floor: 0 } },
       killsByType: {}, kills: 0, dove: 0, left: 0, pecks: 0, elitesKilled: 0, summoned: 0,
       spawnedValue: 0, killedValue: 0,   // v0.8: kill share (every enemy that ever appeared, rats and summons included)
       hurt: {},   // v0.9a: tail-car damage taken today by enemy type (a record for the lose screen, read by topHurt)
-      events: [], result: null, nextId: 1,
+      events: [], result: null, nextId: 1, glideN: 0,
+      heavy: layout.heavy, held: [], heldNext: 0,   // 01-01 the few heavy ones of the day (DAYPLAN heavy) and those still waiting their turn
+      skyMinY: 0,   // set by a screen that hides the top of the picture (a phone): gliders keep below it
+      on: KIT.hooksFor(charms), gunKit: KIT.guns[heroDef.gun] || KIT.NONE, gunUp: heroDef.up, curBu: null, inHit: false,
     };
     b.equip = stats.map(function (x) {
       return { slot: x.slot, id: x.id, lv: x.lv, kind: x.kind, tags: x.tags, interval: x.interval, eff: x.eff,
@@ -81,8 +84,7 @@
     const r = heroRange(b);
     const hx0 = F.heroStartX != null ? Math.max(r.lo, Math.min(r.hi, F.heroStartX)) : Math.round((r.lo + r.hi) / 2);
     b.hero = { x: hx0, aimX: 900, aimY: 400, gun: heroDef.gun, ammo: ammo,
-               cd: 0, reloadT: 0, reloadTotal: 0, bloom: 0, stunT: 0, recoil: 0, shots: 0 };
-    b.comps = state.comps.map(function (c, i) {
+               cd: 0, reloadT: 0, reloadTotal: 0, bloom: 0, stunT: 0, recoil: 0, shots: 0, trigger: false };    b.comps = state.comps.map(function (c, i) {
       const st = C.companionStats(c.type, c.level);
       return { type: c.type, level: c.level, slot: i, x: F.companionSlotsX[i], homeX: F.companionSlotsX[i], ammo: st.mag, cd: 0.4 + i * 0.25,
                reloadT: 0, reloadTotal: 0, queue: [], targetId: null, aimA: 0, recoil: 0 };
@@ -92,6 +94,8 @@
     if (sup.plate) b.fence.layers.push({ hp: D.SUPPLY.plate.hp, max: D.SUPPLY.plate.hp, yard: true });
     MARK.init(b, state.seed);
     SKILL.init(b);
+    if (b.gunKit.start) b.gunKit.start(b);
+    if (b.on.start) for (const f of b.on.start) f(b);
     return b;
   }
   function appearBoss(b) {
@@ -104,7 +108,7 @@
 
   function makeBoss(b, type) {
     const d = D.BOSSES[type];
-    const hp = Math.max(1, Math.round(d.hp * b.hpMulTough * tuneNum(b, 'enemyHpMul')));
+    const hp = Math.max(1, Math.round(d.hp * b.hpMulBoss * tuneNum(b, 'enemyHpMul')));
     const o = { type: type, kind: 'boss', name: d.name, x: 0, y: 0, w: d.w, h: d.h, hp: hp, maxHp: hp, max: hp,
                 flash: 0, dead: false, state: 'idle', t: 0, dir: -1, bob: 0, vx: 0, vy: 0, announced: false };
     if (type === 'digger') return DG.make(d, hp);
@@ -120,18 +124,45 @@
   }
 
   function gunStats(b, id) {
-    return C.heroGun({ hero: b.heroDef, segBuff: b.segBuff, charms: b.charms, equip: b.equipSrc }, b.tune, id || b.hero.gun);
+    const g = C.heroGun({ hero: b.heroDef, segBuff: b.segBuff, charms: b.charms, equip: b.equipSrc }, b.tune, id || b.hero.gun);
+    for (const s of b.skills || []) if (s.def && s.def.stats) s.def.stats(g, b, s);   // kit 자리: 스킬이 켜져 있는 동안의 총 수치
+    return g;
   }
   function compStats(c) { return C.companionStats(c.type, c.level); }
   function enemyById(b, id) {
     for (const e of b.enemies) if (e.id === id) return e;
     return null;
   }
+  function hangOf(e) { return e.hangK > 0 && (e.st === 'cling' || e.st === 'walk') ? e.hangK : 0; }
   function rectOf(e) {
     if (e.kind !== 'ground') return { x0: e.x - e.w / 2, x1: e.x + e.w / 2, y0: e.y - e.h / 2, y1: e.y + e.h / 2 };
-    return { x0: e.x - e.w / 2, x1: e.x + e.w / 2, y0: e.y - e.h, y1: e.y };
+    const k = hangOf(e), x = k ? e.x + e.hangDx * k : e.x, y = k ? e.y + e.hangDy * k : e.y;
+    return { x0: x - e.w / 2, x1: x + e.w / 2, y0: y - e.h, y1: y };
   }
-  function centerOf(e) { return e.kind !== 'ground' ? { x: e.x, y: e.y } : { x: e.x, y: e.y - e.h / 2 }; }
+  function centerOf(e) {
+    if (e.kind !== 'ground') return { x: e.x, y: e.y };
+    const k = hangOf(e);
+    return k ? { x: e.x + e.hangDx * k, y: e.y - e.h / 2 + e.hangDy * k } : { x: e.x, y: e.y - e.h / 2 };
+  }
+  function hangStep(b, e, dt) {
+    const H = F.hang;
+    if (e.st !== 'cling' && e.st !== 'walk') { e.hangK = 0; e.hangSlot = null; return; }
+    if (e.st === 'cling' && !b.fence.layers.length) {
+      if (e.hangSlot == null) {
+        const used = H.spots.map(function () { return 0; });
+        for (const o of b.enemies) if (o !== e && !o.dead && o.hangSlot != null) used[o.hangSlot]++;
+        e.hangSlot = used.indexOf(Math.min.apply(null, used));
+      }
+      const s = H.spots[e.hangSlot], sc = e.scale > 1 ? e.scale : 1, a = s[2] / sc * DEG, c = Math.cos(a), sn = Math.sin(a);   // a big one hangs flatter, clear of the track
+      e.hangA = a; e.hangMx = F.carRightX + s[0]; e.hangMy = s[1];
+      e.hangDx = e.hangMx + (H.body[0] * c - H.body[1] * sn) * sc - e.x;
+      e.hangDy = e.hangMy + (H.body[0] * sn + H.body[1] * c) * sc - (e.y - e.h / 2);
+      e.hangK = Math.min(1, (e.hangK || 0) + dt / H.sec);
+    } else if (e.hangK > 0) {
+      e.hangK = Math.max(0, e.hangK - dt / H.sec);
+      if (!e.hangK) e.hangSlot = null;
+    }
+  }
   function pushRight(e, k) {
     e.x = e.elite ? Math.min(e.x + k, Math.max(D.SCREEN.W - e.w / 2, e.x)) : e.x + k;
   }
@@ -186,7 +217,7 @@
     return { sx: x + f * s[0], sy: y + s[1], mx: x + f * (s[0] + vx * co - vy * si), my: y + s[1] + vx * si + vy * co };
   }
   function heroArm(b) {
-    const h = b.hero, face = heroFace(b), g = smallGeo('hero', h.gun);
+    const h = b.hero, face = heroFace(b), g = smallGeo('hero', KIT.lookOf(h.gun));
     if (g) {
       const fy = heroFeetY() + ART.footDropCombat + (h.artDy || 0), s0 = g.s[geoAt(g, 0)];
       const rel = clampAim(h.x + face * s0[0], fy + s0[1], h.aimX, h.aimY, face), pic = picAim(rel);
@@ -196,7 +227,7 @@
     const rel = clampAim(s.x, s.y, h.aimX, h.aimY, face), pic = picAim(rel);
     const steep = clamp((ART.steepDeg * DEG - pic) / (10 * DEG), 0, 1);
     s.x -= face * ART.steepShift * steep;
-    const m = armMuzzle(s.x, s.y, ART.arms[h.gun] || ART.arms.pistol, pic, face);
+    const m = armMuzzle(s.x, s.y, ART.arms[KIT.lookOf(h.gun)] || ART.arms.pistol, pic, face);
     return armPoints(h, { sx: s.x, sy: s.y, mx: m.x, my: m.y }, rel, pic, face);
   }
   function muzzleOfHero(b) { const a = heroArm(b); return { x: a.mx, y: a.my }; }
@@ -257,6 +288,7 @@
     updateTrip(b, dt);
     spawnDue(b);
     updateHero(b, input, dt);
+    if (b.on.tick) for (const f of b.on.tick) f(b, dt);
     const skillFrom = b.events.length;
     SKILL.step(b, input, dt);
     DG.hear(b, skillFrom);   // 굴착 기계: 섬광탄·큰 폭탄 따위가 약점에 미치는 것
@@ -264,7 +296,7 @@
     updateEquip(b, dt);
     updateComps(b, dt);
     updateBullets(b, dt);
-    updateFalls(b, dt);
+
     updateEnemies(b, dt);
     updateBoss(b, dt);
     MARK.step(b, dt, dt * slowMul(b));
@@ -366,7 +398,7 @@
     return l[l.length - 1].id;
   }
   function allCleared(b) {
-    if (b.practice || b.spawnIdx < b.total || !lastSent(b)) return false;
+    if (b.practice || b.spawnIdx < b.total || b.held.length || !lastSent(b)) return false;
     if (b.bossKilled && b.boss) {
       const fall = b.boss.type === 'raid' ? D.RAIDTRAIN.fallSec : b.boss.type === 'digger' ? D.TRIP.diggerFallSec : 0;
       if (b.time - b.boss.diedAt < fall - D.TRIP.arriveSlowSec - D.TRIP.clearSec) return false;
@@ -382,13 +414,19 @@
   function skipPulled(b) {
     while (b.spawnIdx < b.total && b.pulled[b.spawnIdx]) { b.spawnIdx++; b.pulledAhead--; }
   }
-  function hpAllFor(day) {
-    const e = D.DIFF.hpEarly;
-    return e && day <= e.to ? e.mul : D.DIFF.hpAll;
+  function lateMul(day) {          // the step-up of the later days (D.DIFF.hpLate); an elite is held at D.DIFF.hpLateElite
+    let late = 1;
+    for (const k of D.DIFF.hpLate || []) if (day >= k[0]) late = k[1];
+    return late;
   }
-  function floorFor(day, mul) {
-    const f = D.SWARM.floor;
-    const v = day <= 10 ? f.day1 + (f.day10 - f.day1) * (Math.max(1, day) - 1) / 9
+  function hpAllFor(day, boss) {   // boss: without the step-up of the later days
+    const e = D.DIFF.hpEarly;
+    if (e && day <= e.to) return e.mul;
+    return D.DIFF.hpAll * (boss ? 1 : lateMul(day));
+  }
+  function floorFor(day, mul, day1) {   // day1: the difficulty's own day-1 floor (left out = the table's)
+    const f = D.SWARM.floor, d1 = day1 || f.day1;
+    const v = day <= 10 ? d1 + (f.day10 - d1) * (Math.max(1, day) - 1) / 9
             : day <= 20 ? f.day10 + (f.day20 - f.day10) * (day - 10) / 10 : f.day20;
     const late = f.lateFrom && day >= f.lateFrom ? f.lateMul : 1;
     return Math.round(v * late * (typeof mul === 'number' ? mul : 1));
@@ -428,13 +466,18 @@
     while (b.spawnIdx < b.total && spawnTime(b, b.spawns[b.spawnIdx]) <= b.trip.t) {
       if (alive < 0) alive = aliveNow(b);
       if (alive >= cap) break;
-      spawnEnemy(b, b.spawns[b.spawnIdx]);
-      b.spawnIdx++; alive++;
+      const s = b.spawns[b.spawnIdx];
+      if (b.heavy && s.type === b.heavy.type) {   // it waits its turn; it already counts as having appeared (kill share)
+        b.held.push(Object.assign({ counted: true }, s));
+        b.spawnedValue += C.killValueOf(s.type) * b.heavy.share;
+      } else { spawnEnemy(b, s); alive++; }
+      b.spawnIdx++;
       skipPulled(b);
     }
+    spawnHeld(b);
     if (lastSent(b)) return;   // after the last wave the field is only cleared, never refilled
     const beat = beatOf(b);   // the floor is low while the day warms up or catches its breath, a little higher in the final push
-    const FL = D.SWARM.floor, fl = floorFor(b.day, (b.tune.floorMul === undefined ? D.TUNE_DEFAULT.floorMul : b.tune.floorMul) * (b.countMul || 1) * (beat ? D.WAVES.beats[beat].floor : 1));
+    const FL = D.SWARM.floor, fl = floorFor(b.day, (b.tune.floorMul === undefined ? D.TUNE_DEFAULT.floorMul : b.tune.floorMul) * (b.countMul || 1) * (beat ? D.WAVES.beats[beat].floor : 1), b.floor1);
     if (fl > 0 && b.trip.t >= FL.from) {
       if (alive < 0) alive = aliveNow(b);
       let near = 0;
@@ -457,9 +500,18 @@
       }
     }
   }
+  function spawnHeld(b) {
+    const H = b.heavy;
+    if (!H || !b.held.length || b.trip.t < b.heldNext) return;
+    let n = 0;
+    for (const e of b.enemies) if (!e.dead && e.type === H.type) n++;
+    if (n >= H.cap) return;
+    spawnEnemy(b, b.held.shift());
+    b.heldNext = b.trip.t + H.gap;
+  }
   function openingX(b, e) {
     const FL = D.SWARM.floor, mul = b.tune.floorMul === undefined ? D.TUNE_DEFAULT.floorMul : b.tune.floorMul;
-    if (!(FL.warm > 0) || floorFor(b.day, mul * (b.countMul || 1)) <= 0 || b.trip.t >= FL.warm) return F.spawnX;
+    if (!(FL.warm > 0) || floorFor(b.day, mul * (b.countMul || 1), b.floor1) <= 0 || b.trip.t >= FL.warm) return F.spawnX;
     return Math.max(FL.warmMinX, F.spawnX - e.speed * (FL.warm - b.trip.t));
   }
   function runMul(day) {
@@ -468,7 +520,7 @@
     return m;
   }
   function runsIn(b, def, elite, s) {
-    if (!F.runIn || !(runMul(b.day) > 1) || (b.bossDay && !F.runIn.bossDays) || def.kind !== 'ground' || elite || def.big || def.ranged || def.leap || def.boom) return false;
+    if (!F.runIn || !(runMul(b.day) > 1) || (b.bossDay && !F.runIn.bossDays) || def.kind !== 'ground' || elite || def.big || def.ranged || def.leap || def.pounce || def.boom || def.speedVar || def.file) return false;   // 01-02 rat, dog, ant, patrol keep their own pace
     if (s.lead == null) return true;
     const g = b.enemies.find(function (o) { return o.seq === s.lead && !o.dead; });
     return !g || !!g.runIn;
@@ -488,7 +540,9 @@
     const elite = !!s.elite;
     const sc = elite ? (s.scale || D.ELITE.scale) : 1;
     const hpm = e.role === 'swarm' ? b.hpMulSwarm : b.hpMulTough;
-    const hp = Math.max(1, Math.round(e.hp * hpm * b.tune.enemyHpMul * (elite ? D.ELITE.hpMul * (s.hpx || 1) : 1)));
+    const heavy = b.heavy && s.type === b.heavy.type ? b.heavy : null;
+    const late = lateMul(b.day), cap = elite && D.DIFF.hpLateElite && late > D.DIFF.hpLateElite ? D.DIFF.hpLateElite / late : 1;
+    const hp = Math.max(1, Math.round(e.hp * hpm * cap * b.tune.enemyHpMul * (elite ? D.ELITE.hpMul * (s.hpx || 1) : 1) * (heavy ? heavy.share * heavy.hp : 1)));
     const row = e.kind === 'ground' ? (typeof s.row === 'number' ? s.row : Math.floor(b.rng() * F.rowY.length)) : null;
     const en = {
       id: b.nextId++, seq: s.seq, type: s.type, kind: e.kind, row: row, role: e.role || 'tough',
@@ -499,7 +553,16 @@
       elite: elite, scale: sc, burn: null, mark: null,
       st: e.kind === 'ground' ? 'walk' : null, clingT: 0, climbWait: false, deckPush: false, tx: 0,
     };
-    if (e.glide) { en.y = e.glide.startY + (en.id % 3) * 26; en.mode = 'approach'; }
+    if (heavy) { en.stand = heavy.share; en.dmgMul = heavy.share * heavy.dmg; }
+    if (e.glide) {   // 01-01 they come in a stream and hung in one lump: each one in turn takes the next flight height, a little behind or ahead
+      const n = b.glideN++;
+      if (heavy) {   // a heavy day: a place of its own, the first one nobody alive holds
+        let k = 0;
+        while (k < e.glide.slots.length - 1 && b.enemies.some(function (o) { return !o.dead && o.slot === k; })) k++;
+        en.slot = k;
+      } else { en.lane = n % e.glide.lanes.length; en.x += (n % 3) * e.glide.stagger; }
+      en.y = skyY(b, e, heavy ? e.glide.slots[en.slot][2] : e.glide.lanes[en.lane]); en.mode = 'approach';
+    }
     if (e.burrow) { en.under = true; en.h = e.burrow.moundH; en.riseT = 0; }
     if (elite && e.big && b.markOn) {
       en.intro = D.ELITE.introSec; en.guard = true; b.eliteBand = true;
@@ -511,8 +574,16 @@
     if (e.stone) en.stone = en.id % e.stone.every === 0;   // this crow carries a stone instead of pecking
     if (s.lead != null) en.lead = s.lead;                  // it walks behind a guard (core.js escorts)
     if (runsIn(b, e, elite, s)) en.runIn = true;           // it runs in from the edge (F.runIn)
+    if (e.speedVar) en.spdMul = 1 + (b.rng() * 2 - 1) * e.speedVar;   // 01-02 rats: each one its own speed
+    if (e.scatter) en.x += b.rng() * e.scatter;
+    if (e.file && s.unit != null && s.lead == null && !elite) {   // 01-02 ants, patrols: in right behind the one before
+      const files = b.files || (b.files = {}), prev = files[s.unit];
+      if (prev && !prev.dead && prev.st === 'walk' && !prev.pat) en.x = Math.max(en.x, prev.x + e.file.px);
+      files[s.unit] = en;
+    }
+    if (e.squad) en.squad = s.unit != null ? s.unit : 'one' + en.id;
     b.enemies.push(en);
-    b.spawnedValue += C.killValueOf(s.type);
+    if (!s.counted) b.spawnedValue += C.killValueOf(s.type) * (en.stand || 1);
     if (elite) b.events.push({ t: 'eliteSpawn', id: en.id, type: en.type, x: en.x, y: en.y, intro: en.intro || 0 });
     return en;
   }
@@ -522,6 +593,8 @@
     if (h.reloadT > 0) return;
     h.reloadT = g.reload; h.reloadTotal = g.reload;
     b.events.push({ t: 'reload', who: 'hero' });
+    if (b.gunKit.reload) b.gunKit.reload(b, g);
+    if (b.on.reload) for (const f of b.on.reload) f(b, g);
     if (C.hasCharm(b, 'windReload')) {
       const cw = D.CHARMS.windReload;
       let n = 0;
@@ -553,17 +626,31 @@
 
     if (h.reloadT > 0) {
       h.reloadT -= dt;
-      if (h.reloadT <= 0) { h.reloadT = 0; h.ammo[h.gun] = g.mag; b.events.push({ t: 'reloadEnd', who: 'hero' }); }
+      if (h.reloadT <= 0) {
+        h.reloadT = 0; h.ammo[h.gun] = g.mag; b.events.push({ t: 'reloadEnd', who: 'hero' });
+        if (b.gunKit.reloaded) b.gunKit.reloaded(b, g);
+        if (b.on.reloaded) for (const f of b.on.reloaded) f(b, g);
+      }
     } else if ((input.reload && h.ammo[h.gun] < g.mag) || h.ammo[h.gun] <= 0) {
       startReload(b, g);
     }
 
-    if (input.fire && h.reloadT <= 0 && h.stunT <= 0 && h.cd <= 0 && h.ammo[h.gun] > 0) {
-      fireHero(b, g);
-      h.cd += b.perk.rateT > 0 ? g.interval * (1 - D.STATS.bonus.rateCut) : g.interval;
-      if (h.ammo[h.gun] <= 0) { startReload(b, g); magCast(b); }
-    }
+    const K = b.gunKit;
+    if (K.tick) K.tick(b, g, dt);
+    const can = input.fire && h.reloadT <= 0 && h.stunT <= 0;
+    if (can && K.hold && K.hold(b, g, dt)) { /* 누르고 있는 동안은 총이 직접 한다 */ }
+    else if (can && h.cd <= 0 && h.ammo[h.gun] > 0) shootHero(b, g);
+    if (h.trigger && !input.fire && K.release) K.release(b, g);
+    h.trigger = !!input.fire;
   }
+  function shootHero(b, g) {
+    const h = b.hero;
+    fireHero(b, g);
+    h.cd += b.perk.rateT > 0 ? g.interval * (1 - D.STATS.bonus.rateCut) : g.interval;
+    emptied(b, g);
+  }
+  function emptied(b, g) { if (b.hero.ammo[b.hero.gun] <= 0) { startReload(b, g); magCast(b); } }
+  function spend(b, g, n) { const h = b.hero; h.ammo[h.gun] = Math.max(0, h.ammo[h.gun] - n); emptied(b, g); }
   function magCast(b) {
     const P = b.perk, n = b.equip.length;
     if (!P.mag || P.magCd > 0 || !n) return;
@@ -576,39 +663,57 @@
     }
   }
 
+  function shotOf(b, g) {
+    const h = b.hero, arm = heroArm(b);
+    const last = C.hasCharm(b, 'lastShot') && h.ammo[h.gun] === 1;
+    const inc = C.hasCharm(b, 'incend') ? D.CHARMS.incend : null;
+    const burning = !!(inc && inc.every > 0 && h.shots % inc.every === 0);
+    const ammo = b.segBuff.ammo, fg = ammo === 'frag' ? D.AMMO.frag : null;
+    return { x: arm.mx, y: arm.my, ang: arm.ang, dmg: g.dmg * (last ? D.CHARMS.lastShot.mul : 1), last: last,
+             burning: burning, burn: burning ? { dps: inc.burn * b.tune.bulletDmgMul, t: inc.burnTime } : null,
+             ammo: ammo, frag: fg ? { dmg: g.dmg * g.pellets * fg.frac, r: fg.r, push: 0, done: false } : null };
+  }
+  function makeBullet(b, g, s, a, over) {
+    const h = b.hero;
+    const crit = g.crit > 0 && b.rng() < g.crit;
+    const bu = { x: s.x, y: s.y, px: s.x, py: s.y, vx: Math.cos(a) * g.speed, vy: Math.sin(a) * g.speed,
+                 dmg: s.dmg * (crit ? g.critMul : 1), pierce: g.blast ? 0 : g.pierce, push: g.push, hits: [], owner: 'hero', gun: g.look || g.id, last: s.last,
+                 crit: crit, burn: s.burn, closeBurn: g.closeBurn || null, chain: true, chainAdd: g.chainAdd || 0, boom: null, ammo: s.ammo, frag: s.frag, dead: false, kit: b.gunKit };
+    if (over) Object.assign(bu, over);
+    if (g.blast) {
+      bu.shell = true;
+      bu.boom = { dmg: bu.dmg, r: g.blast, push: g.push, done: false, hit: { burn: s.burn, ammo: s.ammo, crit: crit } };
+    }
+    b.bullets.push(bu);
+    if (b.gunKit.bullet) b.gunKit.bullet(b, g, bu);
+    for (const q of b.skills || []) {
+      const f = q.def && q.def.share ? q.def.share(b, q) : null;
+      if (f === null) continue;
+      bu.skillShare = 1 - (1 - (bu.skillShare || 0)) * (1 - f);
+      if (q.def.bossShot) bu.skillK = D.BOSS_SKILL.shot;
+    }
+    MARK.fire(b, bu, h.aimX, h.aimY);
+    DG.fire(b, bu, h.aimX, h.aimY);
+    RAID.fire(b, bu, h.aimX, h.aimY);
+    return bu;
+  }
   function fireHero(b, g) {
     const h = b.hero;
-    const arm = heroArm(b);
-    const m = { x: arm.mx, y: arm.my };
-    const base = arm.ang;
     const spread = g.spread + h.bloom;
-    const last = C.hasCharm(b, 'lastShot') && h.ammo[h.gun] === 1;
-    const dmg = g.dmg * (last ? D.CHARMS.lastShot.mul : 1);
     h.shots += 1;
-    const inc = b.part === 'incend' ? D.PARTS.incend.eff : null;
-    const burning = !!(inc && inc.every > 0 && h.shots % inc.every === 0);
-    const burn = burning ? { dps: inc.burn * b.tune.bulletDmgMul, t: inc.burnTime } : null;
-    const tr = b.trait;
-    const boom = tr.lastMul && h.ammo[h.gun] === 1 ? { dmg: g.dmg * g.pellets * tr.lastMul, r: tr.radius, push: g.push, done: false } : null;
-    const ammo = b.segBuff.ammo, fg = ammo === 'frag' ? D.AMMO.frag : null;
-    const frag = fg ? { dmg: g.dmg * g.pellets * fg.frac, r: fg.r, push: 0, done: false } : null;
-    for (let i = 0; i < g.pellets; i++) {
-      let off;
-      if (g.pellets > 1) off = (-g.pelletSpread / 2 + g.pelletSpread * i / (g.pellets - 1)) + (b.rng() * 2 - 1) * spread * 0.5;
-      else off = (b.rng() * 2 - 1) * spread;
-      const a = base + off * DEG;
-      const crit = g.crit > 0 && b.rng() < g.crit;
-      b.bullets.push({ x: m.x, y: m.y, px: m.x, py: m.y, vx: Math.cos(a) * g.speed, vy: Math.sin(a) * g.speed,
-                       dmg: dmg * (crit ? g.critMul : 1), pierce: g.pierce, push: g.push, hits: [], owner: 'hero', gun: g.id, last: last,
-                       crit: crit, burn: burn, chain: true, chainAdd: g.chainAdd || 0, boom: boom, ammo: ammo, frag: frag, dead: false });
-      MARK.fire(b, b.bullets[b.bullets.length - 1], h.aimX, h.aimY);
-      DG.fire(b, b.bullets[b.bullets.length - 1], h.aimX, h.aimY);
-      RAID.fire(b, b.bullets[b.bullets.length - 1], h.aimX, h.aimY);
+    const s = shotOf(b, g);
+    if (!(b.gunKit.shot && b.gunKit.shot(b, g, s))) {
+      for (let i = 0; i < g.pellets; i++) {
+        let off;
+        if (g.pellets > 1) off = (-g.pelletSpread / 2 + g.pelletSpread * i / (g.pellets - 1)) + (b.rng() * 2 - 1) * spread * 0.5;
+        else off = (b.rng() * 2 - 1) * spread;
+        makeBullet(b, g, s, s.ang + off * DEG);
+      }
     }
     h.ammo[h.gun] -= 1;
     h.bloom = Math.min(g.bloomMax, h.bloom + g.bloom);
     h.recoil = D.FEEL.recoilKick;
-    b.events.push({ t: 'shot', who: 'hero', gun: g.id, x: m.x, y: m.y, a: base, last: last, burning: burning });
+    b.events.push({ t: 'shot', who: 'hero', gun: g.look || g.id, x: s.x, y: s.y, a: s.ang, last: s.last, burning: s.burning });
   }
 
   function onScreen(b) {
@@ -631,11 +736,14 @@
     const ev = { t: 'eqFire', slot: q.slot, id: q.id, lv: q.lv, x: x, y: y, tx: tx, ty: ty };
     if (extra) for (const k in extra) ev[k] = extra[k];
     b.events.push(ev);
+    if (b.on.equip) for (const f of b.on.equip) f(b, q);
   }
   function updateEquip(b, dt) {
     const haste = (b.perk.reload && b.hero.reloadT > 0) ? 1 + D.STATS.bonus.equipHaste : 1;
     for (const q of b.equip) {
       q.flash = Math.max(0, q.flash - dt);
+      const G = KIT.gears[q.id];
+      if (G && G.tick) G.tick(b, q, dt);
       if (q.interval === null) { q.frac = 1; continue; }
       q.timer -= dt * haste;
       if (q.id === 'flame') steerFlame(b, q, dt);
@@ -659,7 +767,7 @@
       case 'marker': return castMarker(b, q, m);
       case 'horn': return castHorn(b, q, m);
       case 'barrier': return castBarrier(b, q, m);
-      default: return false;
+      default: { const G = KIT.gears[q.id]; return !!(G && G.cast && G.cast(b, q)); }
     }
   }
   function nearestGround(b) {
@@ -973,7 +1081,7 @@
       for (const e of b.enemies) {
         if (e.dead || e.x + e.w / 2 > D.SCREEN.W || rectDist(rectOf(e), m.x, m.y) > m.r) continue;
         const c = centerOf(e);
-        damageEnemy(b, e, m.dmg, 1, m.owner, c.x, c.y, null);
+        damageEnemy(b, e, e.elite && m.eliteMul !== undefined ? m.dmg * m.eliteMul : m.dmg, 1, m.owner, c.x, c.y, null);
       }
     }
   }
@@ -1027,16 +1135,20 @@
     if (fence) hitFence(b, e, def);
     else hitWall(b, def.wallDmg, F.carRightX, F.groundY - e.h * 0.6, e.type);
   }
+  function skyY(b, def, y) {
+    const G = def.glide, bot = F.deckY + G.dy + 18, lo = b.skyMinY ? b.skyMinY + def.top + 4 : G.minY;
+    return lo <= G.minY ? y : bot - (bot - y) * (bot - Math.min(lo, bot - 100)) / (bot - G.minY);
+  }
   function updateGlider(b, e, def, spd, dt, edt) {
-    const G = def.glide, fence = b.fence.layers.length > 0;
-    if (e.kb > 0) { const k = Math.min(e.kb, 320 * dt); pushRight(e, k); e.y = Math.max(G.minY, e.y - k * G.lift); e.kb -= k; }
-    const ax = F.carRightX + (fence ? fenceGapOf(b.fence.layers.length) : 0) + reachOf(e) + ((e.id + 3) % 4) * 7;
-    const ay = F.deckY + G.dy + ((e.id % 3) - 1) * 18;
+    const G = def.glide, fence = b.fence.layers.length > 0, slot = e.slot === undefined ? null : G.slots[e.slot];
+    if (e.kb > 0) { const k = Math.min(e.kb, 320 * dt); pushRight(e, k); e.y = Math.max(skyY(b, def, G.minY), e.y - k * G.lift); e.kb -= k; }
+    const ax = F.carRightX + (fence ? fenceGapOf(b.fence.layers.length) : 0) + reachOf(e) + (slot ? slot[0] : ((e.id + 3) % 4) * 7);
+    const ay = skyY(b, def, slot ? slot[1] : F.deckY + G.dy + ((e.id % 3) - 1) * 18);
     if (e.mode === 'attack' && e.x > ax + 2) e.mode = 'approach';
     if (e.mode !== 'attack') {
       if (e.x > ax) e.x = Math.max(ax, e.x - spd * edt);
       const u = Math.max(0, Math.min(1, (e.x - ax) / G.run));
-      const want = ay + (G.startY - ay) * u, d = want - e.y, step = 220 * edt;
+      const top = skyY(b, def, slot ? slot[2] : G.lanes[e.lane || 0]), want = ay + (top - ay) * u, d = want - e.y, step = 220 * edt;
       e.y += Math.abs(d) <= step ? d : (d > 0 ? step : -step);
       if (e.x <= ax && Math.abs(e.y - ay) < 6) { e.mode = 'attack'; e.atkT = 0.4; }
       return;
@@ -1045,8 +1157,9 @@
     e.atkT -= edt;
     if (e.atkT <= 0) {
       e.atkT = def.hitInterval;
-      if (fence) hitFence(b, e, def);
-      else hitWall(b, def.wallDmg, F.carRightX, e.y, e.type);
+      const dmg = def.wallDmg * (e.dmgMul || 1);
+      if (fence) hitFence(b, e, { wallDmg: dmg });
+      else hitWall(b, dmg, F.carRightX, e.y, e.type);
     }
   }
   function hitFence(b, e, def) {
@@ -1061,48 +1174,54 @@
     }
   }
 
-  function heroFarMul(b, x) {
-    const t = b.trait;
-    return t.farAdd ? 1 + t.farAdd * clamp((x - t.farFrom) / (t.farTo - t.farFrom), 0, 1) : 1;
+  function nearBurn(b, x, bu) {
+    const c = bu.closeBurn;
+    if (!c || Math.abs(x - b.hero.x) > c.reach) return bu.burn;
+    const dps = c.burn * b.tune.bulletDmgMul;
+    return bu.burn && bu.burn.dps >= dps ? bu.burn : { dps: dps, t: c.burnTime };
   }
-  function heroBurn(b, x, burn) {
-    const t = b.trait;
-    if (!t.reach || Math.abs(x - b.hero.x) > t.reach) return burn;
-    const dps = t.burn * b.tune.bulletDmgMul;
-    return burn && burn.dps >= dps ? burn : { dps: dps, t: t.burnTime };
-  }
-  function burstAt(b, x, y, r, dmg, push, owner, src) {
+  function burstAt(b, x, y, r, dmg, push, owner, src, hit, bu) {
+    const fx = hit ? { crit: hit.crit, burn: hit.burn } : null;
     b.events.push({ t: 'explosion', x: x, y: y, r: r, dmg: dmg, src: src || 'trait' });
     for (const e of b.enemies) {
       if (e.dead || rectDist(rectOf(e), x, y) > r) continue;
       const c = centerOf(e);
-      damageEnemy(b, e, dmg, push, owner, c.x, c.y, null);
+      const d = gunDmg(b, e, bu, dmg);
+      damageEnemy(b, e, hit ? d * ammoHit(hit, e, isBig(e)) : d, push, owner, c.x, c.y, fx);
     }
-    if (bossHittable(b) && rectDist(rectOf(b.boss), x, y) <= r) damageBoss(b, dmg, owner, x, y, null);
+    if (bossHittable(b) && rectDist(rectOf(b.boss), x, y) <= r) {
+      const d = gunDmg(b, b.boss, bu, dmg);
+      damageBoss(b, hit ? d * ammoHit(hit, b.boss, true) : d, owner, x, y, fx);
+    }
   }
   function goOff(b, bu, x, y) {
+    const was = b.curBu;
+    if (bu.kit) b.curBu = bu;
     const f = bu.frag;
-    if (f && !f.done) { f.done = true; burstAt(b, x, y, f.r, f.dmg, f.push, bu.owner, 'frag'); }
+    if (f && !f.done) { f.done = true; burstAt(b, x, y, f.r, f.dmg, f.push, bu.owner, 'frag', null, bu); }
     const m = bu.boom;
-    if (!m || m.done) return;
-    m.done = true;
-    burstAt(b, x, y, m.r, m.dmg, m.push, bu.owner);
+    if (m && !m.done) { m.done = true; burstAt(b, x, y, m.r, m.dmg, m.push, bu.owner, 'trait', m.hit, bu); }
+    b.curBu = was;
   }
-  function updateFalls(b, dt) {
-    for (const f of b.falls) {
-      f.vy += 1200 * dt;
-      f.y = Math.min(F.groundY, f.y + f.vy * dt);
-      if (f.y < F.groundY) continue;
-      f.done = true;
-      b.events.push({ t: 'explosion', x: f.x, y: F.groundY, r: f.r, dmg: f.dmg, src: 'trait' });
-      for (const e of b.enemies) {
-        if (e.dead || e.kind !== 'ground' || e.st === 'deck' || Math.abs(e.x - f.x) > f.r) continue;
-        const c = centerOf(e);
-        damageEnemy(b, e, f.dmg, 2, 'hero', c.x, c.y, null);
-      }
-      if (bossHittable(b) && rectDist(rectOf(b.boss), f.x, F.groundY - (b.boss.lift || 0)) <= f.r) damageBoss(b, f.dmg * f.bossMul, 'hero', f.x, F.groundY, null);
-    }
-    if (b.falls.length) b.falls = b.falls.filter(function (f) { return !f.done; });
+  function gunDmg(b, t, bu, dmg) {
+    if (!bu || !bu.kit) return dmg;
+    if (bu.kit.dmg) dmg = bu.kit.dmg(b, t, bu, dmg);
+    if (b.on.dmg) for (const f of b.on.dmg) dmg = f(b, t, bu, dmg);
+    return dmg;
+  }
+  function passHit(b, t, owner, x, y, dmg) {
+    if (!b.on.hit || b.inHit) return;
+    const bu = b.curBu; b.curBu = null; b.inHit = true;
+    for (const f of b.on.hit) f(b, t, owner, x, y, dmg);
+    b.inHit = false; b.curBu = bu;
+  }
+  function passKill(b, e, owner) {
+    const bu = b.curBu;
+    if (bu && owner === 'hero' && bu.kit.kill) bu.kit.kill(b, e, bu);
+    if (!b.on.kill) return;
+    b.curBu = null;
+    for (const f of b.on.kill) f(b, e, owner);
+    b.curBu = bu;
   }
 
   function inCompRange(c, st, e) {
@@ -1206,6 +1325,7 @@
     if (t.mark && t.mark.t > 0) m += t.mark.v;
     if (t.weakT > 0) m += 1;   // 표식이 부서져 넘어진 큰곰: 두 배
     if (flipped(t)) m += 1;   // 뒤집힌 전갈: 세 배
+    if (b.ctrlBonus && (t.chillT > 0 || t.hold > 0)) m += b.ctrlBonus;   // kit 자리: 느려지거나 묶인 적 (발 묶기 덤)
 
     return m;
   }
@@ -1224,11 +1344,19 @@
     const k = ownerKind(owner);
     if (!k || dealt <= 0) return;
     const base = dealt / mult;
+    let f = 0;
+    const bu = b.curBu;
+    if (owner === 'hero') { if (bu && (bu.skillShare || bu.spotShare)) f = 1 - (1 - (bu.skillShare || 0)) * (1 - (bu.spotShare || 0)); }
+    else if (k === 'equip' && typeof owner === 'string' && owner.indexOf('eq:') === 0 && owner !== 'eq:burn') {
+      for (const s of b.skills || []) if (s.def && s.def.gearShare) f = Math.max(f, s.def.gearShare(b, s));
+    }
+    if (f > 0 && b.stats.skill) b.stats.skill.dmg += base * f;
     addStat(b, k, base, owner);
     if (dealt - base > 1e-9) addStat(b, 'equip', dealt - base, 'eq:status');
   }
   function igniteTarget(b, t, dps, time, viaSpread) {
     if (t.dead) return;
+    if (b.burnMul && !viaSpread) dps *= b.burnMul;   // kit 자리: 불 피해 배수 (불 덤). 옮겨 붙는 불은 이미 곱한 값
     if (!t.burn) {
       t.burn = { dps: dps, t: time, time: time, tk: FX.burnTick, acc: 0, via: !!viaSpread };
       const c = centerOf(t);
@@ -1244,7 +1372,8 @@
     if (e.dead || (e.intro > 0 && owner !== 'debug')) return;
     fx = fx || {};
     const mult = statusMul(b, e);
-    const total = dmg * eyeMul(b, e) * mult * (b.dmgMul || 1);
+    const Cu = D.ENEMIES[e.type].curl, curled = !!(Cu && e.curlT > 0 && b.time - e.curlAt > Cu.grace);
+    const total = dmg * eyeMul(b, e) * mult * (b.dmgMul || 1) * (curled ? Cu.armor : 1);
     const before = e.hp;
     e.hp -= total;
     if (e.lock) { push = 0; if (e.hp < 1) { e.lock.doom = owner || 'equip'; e.hp = 1; } }
@@ -1258,27 +1387,28 @@
     if (!fx.silent) {
       flashOn(e);
       e.kb += push * D.ENEMIES[e.type].pushMul;
-      b.events.push({ t: 'hit', id: e.id, x: hx, y: hy, dmg: total, owner: owner, kill: kill, type: e.type, elite: !!e.elite, armored: !!fx.armored,
+      b.events.push({ t: 'hit', id: e.id, x: hx, y: hy, dmg: total, owner: owner, kill: kill, type: e.type, elite: !!e.elite, armored: !!fx.armored || curled,
                       crit: !!fx.crit, marked: mult > 1 });
     }
+    if (Cu && !kill && !fx.silent && !(e.curlCd > 0) && !e.pat && !e.elite && e.st === 'walk' && e.mode === 'walk' &&
+        typeof owner === 'string' && owner !== 'storm' && owner.indexOf('eq:') !== 0) { e.curlT = Cu.sec; e.curlCd = Cu.sec + Cu.rest; e.curlAt = b.time; }
     if (kill) {
       e.dead = true;
       if (owner === 'hero' && b.perk.rate) b.perk.rateT = D.STATS.bonus.rateSec;   // fire-rate stat (5): restarts, never stacks
       b.kills += 1;
-      b.killedValue += C.killValueOf(e.type);
+      b.killedValue += C.killValueOf(e.type) * (e.stand || 1);
       b.killsByType[e.type] = (b.killsByType[e.type] || 0) + 1;
       if (e.elite) b.elitesKilled += 1;
       const c = centerOf(e);
-      b.events.push({ t: 'kill', id: e.id, x: c.x, y: c.y, type: e.type, owner: owner, elite: !!e.elite, air: e.kind !== 'ground', foot: e.y, h: e.h, st: e.st, row: e.row || 0, w: e.w, scale: e.scale });
+      b.events.push({ t: 'kill', id: e.id, x: c.x, y: c.y, type: e.type, owner: owner, elite: !!e.elite, air: e.kind !== 'ground' || e.lift > 8, foot: e.y, h: e.h, st: e.st, row: e.row || 0, w: e.w, scale: e.scale });
       const kd = D.ENEMIES[e.type];
-      if (kd && kd.boom) { const c2 = centerOf(e); (b.booms || (b.booms = [])).push({ t: 0.12, x: c2.x, y: c2.y, r: kd.boom.r, dmg: e.maxHp, owner: owner }); }
-      if (b.trait.fallMul && owner === 'hero' && e.kind === 'air') {
-        b.falls.push({ id: e.id, x: c.x, y: c.y, vy: 0, dmg: e.maxHp * b.trait.fallMul, r: b.trait.radius, bossMul: b.trait.bossMul });   // id: game.js 가 그 몸을 이 자리에 맞춰 그린다
-      }
+      if (kd && kd.boom) { const c2 = centerOf(e); (b.booms || (b.booms = [])).push({ t: 0.12, x: c2.x, y: c2.y, r: kd.boom.r, dmg: e.maxHp, eliteMul: kd.boom.eliteMul, owner: owner }); }
 
     } else if (fx.burn) {
       igniteTarget(b, e, fx.burn.dps, fx.burn.t, false);
     }
+    if (kill) passKill(b, e, owner);
+    if (!fx.silent) passHit(b, e, owner, hx, hy, total);
   }
   function damageBoss(b, dmg, owner, hx, hy, fx) {
     const o = b.boss;
@@ -1304,6 +1434,7 @@
     } else if (fx.burn) {
       igniteTarget(b, o, fx.burn.dps, fx.burn.t, false);
     }
+    if (!fx.silent && total > 0) passHit(b, o, owner, hx, hy, total);
   }
   function bossDie(b, owner) {
     const o = b.boss;
@@ -1334,7 +1465,9 @@
       const c = centerOf(t);
       const part = bn.dps * used;
       bn.acc += part;
+      const hp0 = t.hp;
       if (part > 0) hurt(b, t, part, 0, 'eq:burn', c.x, c.y, { silent: true });
+      if (bn.skillT > 0) { bn.skillT -= used; b.stats.skill.dmg += Math.max(0, hp0 - Math.max(0, t.hp)); }   // 스킬이 붙인 불
       if (t.dead) continue;
       bn.tk -= dt;
       if (bn.tk <= 0) {
@@ -1370,6 +1503,9 @@
     for (const bu of b.bullets) {
       if (bu.dead) continue;
       bu.px = bu.x; bu.py = bu.y;
+      const K = bu.kit || KIT.NONE;
+      b.curBu = bu.kit ? bu : null;
+      if (K.move && K.move(b, bu, dt)) continue;   // 이 총의 탄은 총이 직접 움직이고 맞힌다
       bu.x += bu.vx * dt; bu.y += bu.vy * dt;
       for (const bo of b.bombs) {
         if (bo.dead) continue;
@@ -1402,7 +1538,7 @@
       } else if (!toMark && spot !== 1 && bossHittable(b) && bu.hits.indexOf('boss') < 0) {
         const f = segRect(bu.px, bu.py, bu.x, bu.y, rectOf(b.boss));
         if (f >= 0) hits.push({ e: b.boss, f: f, boss: true });
-      } else if (b.boss && !b.boss.dead && b.boss.exposed === false && bu.owner === 'hero' && !bu.shell && !bu.hideSaid) {
+      } else if (b.boss && !b.boss.dead && b.boss.exposed === false && bu.owner === 'hero' && !bu.hideSaid) {
         const g = segRect(bu.px, bu.py, bu.x, bu.y, { x0: b.boss.x - 130, x1: b.boss.x + 130, y0: F.groundY - 130, y1: F.groundY });
         if (g >= 0) { bu.hideSaid = true; b.events.push({ t: 'bossNo', why: 'hide', x: bu.px + (bu.x - bu.px) * g, y: bu.py + (bu.y - bu.py) * g }); }
       }
@@ -1413,15 +1549,19 @@
         const hx = bu.px + (bu.x - bu.px) * hit.f, hy = bu.py + (bu.y - bu.py) * hit.f;
         const step = bu.chainAdd || 0;   // the harpoon gun: each enemy already gone through makes the next one take more
         const cm = step > 0 ? 1 + step * bu.hits.length : 1;
-        if (bu.shell) { goOff(b, bu, hx, hy); bu.dead = true; break; }
+        if (bu.shell) {
+          if (hit.chain && bu.owner === 'hero') damageChain(b, hit.e, bu.boom.dmg, hx, hy);   // so my shells can break a hook chain too
+          goOff(b, bu, hx, hy); bu.dead = true;
+          if (K.hit && !hit.chain) K.hit(b, hit.e, bu, hx, hy);
+          break;
+        }
         const own = bu.owner === 'hero';
-        const far = own ? heroFarMul(b, hx) : 1;
-        const burn = own ? heroBurn(b, hx, bu.burn) : bu.burn;
+        const burn = own ? nearBurn(b, hx, bu) : bu.burn;
         if (hit.chain) {
-          damageChain(b, hit.e, bu.dmg * cm * far, hx, hy);
+          damageChain(b, hit.e, bu.dmg * cm, hx, hy);
           bu.hits.push('c' + hit.e.id);
         } else if (hit.boss) {
-          damageBoss(b, bu.dmg * cm * far * ammoHit(bu, hit.e, true), bu.owner, hx, hy, { crit: bu.crit, burn: burn, part: hit.part });
+          damageBoss(b, gunDmg(b, hit.e, bu, bu.dmg * cm) * ammoHit(bu, hit.e, true), bu.owner, hx, hy, { crit: bu.crit, burn: burn, part: hit.part });
           bu.hits.push('boss');
           if (bu.hold && b.boss && bu.target === b.boss) {   // a boss never stops, it only drags
             b.boss.pinT = bu.hold; b.stats.help.hold += bu.hold * FX.holdBossSlow;
@@ -1430,7 +1570,7 @@
         } else {
           const plated = plateHit(hit.e, hy);
           const am = plated ? (D.ENEMIES[hit.e.type].plate || D.ENEMIES[hit.e.type].door).mul : armorOf(hit.e, bu);
-          damageEnemy(b, hit.e, bu.dmg * am * cm * far * ammoHit(bu, hit.e, isBig(hit.e)), bu.push, bu.owner, hx, hy, { armored: am < 1, crit: bu.crit, burn: burn });
+          damageEnemy(b, hit.e, gunDmg(b, hit.e, bu, bu.dmg * am * cm) * ammoHit(bu, hit.e, isBig(hit.e)), bu.push,bu.owner, hx, hy, { armored: am < 1, crit: bu.crit, burn: burn });
           bu.hits.push(hit.e.id);
           if (bu.hold && hit.e === bu.target && !hit.e.dead && (hit.e.type === 'beetle' || hit.e.elite) && !(b.time < hit.e.holdFree)) {
             hit.e.hold = bu.hold; hit.e.holdFree = b.time + bu.hold + FX.holdCool; b.stats.help.hold += bu.hold;
@@ -1438,21 +1578,26 @@
           }
         }
         goOff(b, bu, hx, hy);
+        if (K.hit && !hit.chain && K.hit(b, hit.e, bu, hx, hy)) break;   // true = 총이 방향을 바꿨다: 이번 프레임은 여기까지
         if (bu.hits.length > bu.pierce || (!hit.boss && !hit.chain && plateHit(hit.e, hy))) { bu.dead = true; break; }
       }
       if (!bu.dead && stop >= 0) {
         bu.dead = true; b.events.push({ t: 'sandBlock', x: bu.px + (bu.x - bu.px) * stop, y: bu.py + (bu.y - bu.py) * stop });
       }
       if (bu.dead) continue;
-      if (bu.y >= F.groundY) { bu.dead = true; goOff(b, bu, bu.x, F.groundY); b.events.push({ t: 'dust', x: bu.x, y: F.groundY }); continue; }
+      if (bu.y >= F.groundY) {
+        if (K.ground && K.ground(b, bu)) continue;   // 튕겨서 계속 난다
+        bu.dead = true; goOff(b, bu, bu.x, F.groundY); b.events.push({ t: 'dust', x: bu.x, y: F.groundY }); continue;
+      }
       if (bu.x > F.bulletKillX || bu.x < -40 || bu.y < -60) bu.dead = true;
     }
+    b.curBu = null;
   }
 
   function hitWall(b, dmg, x, y, why, src) {
     if (b.god || b.perk.safeT > 0) return 0;   // v0.7.5 cheat window: invincible / v0.8b tail-car stat (5) window
     let lucky = false;
-    if (dmg > 0 && C.hasCharm(b, 'luckyWall') && b.rng() < D.CHARMS.luckyWall.chance) { lucky = true; dmg = 0; }
+    if (b.on.wall) { const d0 = dmg; for (const f of b.on.wall) dmg = f(b, dmg, why, src); lucky = d0 > 0 && !(dmg > 0); }
     const before = b.wall.hp;
     b.wall.hp = Math.max(0, b.wall.hp - dmg);
     if (b.wall.hp <= 0 && before > 0 && b.perk.wall && !b.perk.wallSaved) {
@@ -1501,7 +1646,10 @@
   function updateGround(b, e, def, spd, dt, edt) {
     if (!e.st) { e.st = 'walk'; e.clingT = 0; }   // hand-made test enemies carry no state
     if (e.st === 'deck') { updateDeck(b, e, def, spd, dt, edt); return; }
-    if (e.kb > 0) { const k = Math.min(e.kb, 320 * dt); pushRight(e, k); e.kb -= k; }
+    if (e.kb > 0) {
+      const k = Math.min(e.kb, 320 * dt), p = e.pounce; pushRight(e, k); e.kb -= k;
+      if (p) { p.x0 += k; p.tx += k; p.push += k; }   // pushed in mid-leap: the whole leap moves back
+    }
     if (e.under && (e.x - reachOf(e) <= F.carRightX + def.burrow.emergeAt || b.barricades.some(function (br) { return !br.dead && br.x < e.x && e.x - reachOf(e) <= br.x + br.w / 2 + def.burrow.emergeAt / 2; }))) {
       e.under = false; e.h = Math.round(def.h * (e.scale || 1)); e.riseT = def.burrow.riseSec;
       b.events.push({ t: 'emerge', id: e.id, x: e.x, y: e.y });
@@ -1535,7 +1683,10 @@
         if (e.doorCd <= 0) { e.doorCd = def.door.every; e.doorOpenT = def.door.open; return; }
       }
       if (def.ranged) { updateRanged(b, e, def, spd, edt); return; }   // a bike never reaches the car: it shoots from its spot
-      if (!(def.leap && updateLeap(b, e, def, stopX, edt)) && e.x > stopX) e.x -= (e.runIn ? runSpeed(b, e, spd * F.walkMul, stopX) : spd * F.walkMul) * edt;
+      if (def.pounce && updatePounce(b, e, def, stopX, edt, fence)) return;
+      if (def.curl) { e.halt = e.curlT > 0; if (e.halt) return; }   // curled up: it does not move
+      if (def.drop && updateDrop(b, e, def, edt)) return;
+      if (!(def.leap && updateLeap(b, e, def, spd, stopX, edt)) && e.x > stopX) e.x -= (e.runIn ? runSpeed(b, e, spd * F.walkMul, stopX) : spd * F.walkMul) * edt;
       if (e.x <= stopX) {
         landLeap(e);
         e.x = stopX; e.st = 'cling'; e.clingT = 0; e.climbWait = false;
@@ -1560,7 +1711,7 @@
         e.clingT = 0; e.climbWait = false;
       } else {
         e.clingT += edt;
-        if (e.atkT <= 0) { e.atkT = def.hitInterval; hitWall(b, def.wallDmg, F.carRightX, F.groundY - e.h * 0.6, e.type); }
+        if (e.atkT <= 0) { e.atkT = def.hitInterval; hitWall(b, def.wallDmg, F.carRightX, e.hangK > 0 ? e.hangMy : F.groundY - e.h * 0.6, e.type); }
         const cd = climbDelayOf(b, def);
         if (cd !== null && e.clingT >= cd) {
           if (deckCount(b) < tuneNum(b, 'deckCap')) startClimb(b, e); else e.climbWait = true;
@@ -1568,28 +1719,97 @@
       }
     }
   }
+  function squadPace(b, e, def, spd, led) {
+    e.halt = false;
+    if (led || e.scale > 1 || e.st !== 'walk') return spd;
+    const Q = def.squad, all = b.squads || (b.squads = {});
+    let q = all[e.squad];
+    if (e.marchX == null) e.marchX = e.x;
+    if (!q) {
+      if (e.x > Q.haltX || e.marchX - e.x < Q.march) return spd;
+      q = all[e.squad] = { until: b.time + Q.halt };
+    }
+    if (e.x >= D.SCREEN.W) return spd;   // still outside: it walks in first
+    if (b.time < q.until) { e.halt = true; return 0; }
+    return spd * Q.dash / def.speed;
+  }
   function landLeap(e) {
+    if (e.pounce) { e.pounce = null; e.lift = 0; e.hangSlot = null; e.y = typeof e.row === 'number' ? F.rowY[e.row] : F.groundY; }
     if (e.leapT == null) return;
     e.leapT = null; e.lift = 0; e.y = typeof e.row === 'number' ? F.rowY[e.row] : F.groundY;
   }
-  function updateLeap(b, e, def, stopX, edt) {
+  function updateLeap(b, e, def, spd, stopX, edt) {
     const L = def.leap;
     if (e.leapT == null) {
-      e.leapCd = Math.max(0, (e.leapCd || 0) - edt);
-      if (e.leapCd > 0 || e.x > L.from || e.x - stopX < L.dist * 0.5) return false;
-      const ahead = b.enemies.some(function (o) {
-        return o !== e && !o.dead && o.kind === 'ground' && o.st === 'walk' && !o.under && o.leapT == null && o.x < e.x && e.x - o.x < L.near + o.w / 2;
-      });
-      if (!ahead) return false;
+      e.halt = false;
+      if (e.x > L.from || e.x <= stopX) return false;
+      if (e.leapCd > 0) { e.leapCd = Math.max(0, e.leapCd - edt); e.halt = true; return true; }
+      e.hop = L.hops[(e.hopN || 0) % L.hops.length];
+      e.hopN = (e.hopN || 0) + 1;
+      const d = e.hop.dist * spd / def.speed;   // a lamp or a slower day makes the hop shorter or longer, not the beat
+      e.hopD = e.x - stopX <= d * L.last ? e.x - stopX : d;
       e.leapT = 0;
     }
-    e.leapT = Math.min(L.sec, e.leapT + edt);
-    const q = e.leapT / L.sec;
-    e.x = Math.max(stopX, e.x - L.dist / L.sec * edt);
-    e.lift = L.height * 4 * q * (1 - q);
+    e.halt = false;
+    const H = e.hop;
+    e.leapT = Math.min(H.sec, e.leapT + edt);
+    const q = e.leapT / H.sec;
+    e.x = Math.max(stopX, e.x - e.hopD / H.sec * edt);
+    if (e.x - stopX < 0.01) e.x = stopX;
+    e.lift = H.height * 4 * q * (1 - q);
     e.y = (typeof e.row === 'number' ? F.rowY[e.row] : F.groundY) - e.lift;
-    if (q >= 1) { landLeap(e); e.leapCd = L.every; }
+    if (q >= 1) { landLeap(e); e.leapCd = L.pause; }
     return true;
+  }
+  const PUSHED = 30;
+  function updatePounce(b, e, def, stopX, edt, fence) {
+    const P = def.pounce;
+    let p = e.pounce;
+    if (!p) {
+      if (e.pounced || e.elite || e.x - stopX > P.dist || e.x <= stopX) return false;
+      e.pounced = true;
+      p = e.pounce = { t: 0, x0: e.x, y0: e.y, tx: stopX, ty: F.groundY, push: 0 };
+      if (def.drag && !fence) {
+        const H = F.hang, used = H.spots.map(function () { return 0; });
+        for (const o of b.enemies) if (o !== e && !o.dead && o.hangSlot != null) used[o.hangSlot]++;
+        e.hangSlot = used.indexOf(Math.min.apply(null, used));
+        const s = H.spots[e.hangSlot], a = s[2] * DEG, c = Math.cos(a), sn = Math.sin(a);
+        p.tx = F.carRightX + s[0] + H.body[0] * c - H.body[1] * sn;
+        p.ty = s[1] + H.body[0] * sn + H.body[1] * c + e.h / 2;
+      }
+    }
+    p.t = Math.min(P.sec, p.t + edt);
+    const q = p.t / P.sec;
+    e.x = p.x0 + (p.tx - p.x0) * q;
+    e.y = p.y0 + (p.ty - p.y0) * q - P.height * 4 * q * (1 - q);
+    e.lift = Math.max(0, p.y0 - e.y);
+    if (q < 1) return true;
+    const hang = e.hangSlot != null && p.push <= PUSHED;
+    e.pounce = null; e.lift = 0; e.y = F.rowY[e.row] || F.groundY;
+    if (p.push > PUSHED) { e.hangSlot = null; return true; }
+    e.x = stopX; if (hang) e.hangK = 1;
+    return false;   // it takes hold in this same step
+  }
+  function updateDrop(b, e, def, edt) {
+    const P = def.drop;
+    let d = e.drop;
+    if (!d) {
+      if (e.dropped || e.elite || e.x > P.at || b.trip.arrived) return false;
+      if (aliveNow(b) >= tuneNum(b, 'aliveCap')) { e.dropped = true; return false; }
+      d = e.drop = { n: 0, t: P.first };
+    }
+    e.halt = true;
+    d.t -= edt;
+    if (d.t > 0) return true;
+    if (d.n < P.n && aliveNow(b) < tuneNum(b, 'aliveCap')) {
+      const en = spawnEnemy(b, { type: P.type, seq: -1, row: d.n % F.rowY.length, alt: 0, hoverX: 0, unit: 'truck' + e.id });
+      en.x = e.x + e.w / 2;
+      b.events.push({ t: 'truckOut', id: e.id, x: en.x, y: en.y });
+      d.n += 1; d.t = d.n < P.n ? P.every : P.after;
+      return true;
+    }
+    e.drop = null; e.dropped = true; e.halt = false;
+    return false;
   }
   function fireSlot(b, e) {
     if (!e.firing && b.enemies.filter(function (o) { return !o.dead && o.firing; }).length < D.RANGED.max) e.firing = true;
@@ -1658,29 +1878,35 @@
       e.flash = Math.max(0, e.flash - dt); e.flashGap = Math.max(0, (e.flashGap || 0) - dt);
       let edt = horn;
       if (e.chillT > 0) { e.chillT = Math.max(0, e.chillT - dt); edt = Math.min(horn, dt * (isBig(e) ? D.AMMO.chill.slowBig : D.AMMO.chill.slow)); }
+      if (e.curlCd > 0) e.curlCd = Math.max(0, e.curlCd - edt);
+      if (e.curlT > 0) e.curlT = Math.max(0, e.curlT - edt);
       if (e.intro > 0) {   // 등장: 오른쪽에서 화면 안으로 걸어 들어올 뿐
         e.intro = Math.max(0, e.intro - dt);
         e.x = Math.max(e.introTo, e.x - e.introV * dt);
         continue;
       }
-      if (e.pat) { e.runIn = false; e.runK = 0; }     // a big move has its own speed, and afterwards it walks
+      if (e.pat) { e.runIn = false; e.runK = 0; e.halt = false; e.curlT = 0; landLeap(e); }     // a big move has its own speed, and afterwards it walks
       if (MARK.enemy(b, e, def, dt, edt)) continue;   // 섬광에 멈춤 · 돌진 · 내려치기 (mark.js)
       if (e.hold > 0) {   // pinned by the harpoon
         e.hold = Math.max(0, e.hold - dt);
         landLeap(e);   // pinned in mid-leap: it drops
+        if (e.st === 'hurl') { e.hangK = 0; e.hangSlot = null; }   // the harpoon tore it off the rear end
         if (!e.hold) b.events.push({ t: 'holdEnd', id: e.id });
         continue;
       }
-      let spd = def.speed * b.tune.enemySpeedMul * (e.kind === 'ground' && def.role === 'swarm' ? lit : 1);
+      let spd = def.speed * (e.spdMul || 1) * b.tune.enemySpeedMul * (e.kind === 'ground' && def.role === 'swarm' ? lit : 1);
+      let led = false;
       if (e.lead != null) {   // behind a walking guard: at the guard's pace, until it falls or reaches the car
         const g = b.enemies.find(function (o) { return o.seq === e.lead && !o.dead && o.st === 'walk'; });
-        if (g) spd = Math.min(spd, D.ENEMIES[g.type].speed * b.tune.enemySpeedMul);
+        if (g) { spd = Math.min(spd, D.ENEMIES[g.type].speed * b.tune.enemySpeedMul); led = true; }
       }
+      if (def.squad) spd = squadPace(b, e, def, spd, led);
       const x0 = e.x, y0 = e.y;
       if (def.glide) {
         updateGlider(b, e, def, spd, dt, edt);
       } else if (e.kind === 'ground') {
         updateGround(b, e, def, spd, dt, edt);
+        if (def.drag) hangStep(b, e, dt);
       } else if (e.type === 'swift') {
         updateSwift(b, e, def, spd, dt, edt);
       } else {
@@ -1975,7 +2201,7 @@
   function remaining(b) {
     let alive = 0;
     for (const e of b.enemies) if (!e.dead) alive++;
-    return Math.max(0, b.total - b.spawnIdx - b.pulledAhead) + alive + (bossAlive(b) || b.bossPending ? 1 : 0);
+    return Math.max(0, b.total - b.spawnIdx - b.pulledAhead) + b.held.length + alive + (bossAlive(b) || b.bossPending ? 1 : 0);
   }
   function summary(b) {
     return { killsByType: Object.assign({}, b.killsByType), wallHpStart: b.wall.start, wallHpEnd: b.wall.hp,
@@ -1988,6 +2214,7 @@
     appearBoss(b);
     while (b.spawnIdx < b.total) { if (!b.pulled[b.spawnIdx]) spawnEnemy(b, b.spawns[b.spawnIdx]); b.spawnIdx++; }
     b.pulledAhead = 0;
+    while (b.held.length) spawnEnemy(b, b.held.shift());
     for (const e of b.enemies) if (!e.dead) damageEnemy(b, e, e.hp + 1, 0, 'debug', e.x, e.y);
     if (bossAlive(b)) bossDie(b, 'debug');
     b.bombs.forEach(function (x) { x.dead = true; });
@@ -2002,8 +2229,8 @@
     return e;
   }
 
-  DG.use({ gunStats: gunStats, spotShot: goOff,
-    heroHit: function (b, bu, x, y) { damageBoss(b, bu.dmg * heroFarMul(b, x) * ammoHit(bu, b.boss, true), bu.owner, x, y, { crit: bu.crit, burn: heroBurn(b, x, bu.burn) }); goOff(b, bu, x, y); },
+  DG.use({ gunStats: gunStats, spotShot: function (b, bu, x, y) { goOff(b, bu, x, y); },
+    heroHit: function (b, bu, x, y) { if (!bu.shell) damageBoss(b, gunDmg(b, b.boss, bu, bu.dmg) * ammoHit(bu, b.boss, true), bu.owner, x, y, { crit: bu.crit, burn: nearBurn(b, x, bu) }); goOff(b, bu, x, y); if (bu.kit && bu.kit.hit) bu.kit.hit(b, b.boss, bu, x, y); },
     chunk: function (b, amount) {
       const o = b.boss, before = o.hp;
       o.hp -= amount;
@@ -2036,6 +2263,26 @@
     } });
   MARK.use({ spawnEnemy: spawnEnemy, damageEnemy: damageEnemy, centerOf: centerOf, rectOf: rectOf, hitWall: hitWall, hitFence: hitFence, fenceGapOf: fenceGapOf, reachOf: reachOf, quiet: quiet, beatOf: beatOf });
   SKILL.use({ damageEnemy: damageEnemy, damageBoss: damageBoss, bossHittable: bossHittable, segRect: segRect, rectOf: rectOf, centerOf: centerOf, heroArm: heroArm, gunStats: gunStats, raid: RAID });
+  function skillBoss(b, s, raidOnly) {
+    if (s.bossHit) return;
+    if (RAID.isRaid(b)) s.bossHit = RAID.chip(b);
+    else if (!raidOnly && DG.isDigger(b)) { const p = DG.spotOf(b.boss); s.bossHit = !!DG.count(b, D.DIGGER.skillPart, p.x, p.y, false); }
+  }
+  function skillMarks(b, hit, seen) {
+    for (const m of (b.marks || []).slice()) {
+      const h = m.host;
+      if (m.dead || m.noHit || m.kind === 'slug' || !h || h.dead || h === b.boss || !hit(h)) continue;
+      if (h.elite && seen) { if (seen[m.id]) continue; seen[m.id] = true; }
+      const was = b.stats.dmg.hero, kills = b.kills;
+      MARK.hurtPts(b, m, m.maxHp * (h.elite ? D.BOSS_SKILL.eliteMark : 1));
+      b.stats.skill.dmg += b.stats.dmg.hero - was; b.stats.skill.kills += b.kills - kills;
+    }
+  }
+  KIT.use({ skillBoss: skillBoss, skillMarks: skillMarks, damageEnemy: damageEnemy, damageBoss: damageBoss, hurt: hurt, rectOf: rectOf, centerOf: centerOf, targets: onScreen, muzzle: heroArm,
+    burst: function (b, x, y, r, dmg, push, owner, bu) { burstAt(b, x, y, r, dmg, push, owner || 'hero', 'trait', bu ? { crit: bu.crit, burn: bu.burn, ammo: bu.ammo } : null, bu); },
+    ignite: function (b, t, dps, sec, skill) { igniteTarget(b, t, dps, sec, false); if (skill && t.burn) t.burn.skillT = Math.max(t.burn.skillT || 0, sec); },
+    bullet: function (b, g, a, over) { return makeBullet(b, g, shotOf(b, g), a, over); },
+    shoot: shootHero, spend: spend, gunStats: function (b) { return gunStats(b, b.hero.gun); }, castGear: castCard, eqFire: eqFire, muzzleOfTail: muzzleOfTail });
   const api = { createBattle: createBattle, step: step, gunStats: gunStats, compStats: compStats,
                 enemyById: enemyById, rectOf: rectOf, centerOf: centerOf, muzzleOfHero: muzzleOfHero, heroFace: heroFace, clampAim: clampAim, muzzleOfComp: muzzleOfComp, heroArm: heroArm, compShoulder: compShoulder, compArmAngle: function (c) { return picAim(c.aimA || 0); },
                 muzzleOfTail: muzzleOfTail, TAIL: TAIL, segRect: segRect, heroRange: heroRange,

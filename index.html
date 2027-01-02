@@ -84,8 +84,6 @@
   #ui button.big:hover:not(:disabled) { filter: brightness(1.15); }
   #ui button.chip { font-size: 18px; padding: 4px 12px; }
   #ui .title-small button { font-size: 18px; padding: 4px 12px; }
-  #ui .title-small input[type=text] { display: none; font-size: 18px; width: 150px; padding: 3px 8px; }
-  #ui .title-small input[type=text].open { display: block; }
   .tsum { text-align: center; }
   .title-ver { position: absolute; right: 20px; bottom: 12px; font-size: 12px; }
   @keyframes plateDrop { 0% { transform: translateY(-120px); opacity: 0; } 55% { transform: translateY(8px); opacity: 1; } 78% { transform: translateY(-4px); } 100% { transform: translateY(0); } }
@@ -112,7 +110,6 @@
   #ui .title-ov.art .title-small button { height: 36px; box-sizing: border-box; padding: 0 14px; border: 8px solid transparent; border-image: url(assets/title/ui_btn_normal.png) 14 fill stretch; background: none; image-rendering: pixelated; font-family: 'Galmuri9', sans-serif; font-size: 20px; line-height: 20px; color: #f3e6cc; text-shadow: 0 1px 0 #2b1a1a; white-space: nowrap; }
   #ui .title-ov.art .title-small button:hover:not(:disabled), #ui .title-ov.art .title-small button:focus-visible:not(:disabled) { border-image-source: url(assets/title/ui_btn_hover.png); filter: brightness(1.1); background: none; }
   #ui .title-ov.art .title-small button:active:not(:disabled) { border-image-source: url(assets/title/ui_btn_pressed.png); }
-  .title-ov.art .title-small #seedIn { position: absolute; left: 14px; bottom: 42px; width: 136px; }   /* above its button: the row must not push left over the save notes */
   #ui .title-ov.art .title-small button.warn { background: none; color: #ff9c8f; filter: none !important; }
   .title-ov.art .msg { position: absolute; left: 0; right: 0; top: 236px; text-align: center; min-height: 0; font-size: 24px; }
   .title-ov.art .title-help, .title-ov.art .title-ver { text-shadow: 1px 1px 0 #1c1316; color: #efe6d2; }
@@ -306,6 +303,7 @@
   #cheat button.pic.on { background: #6b5a2a; border-color: #ffd36b; }
   #cheat button.main { background: #355c43; border-color: #7fbf91; }
   #cheat button.on { border-color: #ffd36b; background: #4a4430; color: #ffe08a; }
+  #cheat select { display: block; width: 100%; margin-bottom: 4px; font-family: inherit; font-size: 18px; color: #f2efe6; background: #2c3948; border: 2px solid #6a7d94; padding: 5px; }
   #cheatMark { position: absolute; right: 0; top: 0; z-index: 5; display: none; font-size: 12px; line-height: 14px; color: #ff9d8a; background: rgba(60,20,20,.7); padding: 0 4px; white-space: nowrap; pointer-events: none; }
   #cheatHint { position: absolute; right: 12px; bottom: 32px; z-index: 5; display: none; font-size: 14px; color: #7d8b9b; pointer-events: none; }
   /* v0.9c: settings window + first-day guide line */
@@ -338,7 +336,7 @@
   #tagtip .on { color: #7be3b0; }
   #tagtip .off { color: #8b91a5; }
 </style>
-<link rel="stylesheet" href="src/ui.css?v=0.19">
+<link rel="stylesheet" href="src/ui.css?v=0.20">
 </head>
 <body>
 <div id="boot">
@@ -355,33 +353,37 @@
   <div id="tagtip"></div>
 </div>
 <div id="tune"></div>
-<script src="src/data.js?v=0.19"></script>
-<script src="src/core.js?v=0.19"></script>
-<script src="src/mark.js?v=0.19"></script>
-<script src="src/skill.js?v=0.19"></script>
-  <script src="src/pixelfx.js?v=0.19"></script>
-<script src="src/markview.js?v=0.19"></script>
-<script src="src/skillview.js?v=0.19"></script>
-<script src="src/digger.js?v=0.19"></script>
-<script src="src/raidtrain.js?v=0.19"></script>
-<script src="src/battle.js?v=0.19"></script>
-<script src="src/diggerview.js?v=0.19"></script>
-<script src="src/raidtrainview.js?v=0.19"></script>
-<script src="src/cheat.js?v=0.19"></script>
-<script src="src/stage3.js?v=0.19"></script>
-<script src="src/practice.js?v=0.19"></script>
-<script src="src/map-pieces.js?v=0.19"></script><script src="src/routemap.js?v=0.19"></script>
-<script src="src/music.js?v=0.19"></script>
-<script src="src/soundpack.js?v=0.19"></script><script src="src/sound.js?v=0.19"></script>
-<script src="src/touch.js?v=0.19"></script>
-<script type="module" src="src/game.js?v=0.19"></script>
-<script src="src/fx-night.js?v=0.19"></script>
-<script src="src/fx-road.js?v=0.19"></script>
-<script src="src/fx-zone.js?v=0.19"></script>
-<script src="src/fx-people.js?v=0.19"></script>
-<script src="src/radio.js?v=0.19"></script>
-<script src="src/nightnote.js?v=0.19"></script>
-<script src="src/stand-idle.js?v=0.19"></script>
-<script src="src/stand-motion.js?v=0.19"></script>
+<script src="src/data.js?v=0.20"></script>
+<script src="src/kit.js?v=0.20"></script>
+<script src="src/kit-hordea.js?v=0.20"></script><script src="src/kit-puncta.js?v=0.20"></script><script src="src/kit-ignea.js?v=0.20"></script><script src="src/kit-natans.js?v=0.20"></script><script src="src/kit-aparine.js?v=0.20"></script>
+<script src="src/passives.js?v=0.20"></script><script src="src/gear-new.js?v=0.20"></script>
+<script src="src/core.js?v=0.20"></script>
+<script src="src/mark.js?v=0.20"></script>
+<script src="src/skill.js?v=0.20"></script>
+  <script src="src/pixelfx.js?v=0.20"></script>
+<script src="src/markview.js?v=0.20"></script>
+<script src="src/skillview.js?v=0.20"></script>
+<script src="src/digger.js?v=0.20"></script>
+<script src="src/raidtrain.js?v=0.20"></script>
+<script src="src/battle.js?v=0.20"></script>
+<script src="src/diggerview.js?v=0.20"></script>
+<script src="src/raidtrainview.js?v=0.20"></script>
+<script src="src/cheat.js?v=0.20"></script>
+<script src="src/stage3.js?v=0.20"></script>
+<script src="src/practice.js?v=0.20"></script>
+<script src="src/map-pieces.js?v=0.20"></script><script src="src/routemap.js?v=0.20"></script>
+<script src="src/music.js?v=0.20"></script>
+<script src="src/soundpack.js?v=0.20"></script><script src="src/sound.js?v=0.20"></script>
+<script src="src/touch.js?v=0.20"></script>
+<script type="module" src="src/game.js?v=0.20"></script>
+<script src="src/fx-night.js?v=0.20"></script>
+<script src="src/fx-road.js?v=0.20"></script>
+<script src="src/fx-zone.js?v=0.20"></script>
+<script src="src/fx-people.js?v=0.20"></script>
+<script src="src/radio.js?v=0.20"></script>
+<script src="src/nightnote.js?v=0.20"></script>
+<script src="src/stand-idle.js?v=0.20"></script>
+<script src="src/stand-sharp.js?v=0.20"></script>
+<script src="src/stand-motion.js?v=0.20"></script>
 </body>
 </html>

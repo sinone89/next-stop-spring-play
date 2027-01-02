@@ -1,6 +1,8 @@
 (function (root) {
   'use strict';
   const D = (typeof module !== 'undefined' && module.exports) ? require('./data.js') : root.I4DATA;
+  const KIT = (typeof module !== 'undefined' && module.exports) ? require('./kit.js') : root.I4KIT;   // 끼어드는 자리 (kit.js)
+  if (typeof module !== 'undefined' && module.exports) { require('./kit-hordea.js'); require('./kit-puncta.js'); require('./kit-ignea.js'); require('./kit-natans.js'); require('./kit-aparine.js'); require('./passives.js'); require('./gear-new.js'); }
 
   function hashSeed() {
     let h = 2166136261 >>> 0;
@@ -83,10 +85,10 @@
     for (let d = (seg - 1) * D.SEG_DAYS + 1; d <= Math.min(D.DAYS_TOTAL, seg * D.SEG_DAYS); d++) out.push(d);
     return out;
   }
-  function dayKind(day) {
+  function dayKind(day, boxes) {
     day = clampDay(day);
     if (D.BOSS_DAYS[day]) return 'boss';
-    if (D.ELITE_DAYS.indexOf(day) >= 0) return 'elite';
+    if (D.ELITE_DAYS.indexOf(day) >= 0 || (boxMul(boxes).eliteDays || []).indexOf(day) >= 0) return 'elite';
     return 'normal';
   }
   function isNightAfter(day) { return day % D.SEG_DAYS === 0 && day < D.DAYS_TOTAL; }
@@ -286,8 +288,10 @@
     const b = state && state.stBuff && state.stBuff[key];
     return !!b && Array.isArray(b) && day >= b[0] && day <= b[1];
   }
-  function dayHpMul(state) { return boxMul(boxesOf(state)).hp; }
-  function dayCountMul(state, day) { return boxMul(boxesOf(state)).count * (stActive(state, 'mine', day) ? D.STATION.mine.countMul : 1); }
+  function earlyDays(day) { return !!D.TRIP.early && day <= D.TRIP.early[0]; }
+  function earlyOf(day, boxes) { return (earlyDays(day) && boxMul(boxes).early) || null; }
+  function dayHpMul(state, day) { return earlyDays(day || state.day) ? 1 : boxMul(boxesOf(state)).hp; }
+  function dayCountMul(state, day) { return (earlyDays(day || state.day) ? 1 : boxMul(boxesOf(state)).count) * (stActive(state, 'mine', day) ? D.STATION.mine.countMul : 1); }
   function keyDmgMul(state, day) { return (state && state.stBuff && state.stBuff.keyDay === day) ? 1 + D.STATION.signal.keyMul : 1; }
 
   function stationPool(state) {
@@ -349,7 +353,6 @@
       if (i > 0) return card.againPrice;
       return comps.length ? card.price : D.SHOP.firstComp.price;
     }
-    if (card.kind === 'gun' && shopPart(state, card)) return card.price + D.PART_SHOP.priceAdd;
     return card.price;
   }
   function signalAhead(day) { return Math.max(0, Math.min(D.STATION.signal.scoutSegs * D.SEG_DAYS, D.DAYS_TOTAL - day)); }
@@ -401,12 +404,13 @@
   }
   function passedZones(state) { return [1, 6, 11, 16, 21].map(function (d) { return zoneOf(state, d); }); }
   function unlockedTypes(day) { return D.ENEMY_ORDER.filter(function (t) { return (D.UNLOCK[t] || 1) <= day; }); }
-  function tripSec(day, tune) {
+  function tripSec(day, tune, boxes) {
     day = clampDay(day);
     const T = D.TRIP;
     let s = Math.min(T.maxSec, T.baseSec + T.perDay * (day - 1));
-    if (dayKind(day) === 'elite') s += T.eliteExtra;
-    if (T.early && day <= T.early[0]) s *= T.early[1];   // 01-01 the first days are a little shorter, so they are fuller
+    if (dayKind(day, boxes) === 'elite') s += T.eliteExtra;
+    const e = earlyOf(day, boxes);
+    if (earlyDays(day)) s *= e ? e.trip : T.early[1];   // 01-01 the first days are a little shorter, so they are fuller
     const m = tune && typeof tune.tripMul === 'number' && tune.tripMul > 0 ? tune.tripMul : 1;
     return round3(s * m);
   }
@@ -419,32 +423,34 @@
     }
     return k[k.length - 1][1];
   }
-  function countCut(day) {
+  function countCut(day, boxes) {
+    const e = earlyOf(day, boxes);
     let m = 1;
-    for (const k of D.SWARM.countMul || []) if (day >= k[0]) m = k[1];
+    for (const k of (e ? e.cut : D.SWARM.countMul) || []) if (day >= k[0]) m = k[1];
     return m;
   }
-  function dayConfig(day, zone, passed) {
+  function dayConfig(day, zone, passed, boxes) {
     day = clampDay(day);
+    const soon = day > 1 ? boxMul(boxes).soon || 0 : 0;   // hard: newcomers of the region come a day early
     const z = D.ZONES[zone] ? zone : 'home';
     const P = D.DIFF;
     const seg = segOf(day);
     const roster = zoneRoster(z, passed);
-    const types = unlockedTypes(day).filter(function (t) { return roster.indexOf(t) >= 0; });
+    const types = unlockedTypes(day + soon).filter(function (t) { return roster.indexOf(t) >= 0; });
     const add = D.ZONES[z].mixAdd || {};
     const mix = {};
     for (const t of types) {
       const u = D.UNLOCK[t] || 1;
-      const ramp = u <= 1 ? 1 : Math.min(1, (day - u) / Math.max(1, P.rampDays || 1));
+      const ramp = u <= 1 ? 1 : Math.min(1, (day + soon - u) / Math.max(1, P.rampDays || 1));
       mix[t] = round3((D.SWARM.weights[t] || 0) * ramp + (add[t] || 0));
     }
     const boss = D.BOSS_DAYS[day] || null;
     const hpMulTough = round3(1 + P.hpPerDayTough * (day - 1));
     return {
-      day: day, seg: seg, zone: z, kind: dayKind(day), types: types, mix: mix,
-      count: Math.round(baseCount(day) * countCut(day)), toughShare: round3(D.SWARM.toughShareBase + D.SWARM.toughSharePerDay * (day - 1)),
+      day: day, seg: seg, zone: z, kind: dayKind(day, boxes), types: types, mix: mix,
+      soon: soon, count: Math.round(baseCount(day) * countCut(day, boxes)), toughShare: round3((D.SWARM.toughShareBase + D.SWARM.toughSharePerDay * (day - 1)) * (boxMul(boxes).tough || 1)),
       hpMul: hpMulTough, hpMulTough: hpMulTough, hpMulSwarm: round3(1 + P.hpPerDaySwarm * (day - 1)),
-      trip: tripSec(day), elites: D.ELITE.count[day] || 0, boss: boss, waveMul: boss ? D.BOSSES[boss].waveMul : 1,
+      trip: tripSec(day, undefined, boxes), elites: D.ELITE.count[day] || (dayKind(day, boxes) === 'elite' ? 1 : 0), boss: boss, waveMul: boss ? D.BOSSES[boss].waveMul : 1,
     };
   }
   function roleOf(t) { return D.ENEMIES[t].role === 'tough' ? 'tough' : 'swarm'; }
@@ -455,7 +461,8 @@
     const k = (cfg.day - 1) % D.SEG_DAYS, seg = segOf(cfg.day) - 1;
     const visit = (passed || []).slice(0, seg + 1).filter(function (z) { return z === cfg.zone; }).length;
     const table = (visit >= 2 && P.again[cfg.zone]) || P[cfg.zone];
-    const row = table && table[k];
+    const at = visit < 2 && (k === 1 || k === 2) ? k + (cfg.soon || 0) : k;
+    const row = table && table[at];
     if (!row) return null;
     let lead = row.lead || [];
     if (row.zones) {
@@ -471,7 +478,7 @@
     const filler = D.ZONES[cfg.zone].filler;
     const base = can(filler) ? filler : cfg.types.filter(function (t) { return roleOf(t) === 'swarm'; })[0];
     const later = {};
-    if (visit < 2) for (const r of table.slice(k + 1)) if (r.intro) later[r.intro] = true;
+    if (visit < 2) for (const r of table.slice(at + 1)) if (r.intro) later[r.intro] = true;
     const others = cfg.types.filter(function (t) { return lead.indexOf(t) < 0 && side.indexOf(t) < 0 && !later[t]; });
     const most = {};
     for (const t in P.heads) most[t] = Math.round((P.heads[t][0] + P.heads[t][1] * seg) * (lead.indexOf(t) >= 0 ? 1 : 0.5));
@@ -479,16 +486,17 @@
       lead: lead, side: side, base: base, others: others, most: most, visit: Math.max(1, visit),
       mixed: P.mixed.indexOf(cfg.zone) >= 0, plainShare: P.mixed.indexOf(cfg.zone) >= 0 ? P.mixedShare : P.plainShare,
       intro: visit < 2 && row.intro && lead.indexOf(row.intro) >= 0 ? row.intro : null,
-      leadShare: row.leadShare || P.leadShare, sideShare: row.sideShare || P.sideShare, mul: row.mul || 1, surge: row.surge || null,
+      leadShare: row.leadShare || P.leadShare, sideShare: row.sideShare || P.sideShare, mul: row.mul || 1, surge: row.surge || null, tough: row.tough || 1,
+      heavy: row.heavy || null,
     };
   }
 
   function buildDayLayout(runSeed, day, zone, opts) {
     opts = opts || {};
-    const cfg = dayConfig(day, zone, opts.passed);
+    const cfg = dayConfig(day, zone, opts.passed, opts.boxes);
     const W = D.WAVES, Sw = D.SWARM;
     const pos = function (x) { return (typeof x === 'number' && x > 0) ? x : 1; };
-    const sec = tripSec(cfg.day, { tripMul: opts.tripMul });
+    const sec = tripSec(cfg.day, { tripMul: opts.tripMul }, opts.boxes);
     const span = cfg.boss ? sec * D.TRIP.bossStopFrac : sec;     // a boss day's bar stops here: everything must have spawned
     const lastSpawn = Math.max(W.firstSpawn + 2, span - W.endMargin);
     const dp = dayPlanOf(cfg, opts.passed);
@@ -501,13 +509,14 @@
     function fill(n, t) { const a = []; for (let i = 0; i < n; i++) a.push(t); return a; }
     function groupsOf(t, n) { while (n > 0) { const m = Math.min(n, gsize(t)); units.push(fill(m, t)); n -= m; } }
     const partOf = {};   // type -> 'lead' | 'side' (the rest is the plain enemy of the day)
+    let heavyOut = null;   // 01-01 the row's heavy: what one of them stands for today, and its field limit
     if (dp) {
       for (const t of dp.side) if (t !== dp.base) partOf[t] = 'side';   // the same goes for a side role that is the plain enemy
       for (const t of dp.lead) if (t !== dp.base) partOf[t] = 'lead';   // a protagonist that is the plain enemy fills every beat
       const isTough = function (t) { return roleOf(t) === 'tough'; };
       const leadT = dp.lead.filter(isTough), sideT = dp.side.filter(isTough);
       const nTough = leadT.length || sideT.length
-        ? Math.min(Math.round(N * cfg.toughShare * (leadT.length ? 1 : 0.5)), Math.floor(N / 2)) : 0;
+        ? Math.min(Math.round(N * cfg.toughShare * (leadT.length ? 1 : 0.5) * dp.tough), Math.floor(N / 2)) : 0;
       const got = {};
       const shownPart = W.waveShare + (1 - W.waveShare) * W.trickleKeep;   // the beats thin the list: head counts are what is seen
       const room = function (t) { return (dp.most[t] === undefined ? Infinity : Math.round(dp.most[t] / shownPart)) - (got[t] || 0); };
@@ -530,6 +539,13 @@
         one(weightedPick(rng, open.map(function (t) { return [t, cfg.mix[t] || 1]; }))); over--;
       }
       const nSwarm = N - units.length;
+      const H = dp.heavy;
+      if (H && got[H.type]) {
+        const keep = Math.max(1, Math.round(got[H.type] / H.stand));
+        let left = keep;
+        for (let i = units.length - 1; i >= 0; i--) if (units[i][0] === H.type) { if (left > 0) left--; else units.splice(i, 1); }
+        heavyOut = { type: H.type, share: got[H.type] / keep, cap: H.cap, gap: H.gap, hp: H.hp, dmg: H.dmg };
+      }
       let plain = nSwarm;
       const small = function (t, n) { n = Math.max(0, Math.min(plain, n, room(t))); groupsOf(t, n); plain -= n; got[t] = (got[t] || 0) + n; };
       const share = function (types, part) {
@@ -569,8 +585,10 @@
     shuffle(rng, units);
 
     let list = [];
-    let order = 0;
+    let order = 0, unit = 0;
     function place(u, t0, waveIdx) {
+      let fileRow = null;
+      unit++;
       const e0 = D.ENEMIES[u[0]];
       const flockAlt = (u[0] === 'swift') ? lr.range(e0.altMin + 12, e0.altMax - 12) : 0;
       let t = t0;
@@ -586,6 +604,11 @@
           s.hoverX = Math.round(lr.range(e.hoverMin, e.hoverMax));
         } else {
           s.row = Math.min(2, Math.floor(lr() * 3));
+          if (e.file) {   // 01-02 a file: the spawner queues them up by `unit` (battle.js)
+            if (fileRow === null) fileRow = s.row;
+            s.row = e.file.rows ? e.file.rows[k % e.file.rows.length] : fileRow;
+            s.unit = unit;
+          }
         }
         list.push(s);
       });
@@ -777,7 +800,7 @@
     escort(list, rests);
     list.forEach(function (s, i) { s.seq = i; delete s._o; if (s.wave >= 0) waves[s.wave].count++; });
     list.forEach(function (s) { if (s.leader) { s.lead = s.leader.seq; s.leadType = s.leader.type; delete s.leader; } });
-    return { list: list, waves: waves, sec: sec, span: round3(span), count: list.length, rests: rests, endAt: breathe ? round3(lastEnd) : null, beats: plan.beats };
+    return { list: list, waves: waves, sec: sec, span: round3(span), count: list.length, rests: rests, endAt: breathe ? round3(lastEnd) : null, beats: plan.beats, heavy: heavyOut };
   }
   function escort(list, rests) {
     const E = D.ESCORT, taken = new Set();
@@ -806,18 +829,18 @@
       elites: cfg.elites, waveMul: cfg.waveMul, fewerAir: !!(state.dayBuff && state.dayBuff.fewerAir),
       swarmMul: ((tune && typeof tune.swarmMul === 'number' && tune.swarmMul > 0) ? tune.swarmMul : 1) * dayCountMul(state, cfg.day),
       tripMul: tune && tune.tripMul,
-      passed: passedZones(state),
+      passed: passedZones(state), boxes: boxesOf(state),
     };
   }
   function dayLayoutFor(state, day, tune) {
-    const cfg = dayConfig(day, zoneOf(state, day));
+    const cfg = dayConfig(day, zoneOf(state, day), undefined, boxesOf(state));
     return buildDayLayout(state.seed, cfg.day, cfg.zone, layoutOpts(state, cfg, tune));
   }
   function spawnsFor(state, day, tune) { return dayLayoutFor(state, day, tune).list; }
   function daySpawns(state, tune) { return spawnsFor(state, state.day, tune); }
   function dayMarkers(state, tune, day) {
     const lay = dayLayoutFor(state, day || state.day, tune);
-    const cfg = dayConfig(day || state.day, zoneOf(state, day || state.day));
+    const cfg = dayConfig(day || state.day, zoneOf(state, day || state.day), undefined, boxesOf(state));
     return {
       waves: lay.waves.map(function (w) { return round3(w.start / lay.sec); }),
       elites: lay.list.filter(function (s) { return s.elite; }).map(function (s) { return round3(s.t / lay.sec); }),
@@ -839,10 +862,10 @@
     const z = D.ZONES[zone] ? zone : routeCandidates(seed, seg)[0];
     const counts = {};
     let elites = 0, boss = null;
-    const days = segDays(seg), passed = state ? passedZones(state) : null;
+    const days = segDays(seg), passed = state ? passedZones(state) : null, boxes = boxesOf(state);
     for (const d of days) {
-      const cfg = dayConfig(d, z, passed);
-      const list = buildDayEnemies(seed, d, z, { elites: cfg.elites, waveMul: cfg.waveMul, passed: passed });
+      const cfg = dayConfig(d, z, passed, boxes);
+      const list = buildDayEnemies(seed, d, z, { elites: cfg.elites, waveMul: cfg.waveMul, passed: passed, boxes: boxes });
       for (const s of list) { counts[s.type] = (counts[s.type] || 0) + 1; if (s.elite) elites++; }
       if (cfg.boss) boss = cfg.boss;
     }
@@ -859,10 +882,11 @@
     for (const k of D.BUILD_FAC) f[k] = 0;
     return f;
   }
+  function skillLvOf(n) { return clamp(Math.floor(n) || 0, 0, 3); }   // 1 = 2번 스킬 열림, 2 = 1번 강화, 3 = 2번 강화
   function newVillage() {
     return { v: D.SAVE_VERSION, shells: D.VILLAGE_START.shells, fac: emptyFac(), stats: emptyStats(), unlocked: [], runs: 0,
              guns: D.VILLAGE_START.guns.slice(), best: { day: 0, arrivals: 0 }, road: { rank: 0, arrivals: 0 }, last: null, lastHero: D.HERO_DEFAULT,
-             treeDays: 0, delivered: 0, endingSeen: false, seenTalk: [] };   // v0.7 (+ v0.7.7 seenTalk: one-time dialogues already shown)
+             skillLv: {}, bundles: [], freeBundle: 0, freeGiven: false, treeDays: 0, delivered: 0, endingSeen: false, seenTalk: [] };   // v0.7 (+ v0.7.7 seenTalk: one-time dialogues already shown)
   }
   function buildCost(village, facId) {
     const f = D.FACILITIES[facId];
@@ -914,7 +938,9 @@
     if (!village) return false;
     const stats = cleanStats(village.stats);
     return (village.runs || 0) > 0 || (village.shells || 0) > 0 || (village.unlocked || []).length > 0 ||
-      D.STATS.order.some(function (id) { return stats[id] > 0; }) || D.BUILD_FAC.some(function (id) { return ((village.fac || {})[id] || 0) > 0; });
+      D.STATS.order.some(function (id) { return stats[id] > 0; }) || D.BUILD_FAC.some(function (id) { return ((village.fac || {})[id] || 0) > 0; }) ||
+      D.HERO_ORDER.some(function (id) { return skillLvOf((village.skillLv || {})[id]) > 0; }) ||
+      (village.bundles || []).length > 0;
   }
   function heroOpen(village, id) {
     if (id === D.HERO_DEFAULT) return true;
@@ -928,8 +954,7 @@
   }
   function crewOf(state) { return state.crew || ['sniper', 'gunner']; }   // a v0.8b run save had these two
   function heroPrice(village) {
-    const n = D.HERO_PAID.filter(function (h) { return heroOpen(village, h); }).length;
-    return n < D.HERO_PRICES.length ? D.HERO_PRICES[n] : null;
+    return D.HERO_PAID.some(function (h) { return !heroOpen(village, h); }) ? D.HERO_PRICE : null;
   }
   function unlockHero(village, id) {
     if (D.HERO_PAID.indexOf(id) < 0) return { ok: false, reason: 'unknown' };
@@ -940,6 +965,33 @@
     village.unlocked = (village.unlocked || []).concat([id]);
     return { ok: true, cost: cost };
   }
+  function buySkill(village, id) {
+    if (!D.HEROES[id]) return { ok: false, reason: 'unknown' };
+    if (!heroOpen(village, id)) return { ok: false, reason: 'shut' };
+    const lv = skillLvOf((village.skillLv || {})[id]);
+    if (lv >= 3) return { ok: false, reason: 'maxed' };
+    if (village.shells < D.SKILL_PRICE) return { ok: false, reason: 'noShells', cost: D.SKILL_PRICE };
+    village.shells -= D.SKILL_PRICE;
+    village.skillLv = Object.assign({}, village.skillLv);
+    village.skillLv[id] = lv + 1;
+    return { ok: true, level: lv + 1, cost: D.SKILL_PRICE };
+  }
+
+  function bundleOf(id) {
+    return D.BUNDLE_ORDER.filter(function (k) { return D.BUNDLES[k].passives.indexOf(id) >= 0 || D.BUNDLES[k].gears.indexOf(id) >= 0; })[0] || null;
+  }
+  function inStock(state, id) { const k = bundleOf(id); return !k || (state.bundles || []).indexOf(k) >= 0; }
+  function buyBundle(village, id) {
+    if (!D.BUNDLES[id]) return { ok: false, reason: 'unknown' };
+    const have = village.bundles || [];
+    if (have.indexOf(id) >= 0) return { ok: false, reason: 'open' };
+    const cost = village.freeBundle > 0 ? 0 : D.BUNDLE_PRICE;
+    if (village.shells < cost) return { ok: false, reason: 'noShells', cost: cost };
+    village.shells -= cost;
+    if (!cost) village.freeBundle--;
+    village.bundles = have.concat([id]);
+    return { ok: true, cost: cost };
+  }
 
   function startScrap(fac, who) {
     return (fac && fac.farm >= 1 ? D.FACILITIES.farm.startMoney : 0) + (who && who.gun === 'pistol' ? D.HERO_START_SCRAP : 0);
@@ -948,7 +1000,6 @@
     start = start || {};
     const heroId = D.HEROES[start.hero] ? start.hero : D.HERO_DEFAULT;
     const who = D.HEROES[heroId];
-    const pistol = who.gun === 'pistol';
     const fac = emptyFac();
     if (village && village.fac) for (const k of D.BUILD_FAC) fac[k] = village.fac[k] || 0;
     const zones = [];
@@ -961,7 +1012,7 @@
       day: 1,
       money: D.ECON.startMoney + startScrap(fac, who),
       wall: { bonus: 0, hp: 0 },
-      hero: { guns: [who.gun], gun: who.gun, mods: baseMods(), lv: 1, life: pistol ? 0 : (who.trait.gunDays || D.GUN_LIFE.days), pistolLv: 1 },
+      hero: { guns: [who.gun], gun: who.gun, mods: baseMods(), up: 0 },   // up: see 'the held gun' below
       comps: [],
       equip: [{ id: who.card, lv: 1, paid: 0 }],
       slotCount: D.EQUIP.slotStart,
@@ -987,6 +1038,8 @@
                 daysWon: 0, battleSec: [], playSec: 0 },
     };
     s.hero.stats = cleanStats(village && village.stats);
+    s.hero.skillLv = skillLvOf(village && village.skillLv && village.skillLv[heroId]);
+    s.bundles = ((village && village.bundles) || []).slice();
     if (fac.fire >= 2 && s.crew.indexOf(start.comp) >= 0) s.comps = [{ type: start.comp, level: 1 }];
     s.wall.hp = wallMax(s, tune);
     return bindRun(s);
@@ -1002,25 +1055,24 @@
   function heroGun(state, tune, gunId) {
     const id = gunId || state.hero.gun;
     const g = D.GUNS[id];
-    const lv = id === 'pistol' ? (state.hero.pistolLv || 1) : (id === state.hero.gun ? (state.hero.lv || 1) : 1);
-    const lvMul = D.GUN_LIFE.levelMul[clamp(lv, 1, D.GUN_LIFE.levelMax) - 1];
     const m = Object.assign(baseMods(), state.hero.mods);
-    const sm = supportMods(state);   // gun parts count even with no equipment
+    const sm = supportMods(state);   // passives count even with no equipment
     const tn = tuneOf(tune);
     const sleepCut = (state.segBuff && state.segBuff.reloadMul) || 0;
     const quickCut = hasCharm(state, 'quickHands') ? D.CHARMS.quickHands.reloadCut : 0;
     const st = state.hero.stats;   // v0.8b: vault stats (the driven person only)
     const mag = Math.ceil(g.mag * (1 + m.magMul + sm.magMul) - 1e-9);
-    return Object.assign({}, g, {
+    const dmgK = (1 + m.dmgMul + sm.dmgMul) * tn.bulletDmgMul * statMul(st, 'dmg');
+    return KIT.gunStats(Object.assign({}, g, {
       id: id,
-      lv: lv,
-      dmg: g.dmg * lvMul * (1 + m.dmgMul + sm.dmgMul) * tn.bulletDmgMul * statMul(st, 'dmg'),
+      dmg: g.dmg * dmgK,
+      skillDmg: (g.skillDmg || g.dmg) * dmgK,   // what the skills are reckoned from (a slow heavy gun would multiply them)
       interval: g.interval / (1 + m.rateMul) * tn.fireIntervalMul / statMul(st, 'rate'),
       mag: statLv(st, 'mag') ? Math.max(1, Math.round(mag * statMul(st, 'mag') + 1e-9)) : mag,
-      reload: Math.max(g.reload * D.GUN_LIFE.reloadFloor, g.reload / (1 + m.reloadMul + sm.reloadMul) * Math.max(0.3, 1 - sleepCut) * (1 - quickCut) * statReloadMul(st)),
+      reload: Math.max(g.reload * D.RELOAD_FLOOR, g.reload / (1 + m.reloadMul + sm.reloadMul) * Math.max(0.3, 1 - sleepCut) * (1 - quickCut) * statReloadMul(st)),
       pierce: g.pierce + (m.pierceAdd || 0) + sm.pierceAdd + (statBonus(st, 'dmg') ? D.STATS.bonus.pierce : 0),
       crit: sm.crit, critMul: sm.critMul,
-    });
+    }), state);
   }
   function companionStats(type, level) {
     const c = D.COMPANIONS[type];
@@ -1037,69 +1089,24 @@
     return chargeCut(lv) * (c && c.chargeK != null ? c.chargeK : 1);
   }
 
-  function gunDays(state) {
-    const who = state && D.HEROES[state.heroId || D.HERO_DEFAULT];
-    return (who && who.trait.gunDays) || D.GUN_LIFE.days;
-  }
-  function gunInfo(state) {
-    const h = state.hero, pistol = h.gun === 'pistol';
-    return { id: h.gun, lv: pistol ? (h.pistolLv || 1) : (h.lv || 1), life: pistol ? null : h.life, max: pistol ? null : gunDays(state) };
-  }
+  function gunInfo(state) { return { id: state.hero.gun }; }
   function takeGun(state, id) {
     const h = state.hero;
-    h.gun = id; h.guns = [id];
-    delete h.part;   // v0.10: a gun part goes with its gun
-    h.lv = id === 'pistol' ? (h.pistolLv || 1) : 1;
-    h.life = id === 'pistol' ? 0 : gunDays(state);
+    h.gun = id; h.guns = [id]; h.up = 0;
   }
-  function wearGun(state) {
-    const h = state.hero;
-    if (!h || h.gun === 'pistol' || !D.GUNS[h.gun]) return null;
-    h.life = Math.max(0, (h.life || 0) - 1);
-    if (h.life > 0) return null;
-    const broke = h.gun;
-    takeGun(state, 'pistol');
-    return broke;
-  }
-  function gunLevelUp(state) {
-    const h = state.hero;
-    const lv = Math.min(D.GUN_LIFE.levelMax, gunInfo(state).lv + 1);
-    h.lv = lv;
-    if (h.gun === 'pistol') h.pistolLv = lv;
-  }
-  function gunBuyMode(state, card) {
-    if (state.hero.gun !== card.gun) return 'gunSwap';
-    const g = gunInfo(state), part = shopPart(state, card);
-    return (g.lv < D.GUN_LIFE.levelMax || g.life < g.max || (part && part !== state.hero.part)) ? 'gunUp' : 'maxed';
-  }
-  function shopPart(state, card) {
-    const p = state.shop && state.shop.parts && state.shop.parts[card.id];
-    return p && D.PARTS[p] ? p : null;
-  }
-
-  function gunWant(state, card, tag, taste) {
-    const g = gunInfo(state), mode = gunBuyMode(state, card);
-    if (mode === 'maxed') return 0;
-    const eq = taste === 'equip', pref = (card.tags || []).indexOf(tag) >= 0 ? 1 : 0;
-    const low = g.life !== null && g.life <= D.GUN_LIFE.lowLife;
-    if (g.id === 'pistol') return (eq ? 70 : 200) + pref;
-    if (mode === 'gunUp') return low ? (eq ? 65 : 190) : g.lv < D.GUN_LIFE.levelMax ? (eq ? 4 : 40) : 0;
-    return low ? (eq ? 55 : 150) + pref : 0;
-  }
-
   function cardById(id) {
     for (const c of D.CARDS) if (c.id === id) return c;
     return null;
   }
 
   function cardEligible(state, card, tune) {
+    if (!inStock(state, card.id)) return false;
     if (card.needFac) for (const k in card.needFac) if (((state.fac && state.fac[k]) || 0) < card.needFac[k]) return false;
     if (card.kind === 'companion') {
       const c = state.comps.find(function (x) { return x.type === card.comp; });
       if (c) return c.level < D.COMPANION_MAX_LEVEL;
       return state.comps.length < D.COMPANION_MAX && crewOf(state).indexOf(card.comp) >= 0;   // both seats taken: only those two
     }
-    if (card.kind === 'gun') return gunBuyMode(state, card) !== 'maxed';
     if (card.kind === 'attack' || card.kind === 'support') {   // equipment: a level-3 card in a slot is never offered again
       const e = slotOf(state, card.id);
       return !e || e.lv < D.EQUIP.levelMax;
@@ -1125,8 +1132,6 @@
       return D.CARDS.filter(function (c) { return filter(c) && picks.indexOf(c.id) < 0 && cardEligible(state, c, tune); });
     }
     function any(list) { return list.length ? list[Math.floor(rng() * list.length)].id : null; }
-    const g = gunInfo(state);
-    if (n > 1 && (g.life === null || g.life <= D.GUN_LIFE.lowLife)) picks[1] = any(open(function (c) { return c.kind === 'gun'; }));
     const compDays = D.SHOP.companionDays[state.comps.length];
     if (n > 2 && compDays && compDays.indexOf(state.day) >= 0) {
       const comps = open(function (c) { return c.kind === 'companion'; });
@@ -1135,9 +1140,7 @@
     }
     for (let i = 0; i < n; i++) {
       if (picks[i]) continue;
-      if (rng() < D.GUN_LIFE.shopRate) picks[i] = any(open(function (c) { return c.kind === 'gun'; }));
-      if (picks[i]) continue;
-      const pool = open(function (c) { return c.kind !== 'gun'; });
+      const pool = open(function () { return true; });
       if (!pool.length) continue;
       const rar = D.RARITY_ORDER
         .filter(function (r) { return pool.some(function (c) { return c.rarity === r; }); })
@@ -1145,21 +1148,29 @@
       const r = weightedPick(rng, rar);
       picks[i] = any(pool.filter(function (c) { return c.rarity === r; }));
     }
-    if (state.shop) {
-      state.shop.parts = {};
-      for (const id of picks) {
-        const c = id && cardById(id);
-        if (!c || c.kind !== 'gun' || state.day < D.PART_SHOP.fromDay) continue;
-        const pool = D.PART_POOL[c.gun];
-        if (rng() < D.PART_SHOP.rate) state.shop.parts[id] = pool[Math.floor(rng() * pool.length)];
-      }
-    }
     return picks.filter(Boolean);
   }
   function openShop(state, tune) {
     state.shop = { cards: [], rerolls: 0, bought: false };
     state.shop.cards = drawShop(state, tune);
+    state.shop.passive = drawShopPassive(state);
     return state.shop;
+  }
+  function drawShopPassive(state) {
+    const pool = D.CHARM_ORDER.filter(function (id) { return !hasCharm(state, id) && inStock(state, id); });
+    return pool.length ? shuffle(makeRng(hashSeed(state.seed, 'shopPassive', state.day)), pool)[0] : null;
+  }
+  function buyPassive(state, tune) {
+    const s = state.shop;
+    if (!s || !s.passive) return { ok: false, reason: 'notOffered' };
+    if (s.passiveSold || hasCharm(state, s.passive)) return { ok: false, reason: 'bought' };
+    if (state.money < D.SHOP.passivePrice) return { ok: false, reason: 'noMoney' };
+    state.money -= D.SHOP.passivePrice;
+    giveCharm(state, s.passive, tune);
+    s.passiveSold = true;
+    s.sold = s.sold || (s.bought ? s.cards.slice() : []);   // ought with no list means every card is taken
+    s.bought = true;
+    return { ok: true, cost: D.SHOP.passivePrice, charm: s.passive };
   }
   function rerollCost(state) {
     const n = state.shop ? state.shop.rerolls : 0;
@@ -1242,12 +1253,7 @@
       return { ok: false, reason: 'noMoney' };
     }
 
-    if (card.kind === 'gun') {
-      const part = shopPart(state, card);
-      if (mode === 'gunUp') { gunLevelUp(state); state.hero.life = gunDays(state); }
-      else { removed = state.hero.gun; takeGun(state, card.gun); }
-      if (part) state.hero.part = part;
-    } else if (card.kind === 'companion') {
+    if (card.kind === 'companion') {
       if (mode === 'replace') { removed = state.comps[idx].type; state.comps[idx] = { type: card.comp, level: 1 }; }
       else if (mode === 'levelUp') {
         const c = state.comps.find(function (x) { return x.type === card.comp; });
@@ -1268,14 +1274,12 @@
     shop.sold = (shop.sold || []).concat(cardId);
     shop.bought = true;
     const out = { ok: true, mode: mode, card: card };
-    if (mode === 'gunSwap') out.removed = removed;   // the gun that is gone (no refund)
     if (mode === 'replace') { out.refund = refund; out.removed = removed; }   // removed = card id (equipment) or companion type
     return out;
   }
   function buyReplace(state, cardId, slotIndex, tune) { return buyCard(state, cardId, tune, { replaceIndex: slotIndex }); }
   function buyMode(state, card) {
     if (card.kind === 'companion') return companionBuyMode(state, card);
-    if (card.kind === 'gun') return gunBuyMode(state, card);
     const e = slotOf(state, card.id);
     if (e) return e.lv < D.EQUIP.levelMax ? 'levelUp' : 'maxed';
     return state.equip.length < state.slotCount ? 'equip' : 'replace';
@@ -1338,8 +1342,7 @@
       m.crit += eff.crit || 0; if (eff.critMul) m.critMul = Math.max(m.critMul, eff.critMul);
       m.regen += eff.regen || 0; m.fenceRegen += eff.fenceRegen || 0;
     };
-    const part = state.hero && D.PARTS[state.hero.part];
-    if (part) add(part.eff);
+    for (const id of state.charms || []) { const c = D.CHARMS[id]; if (c && c.eff) add(c.eff); }
     for (const e of (state.equip || [])) {
       const card = cardById(e.id);
       if (card && card.kind === 'support') add(equipEffect(card, e.lv).eff);
@@ -1409,11 +1412,18 @@
   }
 
   function killValueOf(type) { return roleOf(type) === 'swarm' ? D.ECON.killValue.swarm : D.ECON.killValue.tough; }
+  function fightScrap(state, b) {
+    let all = b.spawnedValue;
+    for (let i = b.spawnIdx; i < b.total; i++) if (!b.pulled[i]) all += killValueOf(b.spawns[i].type) * (b.heavy && b.spawns[i].type === b.heavy.type ? b.heavy.share : 1);
+    let n = all > 0 ? Math.round(D.ECON.killShareMax * Math.max(0, Math.min(1, b.killedValue / all))) : 0;
+    if (hasCharm(state, 'pearlKill')) n += Math.min(D.CHARMS.pearlKill.cap, Math.floor(b.kills / D.CHARMS.pearlKill.every));
+    return n;
+  }
   function settleDay(state, result, tune) {
     const lines = [];
     const rec = state.record;
     const day = state.day;
-    const kind = dayKind(day);
+    const kind = dayKind(day, boxesOf(state));
     let gained = 0;
     function add(line) { lines.push(line); gained += line.amount; }
     let killCount = 0, countedValue = 0;
@@ -1460,6 +1470,9 @@
 
     const max = wallMax(state, tune);
     let hp = Math.max(0, Math.min(max, Math.round(result.wallHpEnd)));
+    const hpEnd = hp;
+    hp = KIT.mend(state, tune, hp, max);   // 정차할 때, 돈 받는 수리 전에 (패시브)
+    if (hp > hpEnd) lines.push({ key: 'settle.patchKit', amount: 0, healed: hp - hpEnd });   // 값 없이 고쳐진 몫도 정산에 보인다
     const missing = max - hp;
     const hpPer = repairHpPerCoin(state);
     const need = Math.ceil(missing / hpPer);
@@ -1470,6 +1483,7 @@
     hp += healed;
     if (missing > 0) lines.push({ key: 'settle.repair', amount: -pay, missing: missing, healed: healed, short: pay < Math.min(need, cap) });
     state.wall.hp = hp;
+    KIT.stop(state, tune);   // 정차할 때 (패시브)
 
     let slotGain = 0;
     if (D.EQUIP.slotAddDays.indexOf(day) >= 0 && state.slotCount < D.EQUIP.slotMax) { state.slotCount += 1; slotGain = 1; }
@@ -1484,15 +1498,13 @@
     }
     state.dayBuff = { fewerAir: false };
     if (state.supply) state.supply.on = {};   // the loaded supplies were for this fight
-    const gunBroke = wearGun(state);
-    if (gunBroke) lines.push({ key: 'settle.gunBroke', gun: gunBroke, amount: 0 });
-    return { lines: lines, gained: gained, paid: pay, damage: damage, money: state.money, gunBroke: gunBroke,
+    return { lines: lines, gained: gained, paid: pay, damage: damage, money: state.money,
              slotGain: slotGain, slotCount: state.slotCount };
   }
 
   function afterSettle(state) {
     if (state.day >= D.DAYS_TOTAL) return 'final';
-    return dayKind(state.day) === 'normal' ? 'shop' : 'charm';
+    return dayKind(state.day, boxesOf(state)) === 'normal' ? 'shop' : 'charm';
   }
   function afterCharm(state) { return isNightAfter(state.day) ? 'night' : 'shop'; }
   function afterLose() { return 'final'; }
@@ -1522,7 +1534,7 @@
   }
 
   function drawCharms(state) {
-    const pool = D.CHARM_ORDER.filter(function (id) { return !hasCharm(state, id); });
+    const pool = D.CHARM_ORDER.filter(function (id) { return !hasCharm(state, id) && inStock(state, id); });
     const rng = makeRng(hashSeed(state.seed, 'charm', state.day));
     return shuffle(rng, pool).slice(0, D.CHARM_PICKS);
   }
@@ -1539,6 +1551,40 @@
     if (drawCharms(state).indexOf(id) < 0) return { ok: false, reason: 'notOffered' };
     giveCharm(state, id, tune);
     return { ok: true, charm: id };
+  }
+
+  function swapOffer(state) {
+    const seg = state.night ? state.night.seg : segOf(state.day);
+    return shuffle(makeRng(hashSeed(state.seed, 'swap', seg)), D.CHARM_ORDER.slice())
+      .filter(function (id) { return !hasCharm(state, id) && inStock(state, id); }).slice(0, D.CHARM_PICKS);
+  }
+  function dropCharm(state, id, tune) {
+    state.charms.splice(state.charms.indexOf(id), 1);
+    if (id === 'thickWall') {
+      state.wall.bonus -= D.CHARMS.thickWall.maxAdd;
+      state.wall.hp = Math.min(wallMax(state, tune), state.wall.hp);
+    }
+  }
+
+  function lootKind(state) {
+    const K = KIT.guns[state.hero.gun];
+    if (state.day === D.LOOT.gunDay && KIT.gunsOf(state.heroId || D.HERO_DEFAULT).length) return 'gun';
+    if (state.day === D.LOOT.upDay && K && K.ups && !state.hero.up) return 'up';
+    return 'passive';
+  }
+  function drawLoot(state) {
+    const kind = lootKind(state);
+    if (kind === 'gun') return KIT.gunsOf(state.heroId || D.HERO_DEFAULT).slice();
+    if (kind === 'up') return ['up1', 'up2'];
+    return drawCharms(state);
+  }
+  function pickLoot(state, id, tune) {
+    const kind = lootKind(state);
+    if (kind === 'passive') return pickCharm(state, id, tune);
+    if (drawLoot(state).indexOf(id) < 0) return { ok: false, reason: 'notOffered' };
+    if (kind === 'gun') takeGun(state, id);
+    else state.hero.up = id === 'up2' ? 2 : 1;
+    return { ok: true, kind: kind, id: id };
   }
 
   function facBuilt(state, facId) {
@@ -1577,6 +1623,7 @@
         else if (!free && n.lanterns <= 0) reason = 'noLanterns';
         else if (f === 'sail' && a === 'heal' && state.wall.hp >= wallMax(state, tune)) reason = 'fullHp';
         else if (f === 'fire' && !state.comps.some(function (c) { return c.level < D.COMPANION_MAX_LEVEL; })) reason = 'noComp';
+        else if (f === 'workshop' && !state.charms.length) reason = 'noPassive';
         out.push({ fac: f, act: a, free: free, enabled: !reason, reason: reason });
       }
     }
@@ -1609,15 +1656,11 @@
       state.segBuff.equipCut = D.EQUIP.fuelCut;   // 'fuel': equipment intervals -15% for the next segment
       out.cut = D.EQUIP.fuelCut;
     } else if (facId === 'workshop') {
-      if (!act.opts[arg]) return { ok: false, reason: 'badArg' };
-      const g = gunInfo(state);
-      if (arg === 'life') {
-        if (g.life === null || g.life >= g.max) return { ok: false, reason: 'ineligible' };
-        state.hero.life = g.max;
-      } else {
-        if (g.lv >= D.GUN_LIFE.levelMax) return { ok: false, reason: 'ineligible' };
-        gunLevelUp(state);
-      }
+      const p = String(arg || '').split(',');
+      if (!hasCharm(state, p[0]) || swapOffer(state).indexOf(p[1]) < 0) return { ok: false, reason: 'badArg' };
+      dropCharm(state, p[0], tune);
+      giveCharm(state, p[1], tune);
+      out.give = p[0]; out.take = p[1];
     } else if (facId === 'yard') {   // 충전칸: the driven person's skill comes back sooner until the next station
       state.segBuff.skillCut = chargeCut(lv);
       out.cut = state.segBuff.skillCut;
@@ -1657,7 +1700,7 @@
       } else {
         for (let i = 1; i < state.equip.length; i++) if (state.equip[i].paid < state.equip[idx].paid) idx = i;
       }
-      const pool = D.CHARM_ORDER.filter(function (id) { return !hasCharm(state, id); });
+      const pool = D.CHARM_ORDER.filter(function (id) { return !hasCharm(state, id) && inStock(state, id); });
       if (!pool.length) return { ok: false, reason: 'noCharm' };
       const charm = pool[hashSeed(state.seed, 'guestCharm', n.seg) % pool.length];
       const removed = state.equip.splice(idx, 1)[0];   // no refund
@@ -1708,10 +1751,10 @@
     for (const t of (rec.battleSec || [])) battleSec += t;
     let shells = starShells(o);
     const boxes = boxesOf(state);
-    const tokMul = arrived ? boxMul(boxes).token : 1;
+    const tokMul = boxMul(boxes).token;
     if (tokMul !== 1) {
       const total = Math.round(shells * tokMul);
-      lines.push({ key: 'final.boxes', n: boxes, shells: total - shells });
+      lines.push({ key: 'final.boxes', n: boxes, mul: tokMul, shells: total - shells });
       shells = total;
     }
     return { outcome: arrived ? 'arrive' : 'lose', lines: lines, shells: shells, kills: rec.kills || 0, boxes: boxes,
@@ -1751,6 +1794,7 @@
       village.best.day = Math.max(village.best.day || 0, fin.daysWon);
       if (fin.outcome === 'arrive') { village.best.arrivals = (village.best.arrivals || 0) + 1; village.road.arrivals++; }
     }
+    if (!state.cheat && state.record.midBoss && !village.freeGiven) { village.freeGiven = true; village.freeBundle = 1; }
     const before = Math.max(0, Math.min(D.TREE.max, Math.floor(village.treeDays || 0)));
     let after = before;
     if (fin.outcome === 'arrive') {
@@ -1810,9 +1854,12 @@
     if (!s.stBuff || typeof s.stBuff !== 'object') s.stBuff = {};
     if (!s.stationOver || typeof s.stationOver !== 'object') s.stationOver = {};
     if (Array.isArray(s.comps)) s.comps.forEach(function (c) { if (c && !(c.level >= 1)) c.level = 1; });
-    if (!(s.hero.lv >= 1)) s.hero.lv = 1;
-    if (!(s.hero.pistolLv >= 1)) s.hero.pistolLv = 1;
-    if (s.hero.gun !== 'pistol' && !(s.hero.life >= 1)) s.hero.life = gunDays(s);
+    delete s.hero.lv; delete s.hero.pistolLv; delete s.hero.life; delete s.hero.part;   // gun parts are passives now
+    s.charms = (Array.isArray(s.charms) ? s.charms : []).filter(function (id) { return !!D.CHARMS[id]; });
+    if (!(s.hero.up === 1 || s.hero.up === 2)) s.hero.up = 0;
+    s.hero.skillLv = skillLvOf(s.hero.skillLv);
+    s.bundles = (Array.isArray(s.bundles) ? s.bundles : []).filter(function (k) { return !!D.BUNDLES[k]; });
+    if (s.shop && Array.isArray(s.shop.cards)) { s.shop.cards = s.shop.cards.filter(cardById); delete s.shop.parts; }
     const sb = s.segBuff;
     if (sb && Array.isArray(sb.yard)) {
       if (sb.yard.some(function (k) { return k; })) sb.skillCut = chargeCut((s.fac && s.fac.yard) || 1);
@@ -1877,6 +1924,10 @@
       const out = newVillage();
       out.shells = v.shells + rangeRefund(v);
       out.stats = cleanStats(v.stats);
+      for (const h in D.HEROES) if (v.skillLv && skillLvOf(v.skillLv[h])) out.skillLv[h] = skillLvOf(v.skillLv[h]);
+      if (Array.isArray(v.bundles)) out.bundles = D.BUNDLE_ORDER.filter(function (k) { return v.bundles.indexOf(k) >= 0; });
+      out.freeBundle = v.freeBundle === 1 ? 1 : 0;
+      out.freeGiven = !!v.freeGiven;
       if (Array.isArray(v.unlocked)) out.unlocked = ['puncta'].concat(D.HERO_PAID).filter(function (h) { return v.unlocked.indexOf(h) >= 0; });
       if (D.HEROES[v.lastHero]) out.lastHero = v.lastHero;
       for (const k of D.BUILD_FAC) out.fac[k] = clamp(Math.floor(v.fac[k] || 0), 0, D.FAC_MAX_LEVEL);
@@ -2005,7 +2056,6 @@
     if (!list) return null;
     const own = (state.equip || []).map(function (e) { return e.id; });
     for (const m of (state.comps || [])) own.push(m.type);
-    if (state.hero) own.push('gun_' + state.hero.gun);
     for (const id of list) if (own.indexOf(id) < 0) return id;
     return null;
   }
@@ -2035,6 +2085,7 @@
     return { dx: e.slamK > 0 ? Math.round(dx + (e.slamDx - dx) * e.slamK) : dx, dy: dy };
   }
   function hpBarOn(e, sinceHit) { return e.hp < e.maxHp && e.hp > 0 && !e.dead && (!!e.elite || sinceHit < D.FEEL.hpBarSec); }
+  function curlFrame(c, left) { return c.sec - left < c.in ? 0 : left <= c.out ? 2 : 1; }
 
   const SAND_A = 0.22, SAND_LEAD = 90, SAND_TAIL = 150;
   function sandCover(x, x0) { return SAND_A * Math.max(0, Math.min(1, (x - (x0 - SAND_LEAD)) / (SAND_LEAD + SAND_TAIL))); }
@@ -2092,17 +2143,16 @@ function whirl(b) {
       if (near.length + 1 >= cfg.group) {
         for (let i = 0; i < near.length; i++) { q.v += near[i].v; q.crit = q.crit || near[i].crit; q.x += near[i].x; q.y = Math.min(q.y, near[i].y); list.splice(list.indexOf(near[i]), 1); }
         q.x = q.x / (near.length + 1);
-        q.id = null; q.big = true; q.group = true;
-        list.push(q);
-        return q;
+        q.id = null; q.big = true; q.group = true;   // 01-01: then moved off the others below, like any number
       }
     }
     if (cfg.nearX) {
       const x0 = q.x, y0 = q.y;
       const wide = function (o) { return String(o.v).length * (o.group ? cfg.huge : o.big ? cfg.big : cfg.size) * 0.62; };   // wide numbers need more room
+      const row = function (o) { return o.group ? cfg.nearY * cfg.huge / cfg.big : cfg.nearY; };   // a huge number is taller
       for (let k = 0; k < cfg.spots.length; k++) {
-        q.x = x0 + cfg.spots[k][0] * cfg.nearX; q.y = y0 + cfg.spots[k][1] * cfg.nearY;
-        if (!list.some(function (o) { return Math.abs(o.x - q.x) < Math.max(cfg.nearX, (wide(o) + wide(q)) / 2 + 2) && Math.abs(o.y - q.y) < cfg.nearY; })) break;
+        q.x = x0 + cfg.spots[k][0] * cfg.nearX; q.y = y0 + cfg.spots[k][1] * row(q);
+        if (!list.some(function (o) { return Math.abs(o.x - q.x) < Math.max(cfg.nearX, (wide(o) + wide(q)) / 2 + 2) && Math.abs(o.y - q.y) < Math.max(row(o), row(q)); })) break;
       }
     }
     list.push(q);
@@ -2126,20 +2176,20 @@ function whirl(b) {
     rarityOdds: rarityOdds, companionBuyMode: companionBuyMode, buyCard: buyCard,
     validRun: validRun, shopBuy: buyCard, buyReplace: buyReplace, buyMode: buyMode, repair: repair, slotOf: slotOf, refundOf: refundOf,
     slotCountFor: slotCountFor, equipEffect: equipEffect, equipIntervalMul: equipIntervalMul, equipStats: equipStats,
-    pairOn: pairOn, shopPart: shopPart, supportMods: supportMods, gearLayout: gearLayout, gearPictureDx: gearPictureDx,
-    judgeDay: judgeDay, settleDay: settleDay, afterSettle: afterSettle, afterCharm: afterCharm, afterLose: afterLose,
-    pushDmgNum: pushDmgNum, crowdOffset: crowdOffset, hpBarOn: hpBarOn, wreckSpot: wreckSpot, knockOf: knockOf, sandCover: sandCover, dimAt: dimAt, fanAt: fanAt, gustAt: gustAt, windPush: windPush, whirlAt: whirlAt, whirl: whirl, SAND_A: SAND_A, SAND_LEAD: SAND_LEAD, SAND_TAIL: SAND_TAIL,
+    pairOn: pairOn, supportMods: supportMods, gearLayout: gearLayout, gearPictureDx: gearPictureDx,
+    judgeDay: judgeDay, settleDay: settleDay, fightScrap: fightScrap, afterSettle: afterSettle, afterCharm: afterCharm, afterLose: afterLose,
+    pushDmgNum: pushDmgNum, crowdOffset: crowdOffset, hpBarOn: hpBarOn, curlFrame: curlFrame, wreckSpot: wreckSpot, knockOf: knockOf, sandCover: sandCover, dimAt: dimAt, fanAt: fanAt, gustAt: gustAt, windPush: windPush, whirlAt: whirlAt, whirl: whirl, SAND_A: SAND_A, SAND_LEAD: SAND_LEAD, SAND_TAIL: SAND_TAIL,
     isFinalDay: isFinalDay, advanceDay: advanceDay, jumpToDay: jumpToDay,
     daySnapshot: daySnapshot, retryDay: retryDay,
-    drawCharms: drawCharms, pickCharm: pickCharm,
+    drawCharms: drawCharms, pickCharm: pickCharm, swapOffer: swapOffer, buyPassive: buyPassive, lootKind: lootKind, drawLoot: drawLoot, pickLoot: pickLoot,
     enterNight: enterNight, nightActions: nightActions, nightAct: nightAct, guestFor: guestFor, guestAct: guestAct, merchantLoss: merchantLoss, departNight: departNight,
     treeDaysOf: treeDaysOf, boxesOf: boxesOf, boxMul: boxMul, maxBoxes: maxBoxes,
-    hubOpen: hubOpen, heroOpen: heroOpen, heroPickable: heroPickable, heroPrice: heroPrice, unlockHero: unlockHero, crewFor: crewFor,
+    hubOpen: hubOpen, heroOpen: heroOpen, heroPickable: heroPickable, heroPrice: heroPrice, unlockHero: unlockHero, buySkill: buySkill, buyBundle: buyBundle, bundleOf: bundleOf, crewFor: crewFor,
     nextUnlock: nextUnlock, unlocksBetween: unlocksBetween, inTreeRoad: inTreeRoad, stActive: stActive,
     dayHpMul: dayHpMul, dayCountMul: dayCountMul, keyDmgMul: keyDmgMul,
     stationPool: stationPool, stationOfStop: stationOfStop, stationEndOf: stationEndOf, stationNow: stationNow, stopCount: stopCount,
     nextStopIndex: nextStopIndex, forceStation: forceStation, scoutInfo: scoutInfo, signalAhead: signalAhead, stationAct: stationAct,
-    killValueOf: killValueOf, gunInfo: gunInfo, gunDays: gunDays, gunLevelUp: gunLevelUp, takeGun: takeGun, gunBuyMode: gunBuyMode, gunWant: gunWant,
+    killValueOf: killValueOf, gunInfo: gunInfo, takeGun: takeGun, giveCharm: giveCharm, dropCharm: dropCharm,
     repairCostOf: repairCostOf, repairHpPerCoin: repairHpPerCoin, shopCardCount: shopCardCount, cardPrice: cardPrice,
     fillRunDefaults: fillRunDefaults,
     starShells: starShells, finalSettle: finalSettle, finishRun: finishRun, endRun: endRun, cancelRun: cancelRun, markRoad: markRoad, titleZone: titleZone,

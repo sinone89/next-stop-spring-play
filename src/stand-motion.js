@@ -2,6 +2,7 @@
   'use strict';
   const LOOP = 6;              // seconds; every wave fits it, so the loop has no jump
   const PAD = 22;              // room around the picture for the sway (picture pixels)
+  const WAIT = 2500;           // ms the still picture stays hidden while the pieces are on their way
   const RISE = 2, LEAN = 0;
   const AMP_MAX = 8;           // sway weights are stored as amp / AMP_MAX
   const VIOLET = [224, 180, 255], CYAN = [190, 250, 255], AMBER = [255, 214, 150];
@@ -288,14 +289,35 @@
     const img = item.img, box = img.offsetParent, rect = img.getBoundingClientRect();
     if (!rect.width || !box) return null;
     const bounds = box.getBoundingClientRect(), fit = bounds.width / box.offsetWidth;
-    const s = rect.width / (fit * img.naturalWidth), cw = m.W * s, ch = m.H * s;
-    const dense = fit * (window.devicePixelRatio || 1);
-    const pw = Math.max(1, Math.round(cw * dense)), ph = Math.max(1, Math.round(ch * dense));
+    const ratio = window.devicePixelRatio || 1, dense = fit * ratio, k = rect.width * ratio / img.naturalWidth;
+    const ox = Math.round(left * k), oy = Math.round(PAD * k);
+    const pw = ox + Math.ceil((m.W - left) * k), ph = oy + Math.ceil((m.H - PAD) * k);
     const c = item.cv, st = c.style;
     if (c.width !== pw || c.height !== ph) { c.width = pw; c.height = ph; item.key = ''; }
-    st.left = ((rect.left - bounds.left) / fit - left * s) + 'px'; st.top = ((rect.top - bounds.top) / fit - PAD * s) + 'px';
-    st.width = cw + 'px'; st.height = ch + 'px';
-    return { c: c, x: c.getContext('2d'), k: c.width / m.W, rect: rect };
+    st.left = (((Math.round(rect.left * ratio) - ox) / ratio - bounds.left) / fit) + 'px';
+    st.top = (((Math.round(rect.top * ratio) - oy) / ratio - bounds.top) / fit) + 'px';
+    st.width = pw / dense + 'px'; st.height = ph / dense + 'px';
+    return { c: c, x: c.getContext('2d'), k: k, ox: ox, oy: oy, rect: rect };
+  }
+
+  function small(item, source, key, w, h) {
+    const id = key + ':' + w + 'x' + h;
+    if (item.smallId !== id) {
+      if (!item.small) item.small = canvas(1, 1);
+      window.I4STAND_SHARP.shrink(source, item.small, w, h);
+      item.smallId = id;
+    }
+    return item.small;
+  }
+
+  function paintStill(item) {
+    const img = item.img, W = img.naturalWidth, H = img.naturalHeight;
+    const p = place(item, { W: W + PAD * 2, H: H + PAD * 2 }, PAD);
+    if (!p || item.key === 'still') return;
+    p.x.clearRect(0, 0, p.c.width, p.c.height);
+    p.x.drawImage(small(item, img, 'still', Math.round(W * p.k), Math.round(H * p.k)), p.ox, p.oy);
+    item.key = 'still';
+    img.classList.add('swayed');
   }
 
   function paint(item, now) {
@@ -307,7 +329,7 @@
     if (item.dust) dust(x, m, k, t, false);
     x.imageSmoothingEnabled = Math.abs(k - Math.round(k)) > 0.001;
     x.imageSmoothingQuality = 'high';   // the same soft shrink the still picture gets
-    x.drawImage(glc, 0, 0, m.W, m.H, 0, 0, c.width, c.height);
+    x.drawImage(glc, 0, 0, m.W, m.H, p.ox - PAD * k, p.oy - PAD * k, m.W * k, m.H * k);
     if (item.dust) dust(x, m, k, t, true);
     item.img.classList.add('swayed');
   }
@@ -322,9 +344,7 @@
     if (!item.dust && key === item.key) return;   // the same picture is already there
     x.clearRect(0, 0, c.width, c.height);
     if (item.dust) dust(x, m, k, now / 1000 % LOOP, false);
-    x.imageSmoothingEnabled = true;
-    x.imageSmoothingQuality = 'high';
-    x.drawImage(sets[item.id].frame, PAD * k, PAD * k, W * k, H * k);
+    x.drawImage(small(item, sets[item.id].frame, key, Math.round(W * k), Math.round(H * k)), p.ox - Math.round(def.at[0] * k), p.oy);
     if (item.dust) dust(x, m, k, now / 1000 % LOOP, true);
     item.key = key;
     item.img.classList.add('swayed');
@@ -348,9 +368,11 @@
       if (!item.img.complete || !item.img.naturalWidth) return true;
       try {
         if (item.idle) {
+          if (calm && calm.matches) { paintStill(item); return true; }
           const set = load(item.id);
-          if (set.bad || (calm && calm.matches)) { give(item); return false; }
+          if (set.bad) { give(item); return false; }
           if (set.ready) paintIdle(item, now);
+          else if (now - item.since > WAIT) item.img.classList.remove('swayed');   // a very slow line: the still one is better than nobody
           return true;
         }
         if (!made[item.id]) {
@@ -372,7 +394,7 @@
       const found = /assets\/stand\/(\w+)\.png/.exec(img.getAttribute('src') || '');
       const idle = !!found && !!IDLE[found[1]];
       if (!found || (!idle && !WHO[found[1]])) continue;
-      if (idle) { if ((calm && calm.matches) || load(found[1]).bad) continue; }
+      if (idle) { if (!(calm && calm.matches) && load(found[1]).bad) continue; }
       else {
         if (dead) continue;
         if (!gl && !setup()) { dead = true; continue; }
@@ -381,13 +403,16 @@
       cv.className = 'sway';
       cv.setAttribute('aria-hidden', 'true');
       img.parentNode.appendChild(cv);
-      shown.push({ id: found[1], img: img, cv: cv, idle: idle, key: '', dust: !!img.closest('.v5-hero') });
+      if (idle) img.classList.add('swayed');   // the still one would be the browser's soft shrink: hidden from the first frame
+      shown.push({ id: found[1], img: img, cv: cv, idle: idle, key: '', dust: !!img.closest('.v5-hero'), since: performance.now() });
       added = true;
     }
     if (added) { if (raf) cancelAnimationFrame(raf); tick(); }   // drawn before the next paint: no blink when the screen is redrawn
   }
 
   window.I4STAND = { frame: (id, t) => { if (!IDLE[id]) return null; const set = load(id); if (!set.ready) return null; compose(id, t % IDLE[id].loop); return set.frame; } };
+
+  window.I4STAND.stills = Object.keys(IDLE).map((id) => { load(id); const im = new Image(); im.src = 'assets/stand/' + id + '.png'; return im; });
 
   const ui = document.getElementById('ui');
   if (!ui || !window.MutationObserver) return;

@@ -75,7 +75,12 @@
     b.events.push({ t: 'markHit', id: m.id, x: m.x, y: m.y, left: Math.max(0, m.hp) / m.maxHp });
     if (m.hp <= 1e-9) breakMark(b, m);
   }
-  const markTop = (b) => Math.max(G.markTop, b.markMinY || 0);
+  function chip(b) {
+    let any = false;
+    for (const m of b.boss.marks) if (!m.dead && m.active !== false) { hurtMark(b, m, m.maxHp * D.DIGGER.skillPart); any = true; }
+    return any;
+  }
+  const markTop = (b) =>Math.max(G.markTop, b.markMinY || 0);
 
   function gunAngle(t) {
     const A = G.gun.angle;
@@ -399,7 +404,7 @@
     return Math.hypot(px - ax - dx * k, py - ay - dy * k);
   }
   function fire(b, bu, ax, ay) {
-    if (!isRaid(b) || bu.shell) return;
+    if (!isRaid(b)) return;
     const o = b.boss;
     for (const m of o.marks) {
       if (m.dead || m.active === false || Math.hypot(ax - m.x, ay - m.y) > m.r + G.aimPad) continue;
@@ -414,12 +419,12 @@
   function bullet(b, bu) {
     if (!isRaid(b)) return false;
     const o = b.boss;
-    if (bu.owner === 'hero' && !bu.shell) {
+    if (bu.owner === 'hero') {
       for (const m of o.marks) {
         if (m.dead || m.active === false || (bu.raidDone && bu.raidDone[m.id])) continue;
         if (segNear(bu.px, bu.py, bu.x, bu.y, m.x, m.y) > m.r) continue;
         (bu.raidDone || (bu.raidDone = {}))[m.id] = 1;
-        hurtMark(b, m, gunHit(bu.gun));
+        hurtMark(b, m, gunHit(bu.gun) * (bu.skillK || 1));
       }
     }
     if (!bu.raidAim) return false;
@@ -481,22 +486,27 @@
         const p = o.parts[k];
         if (segNear(ev.x0, ev.y0, ev.x1, ev.y1, p.x, p.y) > Math.min(p.w, p.h) / 2 + c.width) continue;
         any = true;
-        env.damage(b, gun.dmg * c.mul, 'hero', p.x, p.y, { part: k });
+        env.damage(b, gun.skillDmg * c.mul, 'hero', p.x, p.y, { part: k });
       }
-      if (!any && env.segRect(ev.x0, ev.y0, ev.x1, ev.y1, bodyBox(o)) >= 0) env.damage(b, gun.dmg * c.mul, 'hero', bodyBox(o).x0 + 40, G.parts.furnace.y, { part: null });
+      if (!any && env.segRect(ev.x0, ev.y0, ev.x1, ev.y1, bodyBox(o)) >= 0) env.damage(b, gun.skillDmg * c.mul, 'hero', bodyBox(o).x0 + 40, G.parts.furnace.y, { part: null });
       return;
     }
     const c = id === 'barrel' ? S.ignea : S.aparine;
-    for (const m of o.marks) if (!m.dead && Math.hypot(m.x - ev.x, m.y - ev.y) <= ev.r) hurtMark(b, m, c.markPts);
+    const s = ev.skill;
+    if (!(s && s.bossHit)) {   // 터진 자리의 표식. 낸 스킬이 있는데 닿은 표식이 없으면 그 스킬의 몫(1/4)만 깎는다
+      let hit = false;
+      for (const m of o.marks) if (!m.dead && Math.hypot(m.x - ev.x, m.y - ev.y) <= ev.r) { hurtMark(b, m, c.markPts); hit = true; }
+      if (s) s.bossHit = hit || chip(b);
+    }
     const main = partAt(o, ev.x, ev.y);
-    if (!main) { env.damage(b, gun.dmg * (id === 'barrel' ? c.bossBoomMul : c.mul), 'hero', ev.x, ev.y, { part: null }); return; }
+    if (!main) { env.damage(b, gun.skillDmg * (id === 'barrel' ? c.bossBoomMul : c.mul), 'hero', ev.x, ev.y, { part: null }); return; }
     if (id === 'barrel') {
-      env.damage(b, gun.dmg * c.bossBoomMul, 'hero', ev.x, ev.y, { part: main });
-      o.parts[main].burn = { t: c.dur, dps: gun.dmg * c.bossBurnMul, tick: 0.25 };
+      env.damage(b, gun.skillDmg * c.bossBoomMul, 'hero', ev.x, ev.y, { part: main });
+      o.parts[main].burn = { t: c.dur, dps: gun.skillDmg * c.bossBurnMul, tick: 0.25 };
     } else {   // 큰 폭탄: 겨눈 부위와 이웃한 부위에 함께
       const i = WEAPONS.indexOf(main);
-      env.damage(b, gun.dmg * c.mul, 'hero', ev.x, ev.y, { part: main });
-      if (i >= 0) for (const j of [i - 1, i + 1]) if (WEAPONS[j] && !o.parts[WEAPONS[j]].dead) env.damage(b, gun.dmg * c.mul * 0.5, 'hero', o.parts[WEAPONS[j]].x, o.parts[WEAPONS[j]].y, { part: WEAPONS[j] });
+      env.damage(b, gun.skillDmg * c.mul, 'hero', ev.x, ev.y, { part: main });
+      if (i >= 0) for (const j of [i - 1, i + 1]) if (WEAPONS[j] && !o.parts[WEAPONS[j]].dead) env.damage(b, gun.skillDmg * c.mul * 0.5, 'hero', o.parts[WEAPONS[j]].x, o.parts[WEAPONS[j]].y, { part: WEAPONS[j] });
     }
   }
   function hear(b, n0) {
@@ -512,7 +522,7 @@
     }
   }
 
-  const RAID = { use: use, make: make, update: update, take: take, fire: fire, bullet: bullet, touch: touch, hear: hear, isRaid: isRaid, aimPart: aimPart,
+  const RAID = { use: use, make: make, update: update, take: take, fire: fire, bullet: bullet, touch: touch, hear: hear, isRaid: isRaid, aimPart: aimPart, chip: chip,
                  alive: alive, furnacePhase: furnacePhase, partAt: partAt, gunAngle: gunAngle, onBarrel: onBarrel, shellPos: shellPos, missilePos: missilePos,
                  bodyBox: bodyBox, attackOf: attackOf };
   if (isNode) module.exports = RAID; else root.I4RAID = RAID;

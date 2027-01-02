@@ -174,7 +174,7 @@
         let d = Math.abs(x - mid); d = Math.min(d, TEAR_W - d) / r;
         if (d < 1) bulge = Math.max(bulge, (6 + 12 * rnd(51, i, 3)) * Math.sqrt(1 - d * d));
       }
-      const edge = RAIL_TOP - 18 + bulge;
+      const edge = RAIL_TOP - 2 + bulge;
       for (let y = top; y < RAIL_TOP + 4; y += 2) {
         const thin = 1 - (edge - y) / 10;
         if (y >= edge || y >= RAIL_TOP - 1 || thin * 0.9 > BAYER[((y >> 1) & 3) * 4 + ((x >> 1) & 3)]) g.fillRect(x, y - top, 2, 2);
@@ -416,7 +416,7 @@
         return [lx - R2 * 0.1 + R2 * 1.5 * u, ly - R2 * (0.25 + 0.95 * Math.sqrt(u) + 0.06 * Math.sin(m * 2.3)), R2 * (0.09 + 0.20 * u) * k, 0.1 + 0.55 * u, m];
       }).reverse(), 'DK');
     }
-    const fx = cx - R2 * 0.62, front = belt(fx, 1330, 500, R2 * 0.09, R2 * 0.165, 0.60, 4, 0.55, ph * 1.25);
+    const fx = cx - R2 * 1.0, front = belt(fx, 1330, 500, R2 * 0.12, R2 * 0.21, 0.60, 4, 0.55, ph * 1.25);
     for (const b of front) b[1] -= b[2] * 0.3 * sm((b[0] - fx) / (1330 - fx));
     for (let j = 0; j < 4; j++) front.push([cx - R2 * (1.02 - 0.14 * j), 500 - R2 * (0.05 + 0.018 * j + 0.012 * Math.sin(t * 17 + j * 2)), R2 * (0.085 + 0.012 * j), 0, j]);
     frontDust(ctx, [front.concat(belt(cx - R2 * 1.04, 1330, 503, R2 * 0.07, R2 * 0.13, 0.66, 5, 0.40, ph * 1.25)),

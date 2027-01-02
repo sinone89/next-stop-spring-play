@@ -1,1 +1,1 @@
-{"cell":[56,40],"names":["stat_dmg","stat_rate","stat_reload","stat_mag"],"density":2}
+{"cell": [56, 40], "names": ["stat_dmg", "stat_rate", "stat_reload", "stat_mag", "sk_flash", "sk_pierce", "sk_oil", "sk_hook", "sk_bomb"], "density": 2}

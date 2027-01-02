@@ -1,4 +1,4 @@
-import { drawBurn, FIRE_CAPS } from './fxburn.js?v=0.19';
+import { drawBurn, FIRE_CAPS } from './fxburn.js?v=0.20';
 
 const W = 640, H = 360;   // smoke is worked out two screen points to a dot, the dot of the game's own pictures
 const bed = (h, at, pts, crack) => ({ h: h, at: at, pts: pts, crack: !!crack });
@@ -130,10 +130,12 @@ export function drawLose(g, t, keep) {
   smoke(t);
   g.imageSmoothingEnabled = false;
   g.drawImage(small, 0, 0, 1280, 720);
-  const k = 0.82 + 0.09 * Math.sin(t * 1.3) + 0.05 * Math.sin(t * 3.7 + 1);   // the fire breathes, it never goes out
+  const k = 0.62 + 0.09 * Math.sin(t * 1.3) + 0.05 * Math.sin(t * 3.7 + 1);   // the fire breathes, it never goes out
   const was = FIRE_CAPS.smokeLow;   // the smoke here is the column above: no extra puffs from the fire itself
   FIRE_CAPS.smokeLow = 0;
+  g.filter = 'brightness(.72) saturate(.75)';   // 1-01 (80): as dim as the rainy scene behind, not a lamp of its own
   drawBurn(g, 0, 0, { beds: BEDS, fires: FIRES, holes: [], clock: t, k: k, seed: 3, low: true }, keep);
+  g.filter = 'none';
   FIRE_CAPS.smokeLow = was;
   hole(g, t);
   rain(g, t);

@@ -13,14 +13,14 @@ export function geo(hz) {
   return { hz, d, s, zRail, zNear, zPeople, zFar, zFarRail, deckY, rowZ, scr, world };
 }
 
-import * as ART from './hd3dart.js?v=0.19';
-import * as ST from './hd3dstation.js?v=0.19';
-import * as TNM from './hd3dtunnelmesh.js?v=0.19';
-import * as VA from './hd3dvault.js?v=0.19';
-import * as HUBC from './hd3dhub.js?v=0.19';
-import * as WM from './hd3dwarm.js?v=0.19';
+import * as ART from './hd3dart.js?v=0.20';
+import * as ST from './hd3dstation.js?v=0.20';
+import * as TNM from './hd3dtunnelmesh.js?v=0.20';
+import * as VA from './hd3dvault.js?v=0.20';
+import * as HUBC from './hd3dhub.js?v=0.20';
+import * as WM from './hd3dwarm.js?v=0.20';
 import { SIDE } from './sidetrack.js';
-import { A as PICS } from './art.js?v=0.19';
+import { A as PICS } from './art.js?v=0.20';
 const hash = (a, b) => { let h = (a * 374761393 + b * 668265263) | 0; h = (h ^ (h >>> 13)) * 1274126177; return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
 const norm = (v) => { const l = Math.hypot(...v) || 1; return v.map((x) => x / l); };
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
@@ -31,13 +31,13 @@ const LOOK = {
   warm: { sunDir: norm([0.72, -0.50, -0.46]), rimRight: true, amb: [0.66, 0.70, 0.66], sun: [0.52, 0.43, 0.22], skyTop: [1, 1, 1], skyLow: [1, 1, 1], cool: [0.86, 0.94, 0.78], dusk: 0, side: 0.9, orb: [1.0, 0.86, 0.45], orbK: 0, dof: [1200, 5200, 0.6], deep: [0, 0, 0], deepK: 0,
     haze: [0.72, 0.70, 0.46], haze2: [0.82, 0.77, 0.52], fog: 0.5, fogR: [800, 5200, 0.62], far: 0.6,
     meadow: true, ground: [100, 102, 68], bank: [104, 94, 74], sky: { bands: false } },
-  home: { sunDir: SUN, amb: [0.60, 0.57, 0.68], sun: [0.66, 0.46, 0.27], skyTop: [0.82, 0.82, 0.98], skyLow: [1.10, 0.80, 0.60], cool: [0.88, 0.80, 0.80], dusk: 1, side: 1, orb: [1.0, 0.62, 0.30], orbK: 0.22, orbR: 1.9, dof: [1000, 5200, 0.7], sky: { glow: true }, deep: [0, 0, 0], deepK: 0 },
+  home: { sunDir: SUN, amb: [0.60, 0.57, 0.68], sun: [0.66, 0.46, 0.27], skyTop: [0.82, 0.82, 0.98], skyLow: [1.10, 0.80, 0.60], cool: [0.88, 0.80, 0.80], dusk: 1, side: 1, orb: [1.0, 0.62, 0.30], orbK: 0.22, orbR: 1.9, dof: [1000, 5200, 0.7], sky: { glow: true }, accent: 'ash', deep: [0, 0, 0], deepK: 0 },
   storm: { trainK: [0.84, 0.85, 0.87], sunDir: norm([-0.28, -0.80, -0.53]),amb: [0.64, 0.68, 0.78], sun: [0.64, 0.58, 0.46], skyTop: [0.90, 1.02, 1.18], skyLow: [1.02, 1.05, 1.08], cool: [0.80, 0.88, 1.16], dusk: 0, side: 0.6, orb: [1.0, 0.96, 0.86], orbK: 0, deep: [0.34, 0.40, 0.58], deepK: 0.6,
     haze: [0.56, 0.51, 0.62], haze2: [0.74, 0.64, 0.66], fog: 0.24, far: 0.36, canyon: true },
   sand: { sunDir: norm([-0.48, -0.82, -0.31]), amb: [0.70, 0.66, 0.63], sun: [0.52, 0.45, 0.32], skyTop: [1, 1, 1], skyLow: [1, 1, 1], cool: [0.90, 0.84, 0.80], dusk: 0, side: 0.5, orb: [1.0, 0.94, 0.74], orbK: 0, dof: [1000, 5200, 0.7], deep: [0, 0, 0], deepK: 0,
     haze: [0.60, 0.51, 0.35], haze2: [0.68, 0.59, 0.42], fog: 0.9, fogR: [240, 3600, 0.8], far: 0.8,
     sand: true, ground: [94, 88, 72], sky: { dust: ['#6d6046', '#b5a272'], bands: false, farAlpha: 0.28 } },
-  star: { sunDir: norm([-0.22, -0.86, -0.46]), amb: [0.50, 0.52, 0.66], sun: [0.20, 0.25, 0.40], skyTop: [1, 1, 1], skyLow: [1, 1, 1], cool: [0.70, 0.74, 0.92], dusk: 0, side: 0.4, orb: [0.70, 0.76, 1.0], orbK: 0, dof: [1200, 5200, 0.5], deep: [0, 0, 0], deepK: 0,
+  star: { sunDir: norm([-0.22, -0.86, -0.46]), amb: [0.60, 0.62, 0.76], sun: [0.22, 0.27, 0.42], skyTop: [1, 1, 1], skyLow: [1, 1, 1], cool: [0.70, 0.74, 0.92], dusk: 0, side: 0.4, orb: [0.70, 0.76, 1.0], orbK: 0, dof: [1200, 5200, 0.5], deep: [0, 0, 0], deepK: 0,
     haze: [0.11, 0.12, 0.20], haze2: [0.13, 0.15, 0.25], fog: 0.55, fogR: [500, 3600, 0.8], far: 0.7,
     tunnel: true, ground: [70, 66, 70], sky: { bands: false } },
   vault: { ground: [92, 80, 78], slab: 1, sunDir: norm([-0.28, -0.62, -0.73]), amb: [0.66, 0.58, 0.60], sun: [0.24, 0.19, 0.17], skyTop: [1, 1, 1], skyLow: [1, 1, 1], cool: [0.82, 0.76, 0.84], dusk: 0, side: 0.5, orb: [1.0, 0.8, 0.5], orbK: 0, dof: [1400, 5200, 0.4], deep: [0, 0, 0], deepK: 0,
@@ -142,6 +142,7 @@ vec3 soil(vec3 c, vec2 g) {   // g: ground-fixed x, depth
 void main() {
   if (u_door.x > 0.0) doorCut();
   if (u_mode == 3) { vec4 c = texture(u_tex, v_uv); o = vec4(c.rgb * mix(u_skyTop, u_skyLow, clamp(v_world.y / u_hz, 0.0, 1.0)), 1.0); return; }
+  if (u_mode == 8) { o = texture(u_tex, v_uv) * v_col.r; return; }   // the place just left, melting into the new one (drawOldPlace)
   if (u_mode == 5) { vec4 c = texture(u_tex, v_uv); if (c.a < 0.5) discard; o = vec4(c.rgb / c.a * v_col, 1.0); return; }   // vault train cars: their own colours, shade per face
   if (u_mode == 6 || u_mode == 7) {   // title cars: the front takes the boards' colour (the same as the 2D car), roof and end walls a step darker
     if (u_mode == 7 && v_col.r >= 1.7) { o = vec4(v_col - (v_col.r >= 2.9 ? 3.0 : 1.0), 1.0); return; }   // lamp glass shines by itself
@@ -405,7 +406,7 @@ function forget() {
   rt = white = dyn = null;
   smallTex = bankTex = plankTex = groundTex = grassTex = bankFrontTex = groundSrc = null;
   floorTex = rockTex = dustTex = walkTex = roadTex = spanTex = mistTex = wreckTex = ragTex = hazeTex = null;
-  gravel = parkTex = tunKit = contactTex = contactMesh = dockM = sigM = vaultKept = propLanes = null;
+  gravel = parkTex = tunKit = contactTex = contactMesh = dockM = sigM = vaultKept = propLanes = oldPlace = null;
   built = { key: '' }; wires = { key: '' }; propsKey = '';
   for (const m of [texCache, ruinMeshes, boardMeshes, ledgeArt]) m.clear();
   modelCache = new WeakMap(); modelCacheR = new WeakMap();
@@ -993,9 +994,9 @@ function beam(b, x0, y0, x1, y1, w, z, col) {   // a flat iron bar in the plane 
   b.quad([[x0 + px, y0 + py, z], [x1 + px, y1 + py, z], [x1 - px, y1 - py, z], [x0 - px, y0 - py, z]], [0, 0, -1], null, col);
 }
 const CLIFF_ROWS = [
-  { z: 7600, P: 16384, seed: 141, yTop: 60, art: { style: { gap: 0.2, needle: 0.08, gapW: [30, 90], wide: [60, 250] }, lit: [190, 138, 120], mid: [150, 112, 116], dark: [112, 96, 132], haze: [172, 150, 166] } },
-  { z: 4400, P: 10240, seed: 151, yTop: 560, art: { style: { gap: 0.4, needle: 0.18, gapW: [60, 190], wide: [34, 160] }, lit: [186, 112, 80], mid: [134, 82, 76], dark: [84, 62, 96], haze: [150, 124, 146] } },
-  { z: 2900, P: 6144, seed: 173, yTop: 720, art: { style: { gap: 0.66, needle: 0.2, gapW: [130, 420], wide: [30, 130] }, lit: [166, 88, 62], mid: [112, 64, 58], dark: [68, 46, 74], haze: [126, 102, 126] } },
+  { z: 7600, P: 16384, seed: 141, yTop: 60, art: { style: { gap: 0.2, needle: 0.08, gapW: [30, 90], wide: [60, 250] }, lit: [196, 160, 158], mid: [152, 128, 150], dark: [112, 100, 142], haze: [180, 166, 188] } },
+  { z: 4400, P: 10240, seed: 151, yTop: 560, art: { style: { gap: 0.4, needle: 0.18, gapW: [60, 190], wide: [34, 160] }, lit: [206, 122, 76], mid: [134, 76, 70], dark: [68, 46, 84], haze: [150, 122, 146] } },
+  { z: 2900, P: 6144, seed: 173, yTop: 720, art: { style: { gap: 0.66, needle: 0.2, gapW: [130, 420], wide: [30, 130] }, lit: [172, 88, 58], mid: [100, 56, 52], dark: [52, 34, 62], haze: [118, 94, 118] } },
 ];
 const cliffTex = [];
 const DUST_P = 5120, WALK_P = 1536;
@@ -1765,6 +1766,35 @@ function draw(P, m, o) {
   stats.draws++; stats.tris += m.n / 3;
 }
 
+const OLD_FADE = 260;
+let oldPlace = null;   // { key, tex, m }
+function drawOldPlace(P, j, view) {
+  if (j.edge - OLD_FADE >= 1280) return;
+  if (!oldPlace) oldPlace = { key: null, tex: null, m: null };
+  if (oldPlace.key !== j.key) {
+    if (oldPlace.tex) gl.deleteTexture(oldPlace.tex);
+    oldPlace.tex = canvasTex(j.pic); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.MIRRORED_REPEAT); oldPlace.key = j.key;
+  }
+  const b = new Builder(), STEPS = 20;
+  const vert = (x, y, al, off) => b.a.push(x, y, 0, 0, 0, -1, (x - off) / 1280, y / 720, al, al, al);
+  const colX = (i, y) => i > STEPS ? 1600 : j.edge - OLD_FADE + i * 2 * OLD_FADE / STEPS + 38 * Math.sin(y / 83) + 20 * Math.sin(y / 37);
+  const colA = (i) => { const q = Math.min(1, i / STEPS); return q * q * (3 - 2 * q); };
+  for (let y = -24; y < 744; y += 24) {   // j.split falls on a row line
+    const off = y < j.split ? j.far : j.near;
+    for (let i = 0; i <= STEPS; i++) {
+      const c = [[colX(i, y), y, colA(i)], [colX(i + 1, y), y, colA(i + 1)], [colX(i + 1, y + 24), y + 24, colA(i + 1)], [colX(i, y + 24), y + 24, colA(i)]];
+      for (const k of [0, 1, 2, 0, 2, 3]) vert(c[k][0], c[k][1], c[k][2], off);
+    }
+  }
+  if (!oldPlace.m) oldPlace.m = mesh(b);
+  else { gl.bindBuffer(gl.ARRAY_BUFFER, oldPlace.m.buf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(b.a), gl.DYNAMIC_DRAW); oldPlace.m.n = b.a.length / 11; }
+  const blend = gl.isEnabled(gl.BLEND);
+  gl.disable(gl.DEPTH_TEST); gl.depthMask(false); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+  draw(P, oldPlace.m, { view, tex: oldPlace.tex, mode: 8, screen: true });
+  if (!blend) gl.disable(gl.BLEND);
+  gl.depthMask(true); gl.enable(gl.DEPTH_TEST);
+}
+
 let fallback = null;   // no ground art: speckled earth in the zone's colour
 function fallbackGround(haze) {
   if (!fallback) fallback = canvas(1024, 512, (x) => {
@@ -1792,7 +1822,7 @@ function keepFloor(key, c) { groundMade.set(key, c); floorKeys.add(key); }
 const once = (key, make) => { let c = groundMade.get(key); if (!c) { c = make(); groundMade.set(key, c); } return c; };
 let painter = null;
 function groundJob(ZL, avg, ash, lv = 4) {
-  const kind = ZL.tunnel || ZL.slab ? 'tunnel' : '';
+  const kind = ZL.tunnel || ZL.slab ? 'tunnel' : ZL.accent || '';
   if (ZL.meadow) return { key: 'meadow|' + ash + '|' + lv, fn: 'meadowGround', args: [ash, lv] };
   return { key: [ZL.sand ? 'sand' : 'earth', kind, ...avg].join('|'), fn: ZL.sand ? 'sandGround' : 'ground', args: [avg, kind] };
 }
@@ -1807,7 +1837,7 @@ function painterOf() {
   painter = false;
   if (typeof Worker !== 'function' || typeof OffscreenCanvas !== 'function') return painter;
   try {
-    painter = new Worker('src/floorpaint.js?v=0.19', { type: 'module' });
+    painter = new Worker('src/floorpaint.js?v=0.20', { type: 'module' });
     painter.onmessage = (e) => {
       const { key, out } = e.data;
       if (key.startsWith('valley|')) { valleyMade.set(key, out); return; }   // bitmaps: drawn as they are
@@ -1872,6 +1902,14 @@ export function warmUp(F) {
   if (!render(Object.assign({}, F, { warmUp: true }))) return;
   groundSrc = null; propsKey = '';
 }
+let tunWarm = null;
+export function warmTunnel(hz) {
+  if (!init()) return false;
+  const T = tunWarm || (tunWarm = tun().meshes(geo(hz)));
+  if (tun().warm(T)) return true;
+  tun().dispose(T); tunWarm = null;
+  return false;
+}
 
 export function render(F) {
   if (!init()) return null;
@@ -1917,7 +1955,7 @@ export function render(F) {
   const br = built.bridge;   // over a gorge there is no ground to stand props on
   const vt = F.vault ? built.vault : null, vtX = vt ? -F.vault.cam / g.s(g.zPeople) : 0;   // inside the vault station: the cave stands still in the world
   const tn = built.tunnel, run = tn ? bays(F.camX) : null;
-  const jn = !tn && F.join && F.join.edge < 1280 ? (built.join || (built.join = tun().meshes(g))) : null;
+  const jn = !tn && F.join && !F.join.pic && F.join.edge < 1280 ? (built.join || (built.join = tun().meshes(g))) : null;
   const jrun = jn ? bays(F.camX).map((B) => ({ k: B.k, x: B.x, hall: false, edge: false })) : null;
   const now = performance.now() / 1000;
   const portalX = tn && F.join && F.join.portal && F.join.edge < 1360 ? 640 + (F.join.edge - 640) / g.s(tun().zWall(g)) : null;
@@ -2094,6 +2132,7 @@ export function render(F) {
       draw(P, m, po);
     }
     if (jn && !sh) { joinWall(P, bgView); if (mouthX !== null) draw(P, jn.mouth, { view: bgView, off: [mouthX, 0, 0], tex: jn.tex.grain }); }
+    if (F.join && F.join.pic && !sh) drawOldPlace(P, F.join, bgView);
     if (T && built.body) {
       const plateDraw = (p, o) => { draw(P, p.front, Object.assign({}, o, { tex: p.tex })); draw(P, p.side, o); };
       const k = 1 / g.s(g.zNear), bob = F.bob;
@@ -2106,7 +2145,7 @@ export function render(F) {
             const u = F.trainX * 0.006 + q / 3 + j * 0.37, p = u % 1, r = Math.abs(Math.sin((Math.floor(u) + q * 3 + j * 7) * 12.9898)); if (amt < 0.35) continue;
             for (let n = 0; n < 2; n++) {   // two small grains, never the same path twice
               const size = n || p > 0.5 ? 1 : 2, [X, Y] = g.world(Math.round(sx + 10 + 64 * p + (n ? 9 * r - 6 : 8 * r)), Math.round(517 - (4 + 10 * r) * p + dip - size / 2 - (n ? 2 * r : 0)), z);
-              draw(P, built.puff, { view: bgView, off: [X, Y, z], scl: [size * k, size * k, 1], tint: [0.72 - 0.2 * p, 0.56 - 0.17 * p, 0.45 - 0.14 * p] });
+              draw(P, built.puff, { view: bgView, off: [X, Y, z], scl: [size * k, size * k, 1], tint: zoneLook(F.zid).tunnel ? [0.52 - 0.15 * p, 0.53 - 0.15 * p, 0.6 - 0.16 * p] : [0.72 - 0.2 * p, 0.56 - 0.17 * p, 0.45 - 0.14 * p] });
             }
           }
         }

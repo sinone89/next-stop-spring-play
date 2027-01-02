@@ -1,10 +1,10 @@
-import * as FALLFX from './fxfall.js?v=0.19';   // the shot-down glider
-import { drawDustCloud, dustSize } from './dustpic.js?v=0.19';
+import * as FALLFX from './fxfall.js?v=0.20';   // the shot-down glider
+import { drawDustCloud, dustSize } from './dustpic.js?v=0.20';
 export function fallBegin(q, groundY, id) { FALLFX.begin(q, groundY, id); }
 export function fallStep(q, dt, vx, u, gvx) { FALLFX.step(q, dt, vx, u, gvx); }
 
 
-export const HIT = { knockT: 0.14, knockGap: 0.1, knock: [10, 7, 4], softKnock: 0.6, markT: 0.12, whiteGap: 0.16, whiteT: 0.045, whiteA: 0.28, bossWhiteA: 0.12, bossGap: 0.15, keep: 3, pull: 0.55, dots: 5, bigDots: 7 };
+export const HIT = { knockT: 0.14, knockGap: 0.1, knock: [14, 10, 6], softKnock: 0.6, markT: 0.12, whiteGap: 0.16, whiteT: 0.045, whiteA: 0.28, bossWhiteA: 0.12, bossGap: 0.15, keep: 3, pull: 0.55, dots: 5, bigDots: 7 };
 const hits = new WeakMap();   // enemy or boss -> { at, list, n }
 let bossAt = -9;              // when the boss last got its faint white
 
@@ -37,7 +37,9 @@ export function marksOf(target, now) {
 
 export const DEPTH = { front: 610, back: 562, tintA: 0.4, rimFront: 0.9, rimBack: 0.62,   // front/back = drawn foot y of the three lines
   tint: { home: '#2a1d20', sand: '#86663f', storm: '#372a2b', star: '#121a28', warm: '#35442a' },      // the haze of that zone
-  rim: { home: '#ffd29a', sand: '#fff3cc', storm: '#ffd9b0', star: '#a8d8ff', warm: '#fff4b8' } };     // a light the ground does not have
+  rim: { home: '#ffd29a', sand: '#fff3cc', storm: '#ffd9b0', star: '#a8d8ff', warm: '#fff4b8' },      // a light the ground does not have
+  zoneTintA: { sand: 0.16 } };   // 01-01 the sand haze is a bright colour, and with the sand veil on top 0.4 bleached the beetle see-through
+export function tintOf(d, zone) { return (DEPTH.zoneTintA[zone] || DEPTH.tintA) * d; }   // how thick the haze lies on a body that far back
 export function depthOf(footY) { return Math.max(0, Math.min(1, (DEPTH.front - footY) / (DEPTH.front - DEPTH.back))); }   // 0 front .. 1 back
 const tints = new WeakMap(), rims = new WeakMap();   // sheet picture -> colour -> copy of the whole strip
 function copyOf(map, img, color, paint) {
@@ -51,7 +53,7 @@ function copyOf(map, img, color, paint) {
   return m[color];
 }
 export function depthLayers(img, d, zone) {
-  const out = [], a = DEPTH.tintA * d;
+  const out = [], a = tintOf(d, zone);
   if (a > 0.02) out.push({ img: copyOf(tints, img, DEPTH.tint[zone] || DEPTH.tint.home, function (x) { x.drawImage(img, 0, 0); }), a: a });
   out.push({ img: copyOf(rims, img, DEPTH.rim[zone] || DEPTH.rim.home, function (x) {
     x.drawImage(img, 0, 0);
@@ -61,7 +63,7 @@ export function depthLayers(img, d, zone) {
   return out;
 }
 
-export const REACH = { windup: 0.24, recover: 0.28, contactY: 496, headAt: 0.62, maxHop: 92, press: 8, sparkT: 0.11 };   // contactY = lower part of the back plate
+export const REACH = { windup: 0.24, recover: 0.28, contactY: 496, headAt: 0.62, maxHop: 92, press: 8, sparkT: 0.2, markT: 0.55 };   // contactY = lower part of the back plate
 const smooth = (p) => { const q = Math.max(0, Math.min(1, p)); return q * q * (3 - 2 * q); };
 export function lungeK(atkT, interval) {
   const since = interval - atkT;
@@ -76,14 +78,33 @@ export function lunge(e, def, spread) {
   const jitter = ((e.id + 3) % 4) * 7;                                // the rules stagger them this far off the rear face
   const face = e.x - reach - jitter;
   const heavy = e.w >= 240;                                           // the gate and the armoured truck stay on their wheels
-  const max = heavy ? 0.05 : e.w >= 200 ? 0.11 : e.w >= 130 ? 0.19 : 0.3;   // the big ones only tip their front up a little
+  const dug = !!def.burrow;   // the burrowing worm's picture carries the mound it sits in: never tipped or lifted, its frames rear up by themselves
+  const max = dug ? 0 : heavy ? 0.05 : e.w >= 200 ? 0.11 : e.w >= 130 ? 0.19 : 0.3;   // the big ones only tip their front up a little
   const front = e.w * 0.75, rise = front * Math.sin(max);
   const headY = e.y + spread.dy - top * REACH.headAt;
-  const hop = heavy ? 0 : Math.max(0, Math.min(REACH.maxHop, headY - REACH.contactY - rise));
+  const hop = heavy || dug ? 0 : Math.max(0, Math.min(REACH.maxHop, headY - REACH.contactY - rise));
   const tipped = top * REACH.headAt * Math.sin(max) + front * (1 - Math.cos(max));   // tipping pulls the head back: step in by as much
   return { k: k, dx: -(spread.dx + jitter + tipped + REACH.press) * k, dy: -hop * k, a: max * k, px: e.x + e.w * 0.35, py: e.y,
-    bite: { x: face + 3, y: Math.round(Math.min(headY - hop - rise, REACH.contactY) + 6), since: def.hitInterval - e.atkT } };
+    bite: { x: face + 3, y: Math.round(Math.min(headY - hop - rise, REACH.contactY) + 6), since: def.hitInterval - e.atkT, who: e } };
 }
+const reached = new WeakMap();
+export function reachSheet(pic, R) {
+  if (!pic || !pic.img || !pic.img.width) return pic;
+  let out = reached.get(pic);
+  if (out) return out;
+  const d = pic.d || 1, lift = R.lift * d, low = pic.ay - R.from * d, high = pic.ay - R.to * d, cw = pic.cw;
+  const cv = document.createElement('canvas'); cv.width = pic.img.width; cv.height = pic.ch + lift;
+  const g = cv.getContext('2d'); g.imageSmoothingEnabled = false;
+  for (let k = 0; k * cw < cv.width; k++) {
+    const cut = (sy, sh, dy, dh) => g.drawImage(pic.img, k * cw, sy, cw, sh, k * cw, dy, cw, dh);
+    if (R.frames.indexOf(k) < 0) cut(0, pic.ch, lift, pic.ch);
+    else { cut(0, high, 0, high); cut(high, low - high, high, low - high + lift); cut(low, pic.ch - low, low + lift, pic.ch - low); }
+  }
+  out = Object.assign({}, pic, { img: cv, ch: pic.ch + lift, ay: pic.ay + lift });
+  reached.set(pic, out);
+  return out;
+}
+
 export const CLIMB = { sec: 0.24, up: 26, tilt: 0.42 };
 const drawnAt = new WeakMap(), hops = new WeakMap();
 export function climbHop(e, t, x, y) {
@@ -101,15 +122,67 @@ export function climbHop(e, t, x, y) {
   const arc = Math.sin(Math.PI * p), low = e.w > e.h ? 1 : 0.3;   // the tall ones lean less
   return { dx: h.dx * (1 - p), dy: h.dy * (1 - p) * (1 - p) - CLIMB.up * arc, a: CLIMB.tilt * low * arc, px: e.x, py: e.y - e.h * 0.4 };
 }
-export function drawBite(ctx, bite, mul) {
-  const s = bite.since;
-  if (!(s >= 0 && s < REACH.sparkT) || !(mul > 0)) return;
-  const p = s / REACH.sparkT, x = Math.round(bite.x), y = bite.y;
-  ctx.save(); ctx.shadowBlur = 0; ctx.lineCap = 'butt'; ctx.globalAlpha *= (1 - p * 0.6) * mul;
-  ctx.strokeStyle = '#ffe9b0'; ctx.lineWidth = 2; ctx.beginPath();
-  for (const d of [[1, -0.9], [1.25, -0.15], [0.9, 0.7]]) { ctx.moveTo(x + d[0] * (3 + 8 * p), y + d[1] * (3 + 8 * p)); ctx.lineTo(x + d[0] * (10 + 14 * p), y + d[1] * (10 + 14 * p)); }
-  ctx.stroke();
-  ctx.fillStyle = '#fff6dc'; ctx.fillRect(x - 2, y - 3, 4, 6);
+const SCRATCHES = [
+  ['#   #   ', '+   +   ', ' +   +  ', ' +   +  ', '  +   + ', '   +   +', '       +'],
+  ['  #   #', ' +   + ', ' +   + ', '+   +  ', '+   +  ', '+   +  ', ' +   + '],
+  ['#    #  ', '+    +  ', '+     + ', '+     + ', ' +    + ', '  +    +', '   +    '],
+];
+const marks = [], struckAt = new WeakMap(), live = [];   // live = the scratch sets still showing
+export const SCAR = { most: 2, nearX: 48, nearY: 24, apart: 22 };   // one spot on the plate never shows more than two sets
+function scratchAt(who, born, now, right, mid, pic) {
+  for (let i = live.length - 1; i >= 0; i--) if (!(now - live[i].born < REACH.markT && live[i].born <= now + 0.05)) live.splice(i, 1);
+  let old = null, count = 0;
+  for (const c of live) {
+    if (Math.abs(c.right - right) >= SCAR.nearX || Math.abs(c.mid - mid) >= SCAR.nearY) continue;
+    count++; if (!old || c.born < old.born) old = c;
+  }
+  if (count >= SCAR.most) { old.who = who; old.born = born; return old; }
+  if (old) { right = old.right > right - 11 ? old.right - SCAR.apart : old.right + SCAR.apart; mid = old.mid + 2; }
+  const c = { who: who, born: born, made: born, right: right, mid: mid, pic: pic };
+  live.push(c);
+  return c;
+}
+function scratchPic(i) {
+  if (marks[i]) return marks[i];
+  const rows = SCRATCHES[i >> 1], flip = i & 1, w = Math.max(...rows.map((r) => r.length)) + 1, h = rows.length + 1;
+  const cv = document.createElement('canvas'); cv.width = w * 2; cv.height = h * 2;
+  const g = cv.getContext('2d');
+  for (const pass of [0, 1]) for (let y = 0; y < rows.length; y++) for (let x = 0; x < rows[y].length; x++) {
+    const ch = rows[y][x];
+    if (ch === ' ') continue;
+    g.fillStyle = !pass ? '#1d100d' : ch === '#' ? '#cfdae6' : '#808a9a';   // stripped iron (cool: the evening light warms it), bright only where the tooth went in
+    g.fillRect(((flip ? w - 2 - x : x) + (pass ? 0 : 1)) * 2, y * 2, 2, 2);   // the dark groove runs beside each line
+  }
+  marks[i] = cv;
+  return cv;
+}
+export function drawBite(ctx, bite, mul, now = 0) {
+  const s = bite.since, who = bite.who || bite;
+  let m = struckAt.get(who);
+  if (!m) struckAt.set(who, m = { s: s, n: 0, spot: null, fresh: true });
+  if (s < m.s - 0.001) { m.n++; m.fresh = true; }
+  m.s = s;
+  if (!(s >= 0 && s < REACH.markT) || !(mul > 0)) return;
+  const id = who.id | 0, n = m.n, seed = id * 7 + n * 5, x = Math.round(bite.x / 2) * 2, y = Math.round(bite.y / 2) * 2;
+  if (m.fresh) {   // on the side plate of the car bed (bite.y is lower, about the wheel), just ahead of the nose
+    m.fresh = false;
+    m.spot = scratchAt(who, now - s, now, x + 4 - (seed % 3) * 2, y - 20, scratchPic(((id + n) % 3) * 2 + ((id + (n >> 1)) & 1)));
+  }
+  const c = m.spot, right = c.right, mid = c.mid;
+  ctx.save(); ctx.shadowBlur = 0;
+  const base = ctx.globalAlpha * mul, p = (now - c.born) / REACH.markT;
+  if (c.who === who && p < 1) {   // a set taken over by a later strike is drawn by that one
+    const pic = c.pic, sh = Math.max(2, Math.round(pic.height * Math.min(1, 0.4 + (now - c.made) / 0.08) / 2) * 2);   // dragged from the bright end down
+    ctx.globalAlpha = base * (p < 0.65 ? 1 : 1 - (p - 0.65) * 2.4);
+    ctx.drawImage(pic, 0, 0, pic.width, sh, right - pic.width, mid - (pic.height >> 1), pic.width, sh);
+  }
+  ctx.globalAlpha = base * Math.max(0, Math.min(1, (REACH.sparkT * 1.6 - s) / 0.1));
+  for (let i = 0; i < 3; i++) {   // iron filings knocked off: they fly out and drop
+    const a = (seed * (i + 3) + i * 37) % 17, b = (seed * (i + 5) + i * 23) % 13;
+    const fx = right - 8 + (a - 11) * 7 * s, fy = mid + (i - 1) * 4 - (30 + b * 8) * s + 420 * s * s;
+    ctx.fillStyle = i === 0 ? '#ffc45a' : i === 1 ? '#c9d0d4' : '#f2ead8';
+    ctx.fillRect(Math.round(fx / 2) * 2, Math.round(fy / 2) * 2, (a + i) % 3 ? 2 : 4, 2);
+  }
   ctx.restore();
 }
 
@@ -853,7 +926,9 @@ export function clipMound(ctx, e, sc, low, vis, k, now) {
       ctx.fillStyle = EARTH[1]; ctx.fillRect(Math.round(x), Math.round(e.y - t * 0.3), 3, Math.round(t * 0.3) + 1);
     }
   }
-  hump((x) => e.y - vis * (1 - k) - h(x), e.x - e.w, e.x + e.w, e.y + 6); ctx.clip();
+  if (vis === null) hump((x) => e.y + 6 * (1 - k) - h(x), e.x - e.w * 2, e.x + e.w * 2, e.y - 2000);
+  else hump((x) => e.y - vis * (1 - k) - h(x), e.x - e.w, e.x + e.w, e.y + 6);
+  ctx.clip();
 }
 export function moundClods(e, sc, now, vx) {
   const out = [], span = 140 * sc, pace = Math.max(0.8, Math.min(2.2, (vx || 0) / span));
@@ -926,4 +1001,134 @@ export function drawMound(ctx, e, sc, now, vx) {
     ctx.drawImage(clodSprite(m.w, m.h, Math.floor(m.c * 4)), m.x - 0.5, m.y - 0.5, m.w + 1, m.h + 1);
   }
   ctx.globalAlpha = a0; ctx.imageSmoothingEnabled = smooth;
+}
+
+const ARCS = 5, CHIPS = 6;
+export function createImpact(K) {
+  const slots = (n, make) => Array.from({ length: n }, make);
+  const burstSlot = () => ({ life: 0, total: 1, x: 0, y: 0, r: 0, w: 0, dir: 0, n: 0, wave: false, a: new Float32Array(ARCS * 4), c: new Float32Array(CHIPS * 3) });
+  const bursts = slots(K.ringCap, burstSlot), big = burstSlot(), streaks = slots(K.streakCap, () => ({ life: 0, total: 1, x: 0, y: 0, dx: 0, dy: 0, crit: false }));
+  const at = [-9, -9], ax = [0, 0], ag = [null, null];   // the last two kills: time, x, foot line (null = in the air)
+  let nBurst = 0, nStreak = 0, lastBig = -9, hush = -9, kx = 0, ky = 0, kt = 0;   // n... = how many were added since the last update (one picture)
+  let seed = 7;
+  const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;   // its own numbers: every burst a little different
+  const free = (list) => list.find((q) => q.life <= 0);
+  let piled = -9;   // when the last bomb cart blast went off
+  const reset = () => { for (const q of bursts) q.life = 0; for (const q of streaks) q.life = 0; big.life = 0; at[0] = at[1] = lastBig = hush = piled = -9; nBurst = nStreak = kt = 0; };
+  const pile = (now) => { const over = now >= piled && now - piled < K.boomPile; piled = now; return over; };
+  const update = (dt) => {
+    for (const q of bursts) q.life -= dt;
+    for (const q of streaks) q.life -= dt;
+    big.life -= dt; kt = Math.max(0, kt - dt); nBurst = nStreak = 0;
+  };
+  const boom = (now) => { hush = now; big.life = 0; };
+  const burst = (q, x, y, R, w, t, dir) => {
+    q.x = x; q.y = y; q.r = R; q.w = w; q.dir = dir; q.wave = false; q.life = q.total = t;
+    q.n = 3 + Math.floor(rnd() * (ARCS - 2));
+    for (let i = 0; i < q.n; i++) {
+      const th = dir + i * Math.PI * 2 / q.n + (rnd() - 0.5) * (i ? 0.9 : 0.4), ahead = Math.max(0, Math.cos(th - dir));
+      q.a[i * 4] = th; q.a[i * 4 + 1] = 0.22 + rnd() * 0.26 + 0.12 * ahead; q.a[i * 4 + 2] = 0.68 + rnd() * 0.3 + 0.4 * ahead; q.a[i * 4 + 3] = 0.65 + rnd() * 0.55;
+    }
+    for (let i = 0; i < CHIPS; i++) {
+      q.c[i * 3] = dir + (rnd() - 0.5) * (i < 4 ? 1.7 : 6.2); q.c[i * 3 + 1] = 0.95 + rnd() * 0.35; q.c[i * 3 + 2] = (i < 4 ? 0.45 : 0.25) + rnd() * 0.3;
+    }
+  };
+  const wave = (q, x, gy, t, dir) => {
+    q.x = x; q.y = gy; q.dir = dir; q.wave = true; q.w = K.bigW; q.life = q.total = t;
+    for (let i = 0; i < CHIPS * 3; i++) q.c[i] = rnd();
+  };
+  const kill = (x, y, now, dir = 0, foot = null) => {
+    const streak = now - at[0] <= K.streakT && now - at[0] >= 0 && (now - lastBig >= K.streakRest || now < lastBig);
+    let wx = x, gy = foot;   // the wave starts on the ground of the last of the three that stood on it
+    if (gy == null) for (let i = 1; i >= 0 && gy == null; i--) { gy = ag[i]; wx = ax[i]; }
+    at[0] = at[1]; at[1] = now; ax[0] = ax[1]; ax[1] = x; ag[0] = ag[1]; ag[1] = foot;
+    const quiet = now >= hush && now - hush < K.boomHush;
+    if (streak) lastBig = now;
+    if (streak && !quiet) {
+      if (gy != null) wave(big, wx, gy, K.bigT, dir);
+      else burst(big, x, y, K.bigR, K.bigW, K.bigT, dir);
+      if (gy == null) return true;   // the big one is this kill's burst: a small one inside it would make rings again
+    }
+    if (nBurst < K.ringPerFrame && !bursts.some((q) => q.life > q.total - 0.05 && Math.abs(q.x - x) < 44 && Math.abs(q.y - y) < 36)) {
+      const q = free(bursts); if (q) { burst(q, x, y, K.ringR, K.ringW, K.ringT, dir); nBurst++; }
+    }
+    return streak;
+  };
+  const hit = (x, y, fx, fy, crit) => {
+    if (nStreak >= K.streakPerFrame) return;
+    const q = free(streaks); if (!q) return;
+    const dx = fx - x, dy = fy - y, n = Math.hypot(dx, dy) || 1;
+    q.x = x; q.y = y; q.dx = dx / n; q.dy = dy / n; q.crit = !!crit; q.life = q.total = K.lightT; nStreak++;
+  };
+  const shot = (gun, a) => {
+    const amp = K.kick[gun] || 0;
+    if (amp < Math.hypot(kx, ky) * kt / K.kickT) return;
+    kx = -Math.cos(a) * amp; ky = -Math.sin(a) * amp; kt = K.kickT;
+  };
+  const kickX = (mul) => kx * mul * kt / K.kickT;
+  const kickY = (mul) => ky * mul * kt / K.kickT;
+  const line = (ctx, x0, y0, x1, y1, color, w) => {
+    const P = window.I4PIXELFX;
+    if (P) { P.line(ctx, x0, y0, x1, y1, color, w); return; }
+    ctx.strokeStyle = color; ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
+  };
+  const dot = (ctx, x, y, w) => { const s = Math.max(1, Math.round(w / 2)) * 2; ctx.fillRect(Math.round((x - s / 2) / 2) * 2, Math.round((y - s / 2) / 2) * 2, s, s); };
+  const taper = (ctx, x0, y0, x1, y1, w0, w1) => {
+    const n = Math.max(1, Math.ceil(Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0)) / 2));
+    for (let i = 0; i <= n; i++) dot(ctx, x0 + (x1 - x0) * i / n, y0 + (y1 - y0) * i / n, w0 + (w1 - w0) * i / n);
+  };
+  const drawBurst = (ctx, q, k, w, ox, oy) => {
+    const grow = k * (2 - k), r = q.r * (0.62 + 0.5 * grow);
+    for (let i = 0; i < q.n; i++) {
+      const th = q.a[i * 4], half = q.a[i * 4 + 1] * (1 - 0.35 * k), rr = r * q.a[i * 4 + 2], tw = w * q.a[i * 4 + 3];
+      const n = Math.max(3, Math.ceil(rr * half));
+      for (let j = 0; j <= n; j++) {
+        const u = j / n, a = th - half + 2 * half * u;
+        dot(ctx, q.x + ox + Math.cos(a) * rr, q.y + oy + Math.sin(a) * rr, tw * (0.25 + 0.75 * Math.sin(Math.PI * u)));
+      }
+    }
+    for (let i = 0; i < CHIPS; i++) {
+      const a = q.c[i * 3], from = q.r * q.c[i * 3 + 1] * (0.6 + 0.75 * grow), len = q.r * q.c[i * 3 + 2] * (1 - 0.7 * k), co = Math.cos(a), si = Math.sin(a);
+      taper(ctx, q.x + ox + co * (from + len), q.y + oy + si * (from + len), q.x + ox + co * from, q.y + oy + si * from, w * 0.7, 2);
+    }
+  };
+  const drawWave = (ctx, q, k, w, ox, oy) => {
+    const grow = k * (2 - k), reach = 22 + (K.waveW - 22) * grow, h = K.waveH * (1 - 0.65 * k), gy = q.y + oy - 2;
+    for (let s = -1; s <= 1; s += 2) {
+      const far = reach * (s * Math.cos(q.dir) >= 0 ? 1.15 : 0.9), front = q.x + ox + s * far;
+      let px = front, py = gy;
+      for (let i = 1; i <= 5; i++) {
+        const u = i / 5, nx = front - s * u * u * h * 1.1, ny = gy - Math.sin(u * 1.5) * h;
+        taper(ctx, px, py, nx, ny, w * (1.2 - u * 0.8), w * (1 - u * 0.8)); px = nx; py = ny;
+      }
+      taper(ctx, front - s * 4, gy, front - s * far * 0.34, gy, w * 0.9, 2);
+      taper(ctx, q.x + ox + s * far * 0.44, gy, q.x + ox + s * far * 0.22, gy, w * 0.55, 2);
+    }
+    for (let i = 0; i < CHIPS; i++) {
+      const s = i % 2 ? 1 : -1, x = q.x + ox + s * reach * (0.55 + 0.6 * q.c[i * 3]), y = gy - h * (0.4 + 1.3 * q.c[i * 3 + 1]) * Math.sin(Math.PI * Math.min(1, 0.25 + k * 0.75));
+      taper(ctx, x, y, x - s * 5 - s * 8 * q.c[i * 3 + 2], y + 3, w * 0.6, 2);
+    }
+  };
+  const blast = (ctx, q) => {
+    const k = 1 - q.life / q.total, w = Math.max(2, q.w * (1 - k) * (1 - 0.35 * k)), one = q.wave ? drawWave : drawBurst;
+    ctx.globalAlpha = k < 0.5 ? 1 : 1 - (k - 0.5) * 1.7;
+    if (k < 0.6) { ctx.fillStyle = '#d9702e'; one(ctx, q, k, w, 2, 2); }   // a warm shade under the light: it holds on pale sand and sky
+    ctx.fillStyle = k < 0.3 ? '#ffffff' : k < 0.6 ? '#ffe4bd' : '#ffbc76';
+    one(ctx, q, k, w, 0, 0);
+  };
+  const draw = (ctx) => {
+    const a0 = ctx.globalAlpha;
+    for (const q of streaks) {
+      if (q.life <= 0) continue;
+      const k = q.life / q.total, len = K.lightLen * (q.crit ? 1.4 : 1) * (0.55 + 0.45 * k);
+      ctx.globalAlpha = 0.35 + 0.65 * k;
+      line(ctx, q.x - q.dx * 5, q.y - q.dy * 5, q.x + q.dx * len, q.y + q.dy * len, '#ffc65a', 2);
+      line(ctx, q.x - q.dx * 5, q.y - q.dy * 5, q.x + q.dx * len * 0.5, q.y + q.dy * len * 0.5, '#ffffff', 4);
+    }
+    if (big.life > 0) blast(ctx, big);
+    for (const q of bursts) if (q.life > 0) blast(ctx, q);
+    ctx.globalAlpha = a0;
+  };
+  const live = () => ({ rings: bursts.filter((q) => q.life > 0).length, streaks: streaks.filter((q) => q.life > 0).length, big: big.life <= 0 ? '' : big.wave ? 'wave' : 'burst' });   // (tests)
+  return { reset, update, kill, hit, boom, pile, shot, kickX, kickY, draw, live };
 }
