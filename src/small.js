@@ -1,7 +1,7 @@
 
-import { loadPic, loadData } from './load.js?v=0.20';
+import { loadPic, loadData } from './load.js?v=0.21';
 
-export const SMALL = { on: false, set: {} };
+export const SMALL = { on: false, set: {}, guns: {} };   // guns: which gun pictures exist (assets/small-guns.json)
 const K = 0.5;                       // art px -> screen units
 const GUN_LAYERS = { back: 1, front: 1 };   // the arms and the gun: turned past the drawn angles and pushed back by recoil
 const FOLDERS = { aparine: 'aparine', hordea: 'hordea', ignea: 'ignea', puncta: 'puncta', puncta_hero: 'puncta', natans: 'natans' };
@@ -35,32 +35,68 @@ async function loadOne(base, folder, name, v) {
     sheets[names[i]] = got[i];
   }
   const degs = Object.keys(data.angles).map(Number).sort(function (a, b) { return a - b; });
-  return { data: data, reload: rel, sheets: sheets, whites: {}, reds: {}, dyed: { whites: new WeakMap(), reds: new WeakMap() }, min: degs[0], max: degs[degs.length - 1], step: data.angle.step };
+  return { data: data, reload: rel, sheets: sheets, asked: {}, meta: {}, whites: {}, reds: {}, dyed: { whites: new WeakMap(), reds: new WeakMap() }, min: degs[0], max: degs[degs.length - 1], step: data.angle.step };
 }
 
 export async function loadSmall(base, v) {
   SMALL.on = false; SMALL.set = {};
+  SMALL.guns = (await loadData(base.replace(/\/$/, '') + '-guns.json' + (v || ''))) || {};
   const folders = Object.keys(FOLDERS);
   const got = await Promise.all(folders.map(function (f) { return loadOne(base, f, FOLDERS[f], v || ''); }));   // all at once: over the internet one after another is slow
   folders.forEach(function (folder, i) { if (got[i]) { SMALL.set[folder] = got[i]; SMALL.on = true; } });
   if (SMALL.set.puncta) SMALL.set.puncta_long = lendWalk(SMALL.set.puncta, SMALL.set.puncta_hero);
 }
 
-export async function loadGunUp(base, folder, p, look, file, v) {
-  if (!p || !p.data.guns[look]) return null;
-  const key = look + ':' + file, sheet = 'up/' + file + '.png';
-  if (p.data.guns[key] && p.sheets[sheet]) return key;
-  const j = await loadData(base + folder + '/up/' + file + '.json' + v);
-  if (!j || !j.angles) return null;
-  const im = await loadPic(base + folder + '/' + sheet + v);
-  if (!im) return null;
-  for (const a of Object.values(j.angles)) {
-    for (const layer of Object.values(a)) for (const e of layer && layer.sheet ? [layer] : Object.values(layer || {})) if (e && e.sheet) e.sheet = sheet;
+export function hasArt(folder, kind, file) {
+  const F = SMALL.guns[folder];
+  return !!(F && F[kind] && F[kind].indexOf(file) >= 0);
+}
+export function loadGunArt(base, folder, p, look, kind, file, v, fallback) {
+  if (!p || !p.data.guns[look] || !hasArt(folder, kind, file)) return Promise.resolve(null);
+  const id = kind + '/' + file;
+  return p.asked[id] || (p.asked[id] = readGunArt(base + folder + '/', p, look, look + ':' + file, id, v, fallback).catch(function () { return null; }));
+}
+function onSheet(j, sheet) {
+  if (!j || typeof j !== 'object') return;
+  if (typeof j.sheet === 'string') { j.sheet = sheet; return; }
+  for (const x of Object.values(j)) onSheet(x, sheet);
+}
+async function readGunArt(dir, p, look, key, id, v, fallback) {
+  const j = await loadData(dir + id + '.json' + v);
+  const guns = j && (j.guns || (j.angles ? { one: { angles: j.angles } } : null));
+  if (!guns) return null;
+  const names = Object.keys(guns), main = names.find(function (n) { return !/_empty$/.test(n); });
+  if (!main) return null;
+  for (const n of names) for (let d = p.min; d <= p.max; d += p.step) {   // every drawn angle, or the gun stays as it was
+    const a = guns[n].angles && guns[n].angles[String(d)];
+    if (!a || !a.muzzle) return null;
   }
-  p.sheets[sheet] = im; p.data.guns[key] = { angles: j.angles };
-  if (p.reload && p.reload.guns[look]) p.reload.guns[key] = p.reload.guns[look];
+  const sheet = id + '.png', rid = id + '.reload';
+  const rel = j.reload ? await loadData(dir + rid + '.json' + v) : null;   // the gun json says whether it has reload arms of its own
+  const got = await Promise.all([loadPic(dir + sheet + v), rel ? loadPic(dir + rid + '.png' + v) : null]);
+  if (!got[0]) return null;
+  p.sheets[sheet] = got[0];
+  const empty = names.find(function (n) { return n !== main && /_empty$/.test(n); });
+  for (const n of [main, empty]) {
+    if (!n) continue;
+    const k = n === main ? key : key + '_empty', angles = guns[n].angles;
+    onSheet(angles, sheet);
+    p.data.guns[k] = { angles: angles };
+    const steps = rel && got[1] && rel.guns && (rel.guns[n] || rel.guns[main]);
+    if (steps) {
+      onSheet(steps, rid + '.png');
+      p.sheets[rid + '.png'] = got[1];
+      p.reload = p.reload ? p.reload : { guns: {} };
+      p.reload.guns[k] = steps;
+      p.meta[k] = { angle: rel.angle, gaze: rel.gaze, at: rel.at };
+    } else {
+      const from = p.data.guns[fallback] ? fallback : look;
+      if (p.reload && p.reload.guns[from]) { p.reload.guns[k] = p.reload.guns[from]; p.meta[k] = p.meta[from]; }
+    }
+  }
   return key;
 }
+function reloadMeta(p, gun) { return (p.meta && p.meta[gun]) || p.reload; }
 
 export function lendWalk(p, from) {
   const poses = Object.assign({}, p.data.poses), sheets = Object.assign({}, p.sheets);
@@ -71,7 +107,8 @@ export function lendWalk(p, from) {
       return Object.assign({}, f, { sway: f.sway - f.sway % 2, legs: Object.assign({}, f.legs, { sheet: sheet }) });
     }) });
   }
-  return Object.assign({}, p, { data: Object.assign({}, p.data, { poses: poses }), sheets: sheets, whites: {}, reds: {}, dyed: { whites: new WeakMap(), reds: new WeakMap() } });
+  const reload = p.reload && Object.assign({}, p.reload, { guns: Object.assign({}, p.reload.guns) });
+  return Object.assign({}, p, { data: Object.assign({}, p.data, { poses: poses, guns: Object.assign({}, p.data.guns) }), reload: reload, sheets: sheets, asked: {}, meta: Object.assign({}, p.meta), whites: {}, reds: {}, dyed: { whites: new WeakMap(), reds: new WeakMap() } });
 }
 
 export function drivenSet(id, gun) {
@@ -128,8 +165,8 @@ export function gazeStep(p, st, now, want) {
   return GAZE[st.v];
 }
 
-export function reloadFrame(p, t, total) {
-  const at = p.reload && p.reload.at;   // where each step starts, as a share of the reload (uneven steps); none = 4 even frames
+export function reloadFrame(p, t, total, gun) {
+  const R = reloadMeta(p, gun), at = R && R.at;   // where each step starts, as a share of the reload (uneven steps); none = 4 even frames
   if (!at) return Math.max(0, Math.min(3, Math.floor(t / total * 4)));
   let i = 0; while (i < at.length - 1 && t / total >= at[i + 1]) i++;
   return i;
@@ -192,19 +229,27 @@ function shot(gun, recoil) {
   const rec = (recoil || 0) / K;                                       // art px: 7 at its strongest, 11.2 for the big guns
   const look = gun.split(':')[0];   // an upgrade picture kicks like its gun
   const most = look === 'sniper' || look === 'rifle' ? 2.5 : 10;
-  const kick = look.indexOf('mg') >= 0 || rec <= 0 ? 0 : Math.min(most, rec <= 7 ? rec * 5 / 7 : 5 + (rec - 7) * 1.2);
+  const kick = look === 'lmg' || rec <= 0 ? 0 : Math.min(most, rec <= 7 ? rec * 5 / 7 : 5 + (rec - 7) * 1.2);
   return { rec: rec, kick: kick, give: Math.round(Math.min(4, rec > 0 ? rec * 2 / 7 : 0)) };
+}
+
+function ruleArt(p, gun) { const i = gun.indexOf(':'), look = i < 0 ? gun : gun.slice(0, i); return p.data.guns[look] ? look : gun; }
+function tipFrom(p, gun, a, rec) {
+  const sh = p.data.angles[String(a.a)].shoulder, mz = p.data.guns[gun].angles[String(a.a)].muzzle;
+  const aim = a.a * Math.PI / 180, turn = a.ex * Math.PI / 180;
+  const x = mz[0] - sh[0] - Math.cos(aim) * rec, y = mz[1] - sh[1] - Math.sin(aim) * rec;
+  return [x * Math.cos(turn) - y * Math.sin(turn), x * Math.sin(turn) + y * Math.cos(turn)];
+}
+export function muzzleShift(p, gun, deg) {
+  const ref = ruleArt(p, gun);
+  if (ref === gun) return { x: 0, y: 0 };
+  const a = pick(p, deg), own = tipFrom(p, gun, a, 0), rule = tipFrom(p, ref, a, 0);
+  return { x: (own[0] - rule[0]) * K, y: (own[1] - rule[1]) * K };
 }
 
 export function kickOffset(p, gun, deg, recoil) {
   const s = shot(gun, recoil);
-  function tip(a, rec) {   // barrel tip seen from the shoulder, art px
-    const sh = p.data.angles[String(a.a)].shoulder, mz = p.data.guns[gun].angles[String(a.a)].muzzle;
-    const aim = a.a * Math.PI / 180, turn = a.ex * Math.PI / 180;
-    const x = mz[0] - sh[0] - Math.cos(aim) * rec, y = mz[1] - sh[1] - Math.sin(aim) * rec;
-    return [x * Math.cos(turn) - y * Math.sin(turn), x * Math.sin(turn) + y * Math.cos(turn)];
-  }
-  const still = tip(pick(p, deg), 0), now = tip(pick(p, deg - s.kick), s.rec);
+  const still = tipFrom(p, ruleArt(p, gun), pick(p, deg), 0), now = tipFrom(p, gun, pick(p, deg - s.kick), s.rec);
   return { x: (now[0] - s.give - still[0]) * K, y: (now[1] - still[1]) * K };
 }
 
@@ -216,11 +261,11 @@ export function muzzleAt(p, o) {
   const follow = data.follows.front, upper = follow === 'upper_dy';
   const off = { upper_dy: o.upper != null ? o.upper : fr.upper_dy || 0, hip_dy: o.hip != null ? o.hip : fr.hip_dy || 0 };
   const dy = ((follow && off[follow]) || 0) + (upper && o.lift || 0) + (o.sink || 0);
-  const s = shot(o.gun, rl ? 0 : o.recoil);
-  const at = pick(p, rl ? p.reload.angle : deg), up = rl ? at : pick(p, deg - s.kick);
+  const s = shot(o.gun, rl ? 0 : o.recoil), R = rl ? reloadMeta(p, o.gun) : null;
+  const at = pick(p, rl ? R.angle : deg), up = rl ? at : pick(p, deg - s.kick);
   const sh = data.angles[String(at.a)].shoulder, shUp = data.angles[String(up.a)].shoulder;
   const blend = rl ? Math.max(0, 1 - (o.dropT == null ? BLEND_S : o.dropT) / BLEND_S, 1 - (o.left == null ? BLEND_S : o.left) / BLEND_S) : 0;
-  const swing = blend ? Math.max(-BLEND_MAX, Math.min(BLEND_MAX, deg - p.reload.angle)) * blend : 0;
+  const swing = blend ? Math.max(-BLEND_MAX, Math.min(BLEND_MAX, deg - R.angle)) * blend : 0;
   const turnDeg = rl ? swing : up.ex, turn = turnDeg * Math.PI / 180, aim = up.a * Math.PI / 180;
   const tan = o.tilt ? Math.tan(o.tilt * Math.PI / 180) : 0;
   const mz = data.guns[o.gun].angles[String(up.a)].muzzle;
@@ -349,8 +394,8 @@ function drawBare(ctx, p, o) {
   const rl = o.reload != null && p.reload && p.reload.guns[o.gun] ? p.reload.guns[o.gun][o.reload] : null;
   const lean = o.lean != null ? o.lean : fr.bend || 0, deg = o.deg - lean, bend = (o.bend || 0) + lean;
   const off = { upper_dy: o.upper != null ? o.upper : fr.upper_dy || 0, hip_dy: o.hip != null ? o.hip : fr.hip_dy || 0 };
-  const at = pick(p, rl ? p.reload.angle : deg);
-  const gaze = o.gaze === 'hurt' ? 'hurt' : rl ? (rl.gaze || p.reload.gaze) : (o.gaze || data.poses[pose].gaze);   // the hit face also shows during a reload
+  const R = rl ? reloadMeta(p, o.gun) : null, at = pick(p, rl ? R.angle : deg);
+  const gaze = o.gaze === 'hurt' ? 'hurt' : rl ? (rl.gaze || R.gaze) : (o.gaze || data.poses[pose].gaze);   // the hit face also shows during a reload
   const angle = data.angles[String(at.a)], held = data.guns[o.gun].angles[String(at.a)];
   const sway = String(o.sway == null ? fr.sway : o.sway), looks = data.gaze.layers, dye = o.flash ? 'whites' : o.hurt ? 'reds' : 'sheets', sheets = p[dye];
   const s = shot(o.gun, rl ? 0 : o.recoil), rec = s.rec, give = s.give;
@@ -358,7 +403,7 @@ function drawBare(ctx, p, o) {
   const angleUp = data.angles[String(up.a)], heldUp = data.guns[o.gun].angles[String(up.a)];
   const sh = angle.shoulder, shUp = angleUp.shoulder;
   const blend = rl ? Math.max(0, 1 - (o.dropT == null ? BLEND_S : o.dropT) / BLEND_S, 1 - (o.left == null ? BLEND_S : o.left) / BLEND_S) : 0;
-  const swing = blend ? Math.max(-BLEND_MAX, Math.min(BLEND_MAX, deg - p.reload.angle)) * blend : 0;
+  const swing = blend ? Math.max(-BLEND_MAX, Math.min(BLEND_MAX, deg - R.angle)) * blend : 0;
   const turn = (rl ? swing : up.ex) * Math.PI / 180, aim = up.a * Math.PI / 180;
   const tan = o.tilt ? Math.tan(o.tilt * Math.PI / 180) : 0, nod = o.tilt > 0 ? Math.round(o.tilt / 2) : 0;
   ctx.save();
@@ -406,8 +451,8 @@ function drawBare(ctx, p, o) {
     underlay(ctx, layers, o.flash ? [255, 255, 255] : o.hurt ? [255, 59, 47] : UNDER[data.person], key);
   }
   layers(ctx);
-  const raised = rl ? p.reload.angle + swing : deg;   // where the gun really points
-  const under = (!rl || swing < 0) && head && raised < EYE_LINE_FROM && (EYE_LINE[data.person + '_' + o.gun] || EYE_LINE[data.person]);
+  const raised = rl ? R.angle + swing : deg;   // where the gun really points
+  const under = (!rl || swing < 0) && head && raised < EYE_LINE_FROM && (EYE_LINE[data.person + '_' + o.gun.split(':')[0]] || EYE_LINE[data.person]);
   if (under) {
     ctx.save();
     if (head.bow) { ctx.translate(0, -HIP_UP); ctx.rotate(bend * Math.PI / 180); ctx.translate(0, HIP_UP); }

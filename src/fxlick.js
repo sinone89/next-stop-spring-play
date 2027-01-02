@@ -1,4 +1,4 @@
-import { NOISE } from './fxburn.js?v=0.20';
+import { NOISE } from './fxburn.js?v=0.21';
 
 export const SIZES = [[10, 16], [15, 26], [22, 38], [30, 52], [13, 21], [18, 32], [26, 45], [34, 60]];
 export const FRAMES = 24, FPS = 16;

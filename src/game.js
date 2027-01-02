@@ -1,24 +1,24 @@
 import { Pane } from '../vendor/tweakpane/tweakpane-4.0.5.min.js';
-import { frostSheet, drawChillAir, drawStars } from './fxstatus.js?v=0.20';
-import { A, loadArt, frameOf, frameCopy, drawSheet, drawSingle, drawTip, drawArm } from './art.js?v=0.20';
-import { SHOT_SCALE, ringedPic, shotStreak } from './shotlook.js?v=0.20';
+import { frostSheet, drawChillAir, drawStars } from './fxstatus.js?v=0.21';
+import { A, loadArt, frameOf, frameCopy, drawSheet, drawSingle, drawTip, drawArm } from './art.js?v=0.21';
+import { SHOT_SCALE, ringedPic, shotStreak } from './shotlook.js?v=0.21';
 import { markDots, dotsOf, widthOf, heightOf, put, putPart, cssPic } from './dots.js';   // pictures with more than one dot a screen point (D.ART.dense)
-import { attackPose, stepAt, seqLen } from './foeanim.js?v=0.20';   // dev-brief-5: attack / death timing of the new enemy art
-import * as FXF from './fx-foe.js?v=0.20';   // quality pass A: how enemies look when hit, packed, against the car, dying
-import { drawDustCloud, dustSize } from './dustpic.js?v=0.20';
-import { createGearFx, GEAR_PARTS } from './gearfx.js?v=0.20';   // v0.10: how the gear looks and moves on the car (looks only)
-import * as BG from './bg25d.js?v=0.20';   // v0.7.3: the 2.5D ground (looks only; ?bg=flat = the v0.7.2 flat background)
-import * as HD from './hd3d.js?v=0.20';
-import { paintCloud } from './cloudshape.js?v=0.20';
-import { drawStationGuest, stationDress, drawStationPerson, seenFor } from './stationguest.js?v=0.20';
-import { loadSmall, person, drivenSet, hasGun,geo, upperDy, walkFrame, gazeStep, reloadFrame, kickOffset, poseFor, glide, muzzleAt, loadGunUp, draw as drawSmall, inkRound } from './small.js?v=0.20';   // the new layered small sprites (assets/small)
-import { loadSeats, drawSeats, loadCab, drawCab } from './titleseats.js?v=0.20';   // the first screen's resting poses and the driver
-import * as UI from './ui.js?v=0.20';   // dev/ui: the pixel frames and the labels of the reworked screens (ui.css)
-import { createBossFx, BOSSFX } from './bossfx.js?v=0.20';   // boss entrance / death / elite tag (looks only)
+import { attackPose, stepAt, seqLen } from './foeanim.js?v=0.21';   // dev-brief-5: attack / death timing of the new enemy art
+import * as FXF from './fx-foe.js?v=0.21';   // quality pass A: how enemies look when hit, packed, against the car, dying
+import { drawDustCloud, dustSize } from './dustpic.js?v=0.21';
+import { createGearFx, GEAR_PARTS } from './gearfx.js?v=0.21';   // v0.10: how the gear looks and moves on the car (looks only)
+import * as BG from './bg25d.js?v=0.21';   // v0.7.3: the 2.5D ground (looks only; ?bg=flat = the v0.7.2 flat background)
+import * as HD from './hd3d.js?v=0.21';
+import { paintCloud } from './cloudshape.js?v=0.21';
+import { drawStationGuest, stationDress, drawStationPerson, seenFor } from './stationguest.js?v=0.21';
+import { loadSmall, person, drivenSet, hasGun,geo, upperDy, walkFrame, gazeStep, reloadFrame, kickOffset, poseFor, glide, muzzleAt, muzzleShift, loadGunArt, hasArt, draw as drawSmall, inkRound } from './small.js?v=0.21';   // the new layered small sprites (assets/small)
+import { loadSeats, drawSeats, loadCab, drawCab } from './titleseats.js?v=0.21';   // the first screen's resting poses and the driver
+import * as UI from './ui.js?v=0.21';   // dev/ui: the pixel frames and the labels of the reworked screens (ui.css)
+import { createBossFx, BOSSFX } from './bossfx.js?v=0.21';   // boss entrance / death / elite tag (looks only)
 import * as HW from './hubwalk.js';   // the hub's people: walking, foot shadows, the light of the place
-import { sheetFront } from './hd3dhub.js?v=0.20';
-import { createPresent, createPace } from './present.js?v=0.20';   // the one shrink onto the screen, sharper than the browser's
-import { stepLose } from './fxlose.js?v=0.20';   // the defeat screen's fire, smoke and rain (looks only)
+import { sheetFront } from './hd3dhub.js?v=0.21';
+import { createPresent, createPace } from './present.js?v=0.21';   // the one shrink onto the screen, sharper than the browser's
+import { stepLose } from './fxlose.js?v=0.21';   // the defeat screen's fire, smoke and rain (looks only)
 
 const D = window.I4DATA;
 const C = window.I4CORE;
@@ -660,7 +660,7 @@ function titlePeople(t) {   // only without the seat pictures: the last person p
   const stand = (p, gun, x, i) => drawSmall(ctx, p, { x: tailX + x, y: y, face: 1, gun: gun, deg: REST_DEG, pose: 'stand', frame: 0, sway: WIND_SWAY[(Math.floor(t * 7) + i) % 4] });
   C.crewFor(village, hero).slice(0, TH.friendAt.length).forEach((type, i) => { const c = compSmall(type); if (c) stand(c.p, c.gun, TH.friendAt[i], i + 1); });
   const gun = D.HEROES[hero].gun, p = drivenSet(hero, gun);
-  if (p && hasGun(p, gun)) stand(p, gun, TH.heroAt, 0);
+  if (p && hasGun(p, KIT.lookOf(gun))) stand(p, gunArt(p, hero, gun), TH.heroAt, 0);
 }
 const titleBob = (t, i) => (Math.floor(t * 5 + i * 1.7) % 3 === 0 ? 1 : 0);
 function titleCars() {   // left to right: loco, the cars in running order, the tail car (train px)
@@ -2642,14 +2642,25 @@ function upArtOf(id, up) {
   const look = KIT.lookOf(id), p = a.askedHeld ? null : drivenSet(K.hero, look);   // null until the people pictures are in
   if (p) {
     a.askedHeld = true;
-    loadGunUp('assets/small/', K.hero, p, look, file, '?v=pose4').then(function (key) { if (key) { a.held = key; smallRulePoints(); } });
+    loadGunArt('assets/small/', K.hero, p, look, 'gun', id, SMALL_V).then(function (own) {
+      return loadGunArt('assets/small/', K.hero, p, look, 'up', file, SMALL_V, own);
+    }).then(function (key) { if (key) a.held = key; });
   }
   return a;
 }
 function upIcon(id, up) { const a = upArtOf(id, up); return a ? a.icon : ''; }
+const SMALL_V = '?v=pose4';
+function gunArt(p, who, id) {
+  const look = KIT.lookOf(id), key = look + ':' + id;
+  if (p && p.data.guns[key]) return key;
+  if (p && hasArt(who, 'gun', id)) loadGunArt('assets/small/', who, p, look, 'gun', id, SMALL_V);
+  return look;
+}
 function heldKey(b, base) {
-  const a = base === KIT.lookOf(b.hero.gun) ? upArtOf(b.hero.gun, b.gunUp) : null;
-  return a && a.held && heroSmall(a.held) ? a.held : base;
+  if (base !== KIT.lookOf(b.hero.gun)) return base;
+  const a = upArtOf(b.hero.gun, b.gunUp);
+  if (a && a.held && heroSmall(a.held)) return a.held;
+  return gunArt(heroSmall(base), heroPicId(), b.hero.gun);
 }
 function gunPicHtml(gun, own) {
   const icon = D.ART.gunIcon[gun], nm = icon || D.ART.armOf[gun];
@@ -2875,6 +2886,7 @@ function viewCharm() {
   h += '<div class="v5-picks">';
   for (const id of charmChoices) h += lootCardHtml(kind, id);
   h += '</div>';
+  if (kind === 'gun' && run) for (const id of charmChoices) gunArt(heroSmall(KIT.lookOf(id)), heroPicId(), id);   // 고르기 전에 손에 든 그림을 미리 읽는다
   if (!charmChoices.length) {
     const label = C.afterCharm(run) === 'night' ? T('charm.toNight') : T('settle.toShop');
     h += '<div class="v5-none"><p>' + esc(T('charm.none')) + '</p>' + btn('charmSkip', label, 'main') + '</div>';
@@ -4505,7 +4517,7 @@ function tagRounds(e, shown) {
   let sx = 0, sy = 0;
   for (const bu of mine) { sx += bu.vx; sy += bu.vy; }
   const way = Math.atan2(sy, sx), by = shown ? shooterOf(e) : null;   // way = the middle of the spread
-  for (const bu of mine) { bu._ox = e.x; bu._oy = e.y; bu._way = way; bu._by = by; }
+  for (const bu of mine) { bu._ox = e.x; bu._oy = e.y; bu._way = way; bu._by = by; bu._t = battle.time; }
 }
 function roundSlide(bu) {   // how far the round still is from the rules' line, and how far its streak is still turned
   if (bu._dx == null) {
@@ -4513,7 +4525,12 @@ function roundSlide(bu) {   // how far the round still is from the rules' line, 
     bu._dx = m ? m.x - bu._ox : 0; bu._dy = m ? m.y - bu._oy : 0;
     bu._da = m ? clamp(Math.atan2(Math.sin(m.a - bu._way), Math.cos(m.a - bu._way)), -0.35, 0.35) : 0;
   }
-  const s = Math.hypot(bu.x - bu._ox, bu.y - bu._oy), L = Math.max(D.TRACER.blend, 2 * Math.hypot(bu._dx, bu._dy)), k = Math.max(0, 1 - s / L);
+  let s = Math.hypot(bu.x - bu._ox, bu.y - bu._oy), L = Math.max(D.TRACER.blend, 2 * Math.hypot(bu._dx, bu._dy)), k = Math.max(0, 1 - s / L);
+  if (bu.noDraw || bu.shell) {   // 총이 제 그림으로 그리는 탄(쇠공 · 불씨 · 통)은 느리거나 휘므로 거리 대신 시간으로 따라붙는다
+    const sec = 0.12;
+    k = s < D.TRACER.blend * 2 ? Math.max(0, 1 - (battle.time - bu._t) / sec) : 0;
+    L = Math.max(1, Math.hypot(bu.vx, bu.vy) * sec); s = (1 - k) * L;
+  }
   return { x: bu._dx * k, y: bu._dy * k, a: bu._da * k, flown: s, over: L };
 }
 function roundStreak(bu, slide, full) {
@@ -5586,7 +5603,7 @@ function drawHubHero() {
   const frame = hw ? (moving ? frameOf(hw, heroAnimT, hw.meta.fps) : D.ART.standFrame) : 0;
   const stepW = HUBA.on && moving ? { dx: 0, w: 26 + 14 * Math.abs(Math.sin(heroWalk / 46 * Math.PI)) } : null;   // no contact data: the shadow breathes with the step
   if (sp) {
-    const o = { x: snapPx(street.x), y: snapPx(y), face: face, gun: 'pistol', deg: 55,
+    const o = { x: snapPx(street.x), y: snapPx(y), face: face, gun: gunArt(sp, me, 'pistol'), deg: 55,
                 pose: moving ? 'walk_fwd' : 'stand', frame: moving ? walkFrame(sp, 'walk_fwd', heroWalk) : 0, gaze: 'up' };
     withEdge(o.x, o.y, function (g) { drawSmall(g, sp, o); }, stepW, tint);
     return;
@@ -6203,7 +6220,7 @@ function drawPlantHero() {
     const S = HUBA.ppl[id];
     if (PPL()) PPL().shadow(ctx, x, fy);
     if (S) drawStation(S, x, fy, 1, (now * 0.55 + seed) % (Math.max(1, S.calm) / 1000));
-    else { const p = person(id, 'pistol'); if (p) drawSmall(ctx, p, { x, y: fy, gun: 'pistol', deg: REST_DEG, pose: 'stand', gaze: 'up', bend: 0 }); }
+    else { const p = person(id); if (p && hasGun(p, 'pistol')) drawSmall(ctx, p, { x, y: fy, gun: gunArt(p, id, 'pistol'), deg: REST_DEG, pose: 'stand', gaze: 'up', bend: 0 }); }
   };
   stand(who, at, 0);
   if (saved) saved.comps.forEach((c, i) => stand(D.COMP_WHO[c.type] || c.type, at - 70 - i * 62, i + 1));
@@ -6942,13 +6959,12 @@ function walkerId() {   // who walks about the hub: the person driving this run;
   return C.heroPickable(village, id) ? id : D.HERO_DEFAULT;
 }
 function hubSmall() { const id = walkerId(), p = person(id === 'puncta' ? 'puncta_hero' : id); return p && hasGun(p, 'pistol') ? p : null; }   // puncta's companion set has the rifle only and cannot walk
-function compSmall(type) { const c0 = COMP_SMALL[type], c = c0 && compPic ? { who: compPic, gun: COMP_PIC[compPic] } : c0, p = c ? person(c.who) : null; return p && hasGun(p, c.gun) ? { p: p, gun: c.gun } : null; }
-function smallRulePoints() {   // the shoulder and barrel points of the drawn art: bullets leave from the drawn barrel (nothing else of the rules changes)
+function compBase(type) { const c0 = COMP_SMALL[type], c = c0 && compPic ? { who: compPic, gun: COMP_PIC[compPic] } : c0, p = c ? person(c.who) : null; return p && hasGun(p, c.gun) ? { p: p, who: c.who, gun: c.gun } : null; }
+function compSmall(type) { const c = compBase(type); return c ? { p: c.p, gun: gunArt(c.p, c.who, c.gun), base: c.gun } : null; }   // gun = the picture drawn, base = the gun's look
+function smallRulePoints() {   // the shoulder and barrel points of the looks' art: bullets leave from there. A gun's own picture never moves them
   const g = { hero: {}, comp: {} };
   for (const gun of Object.keys(D.GUNS)) { const p = heroSmall(gun); if (p) g.hero[gun] = geo(p, gun); }
-  for (const type of Object.keys(COMP_SMALL)) { const c = compSmall(type); if (c) g.comp[type] = geo(c.p, c.gun); }
-  const own = run && run.hero ? upArtOf(run.hero.gun, run.hero.up) : null, p = own && own.held ? heroSmall(own.held) : null;
-  if (p) g.hero[KIT.lookOf(run.hero.gun)] = geo(p, own.held);   // 강화 그림의 총구에서 나간다
+  for (const type of Object.keys(COMP_SMALL)) { const c = compBase(type); if (c) g.comp[type] = geo(c.p, c.gun); }
   D.SMALL_GEO = g;
 }
 function heroSmallPose(b) {   // the figure this moment: walking forward or back, braced while reloading, firing, else standing with the gun on the aim (older art: brace / stand)
@@ -6995,7 +7011,7 @@ function downPose(o, t) {   // the wall is down: onto the knees, head and gun do
   o.recoil = 0; o.reload = null; o.dropT = null; o.lift = 0;
 }
 function leanShift(p, gun, deg, frac) {   // the lean moves the shoulder: how far the muzzle flash goes with it (screen units, facing right)
-  return PPL().shoulderShift(p.data.angles['0'].shoulder[1], PPL().tilt(deg, null, PPL().punch(gun, frac)));
+  return PPL().shoulderShift(p.data.angles['0'].shoulder[1], PPL().tilt(deg, null, PPL().punch(gun.split(':')[0], frac)));
 }
 let calmOf = null, calmT0 = 0;   // the arrival whose people have put their guns away, and when they began to
 function calmStand(who, x, fy, face, seed, armed) {   // arrived at Green Valley (planting and the result): everybody on the tail car stands easy with empty hands, in their own station picture; armed() = the picture with the gun, which fades out first
@@ -7023,7 +7039,8 @@ function drawHeroSmall(b, p, armed) {
   if (!armed && calmStand(walkerId(), b.hero.x, B.heroFeetY() + D.HERO.art.footDropCombat, b.hero.face === -1 ? -1 : 1, 0, function () { drawHeroSmall(b, p, true); })) return;
   const h = b.hero, now = b.time, a = B.heroArm(b), face = a.face;
   const look = KIT.lookOf(h.gun), held = heldKey(b, look);
-  const gun = held === look && look === 'harpoon' && (h.cd > 0 || h.reloadT > 0) && p.data.guns.harpoon_empty ? 'harpoon_empty' : held;
+  const empty = held + '_empty';   // 빈 총 그림이 묶음에 있는 총이면 쏜 뒤·장전 중에 그것을 든다
+  const gun = look === 'harpoon' && (h.cd > 0 || h.reloadT > 0) && p.data.guns[empty] ? empty : held;
   const reloading = !b.trip.arrived && h.reloadT > 0 && h.reloadTotal > 0 && !!(p.reload && p.reload.guns[gun]);
   const q = b.trip.arrived ? { pose: 'stand', frame: 0 } : heroSmallPose(b);
   const gaze = smallGaze(p, 'hero', now, now - (fx.heroShotAt || -9) < POSE_HOLD || q.pose === 'breathe', reloading);   // breathing = the eyes stay on the sights
@@ -7033,7 +7050,7 @@ function drawHeroSmall(b, p, armed) {
               pose: restPose ? 'rest' : q.pose, frame: restPose ? Math.floor(performance.now() / restPose.ms) : q.frame,
               gaze: fx.heroFlash > 0 ? 'hurt' : restPose ? restPose.gaze : gaze, sway: q.pose.indexOf('walk') === 0 ? null : windSway(face, now),
               recoil: clamp(h.recoil / FEEL.recoilKick, 0, 1) * D.ART.recoil.px * big,
-              reload: reloading ? reloadFrame(p, h.reloadTotal - h.reloadT, h.reloadTotal) : null,
+              reload: reloading ? reloadFrame(p, h.reloadTotal - h.reloadT, h.reloadTotal, gun) : null,
               dropT: reloading ? h.reloadTotal - h.reloadT : null, left: reloading ? h.reloadT : null };
   if (!rest) {   // alive while nothing happens: moving the mouse counts as doing something (the eyes follow the aim)
     const st = personState('hero'), moved = Math.abs(mouse.x - st.mx) + Math.abs(mouse.y - st.my) > 2;
@@ -7056,6 +7073,9 @@ function drawHeroSmall(b, p, armed) {
   const body = bodyGlide(p, 'hero', o, now, heroWalk);
   o.upper = body.upper; o.hip = body.hip; o.lean = body.lean;
   noteTip('hero', p, o, lean);
+  const vs = muzzleShift(p, gun, a.pic / DEG);   // looks only: kit effects that sit on the barrel move with this gun's own tip
+  if (!b.view) b.view = { x: 0, y: 0 };
+  b.view.x = face < 0 ? -vs.x : vs.x; b.view.y = vs.y;
   PPL().shadow(ctx, o.x, o.y);
   if (lean) { ctx.save(); ctx.translate(o.x, o.y); ctx.transform(1, 0, lean / D.HIT5.leanH, 1, 0, 0); ctx.translate(-o.x, -o.y); }
   PPL().edge(ctx, function (g) { drawSmall(g, p, o); }, o.x, o.y, darkPlace(), b.comps.length > 0);
@@ -7079,7 +7099,7 @@ function drawCompSmall(c, sm, fy, armed) {
   const o = { x: snapPx(c.x), y: snapPx(fy), gun: sm.gun, deg: restPose ? restPose.deg : rest ? REST_DEG : c.targetId ? B.compArmAngle(c) / DEG : 0, pose: restPose ? 'rest' : q.pose, gaze: restPose ? restPose.gaze : gaze,
               frame: restPose ? Math.floor(performance.now() / restPose.ms + c.x * 0.01) : q.frame,
               sway: windSway(1, now + c.x * 0.013), recoil: clamp(c.recoil / 4, 0, 1) * D.ART.recoil.px * (c.type === 'sniper' ? D.ART.recoil.big : 1),
-              reload: reloading ? reloadFrame(p, c.reloadTotal - c.reloadT, c.reloadTotal) : null,
+              reload: reloading ? reloadFrame(p, c.reloadTotal - c.reloadT, c.reloadTotal, sm.gun) : null,
               dropT: reloading ? c.reloadTotal - c.reloadT : null, left: reloading ? c.reloadT : null };
   let walked = null;   // the distance behind a walking frame
   if (!rest) {
@@ -7089,7 +7109,7 @@ function drawCompSmall(c, sm, fy, armed) {
     if (k > 0.5) o.gaze = 'up';
     if (q.pose === 'breathe') o.lift = PPL().breath(p, q.frame);
     if (bgOn()) o.flut = PPL().flutter(now, !!(battle.weather && battle.weather.type === 'wind'), seed);
-    o.tilt = PPL().tilt(o.deg, reloading ? o.dropT / c.reloadTotal : null, PPL().punch(sm.gun, clamp(c.recoil / 4, 0, 1)));
+    o.tilt = PPL().tilt(o.deg, reloading ? o.dropT / c.reloadTotal : null, PPL().punch(sm.base, clamp(c.recoil / 4, 0, 1)));
     if (fx.heroFlash > 0) { o.tilt -= 3; o.gaze = 'hurt'; } else hitPose(o, battle);
     const gone = downedFor();
     if (gone >= 0) {   // they stop shooting and come over, guns down
@@ -8990,10 +9010,32 @@ function drawNums(pick) {
 }
 const kitO = { flame: null, glow: null, embers: null, head: null, sheet: null, flash: 1, vx: 0, hasArt: gearHasArt };
 function gearHasArt(id) { return A.on && !!artOf(D.ART.tailcar) && !!(A.gear[id] || artOf('gear/' + id)); }
+function slideKitRounds(b) {
+  const moved = [];
+  for (const bu of b.bullets) {
+    if (bu.flare && !bu.flare.small && bu._ox == null) {   // 플레어는 'shot' 알림 없이 나가므로 여기서 출발점을 적는다
+      const m = B.muzzleOfHero(b);
+      bu._ox = m.x; bu._oy = m.y; bu._way = Math.atan2(bu.vy, bu.vx); bu._by = 'hero'; bu._t = b.time - bu.flare.age;
+    }
+    if (!bu._by || bu.dead) continue;
+    const sl = roundSlide(bu);
+    if (!sl.x && !sl.y) continue;
+    const f = bu.flare, trail = f && f.trail;
+    moved.push({ bu: bu, x: bu.x, y: bu.y, trail: trail });
+    if (trail) {   // 연기 꼬리의 점마다 그때의 어긋남
+      const n = trail.length / 2, age = b.time - bu._t;
+      f.trail = trail.map(function (v, i) { const k = Math.max(0, 1 - Math.max(0, age - (n - 1 - (i >> 1)) / 60) / 0.12); return v + (i & 1 ? bu._dy : bu._dx) * k; });
+    }
+    bu.x += sl.x; bu.y += sl.y;
+  }
+  return function () { for (const q of moved) { q.bu.x = q.x; q.bu.y = q.y; if (q.trail) q.bu.flare.trail = q.trail; } };
+}
 function drawKit(which, b) {
   kitO.flame = drawFlame; kitO.glow = drawFlameGlow; kitO.embers = drawEmbers; kitO.head = drawSpearHead; kitO.sheet = drawSheet;
   kitO.flash = flashMul(); kitO.vx = groundVx();
+  const back = which === 'drawFront' ? slideKitRounds(b) : null;
   KIT.draw(which, ctx, b, kitO);
+  if (back) back();
 }
 function drawOverlays(b) {
   const wt = b.weather ? b.weather.type : 'none';
@@ -10439,7 +10481,7 @@ async function boot() {
   D.ART.v76.plain = D.ART.v76.plain.concat(GEAR_PARTS);
   try { await loadArt(D, artOn); } catch (e) { console.warn('[art] loader failed: ' + e); A.on = false; }
   const sets = [];
-  if (A.on && SMALL_ON) sets.push((async function () { try { await loadSmall('assets/small/', '?v=pose4'); smallRulePoints(); } catch (e) { console.warn('[small] pictures failed, older ones stay: ' + e); } })());
+  if (A.on && SMALL_ON) sets.push((async function () { try { await loadSmall('assets/small/', SMALL_V); smallRulePoints(); } catch (e) { console.warn('[small] pictures failed, older ones stay: ' + e); } })());
   if (artOn) sets.push((async function () { try { await loadTitleArt(); } catch (e) { console.warn('[title] pictures failed: ' + e); TITA.on = false; TITA.ui = false; } })());
   if (artOn) sets.push((async function () { try { await loadHubArt(); } catch (e) { console.warn('[hub] pictures failed, grey stand-in stays: ' + e); S3ART.rooms = {}; HUBA.on = false; HUB_RAIL = D.HUB.floorY + 51; } })());   // v0.7.7b
   let giveUp = 0;

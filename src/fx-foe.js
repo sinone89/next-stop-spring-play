@@ -1,5 +1,5 @@
-import * as FALLFX from './fxfall.js?v=0.20';   // the shot-down glider
-import { drawDustCloud, dustSize } from './dustpic.js?v=0.20';
+import * as FALLFX from './fxfall.js?v=0.21';   // the shot-down glider
+import { drawDustCloud, dustSize } from './dustpic.js?v=0.21';
 export function fallBegin(q, groundY, id) { FALLFX.begin(q, groundY, id); }
 export function fallStep(q, dt, vx, u, gvx) { FALLFX.step(q, dt, vx, u, gvx); }
 

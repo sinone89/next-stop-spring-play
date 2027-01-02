@@ -1,7 +1,7 @@
 import { playWarm } from './fxboom.js';
-import { sharePictures } from './fxsheet.js?v=0.20';
-import { bakeAll } from './fxfall.js?v=0.20';
-import { fireWarm } from './fxfire.js?v=0.20';
+import { sharePictures } from './fxsheet.js?v=0.21';
+import { bakeAll } from './fxfall.js?v=0.21';
+import { fireWarm } from './fxfire.js?v=0.21';
 
 self.document = { createElement: () => new OffscreenCanvas(1, 1) };
 

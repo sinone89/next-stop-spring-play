@@ -1,5 +1,5 @@
-import * as GA from './hd3dstgreen.js?v=0.20';
-import * as K from './hd3dstkit.js?v=0.20';
+import * as GA from './hd3dstgreen.js?v=0.21';
+import * as K from './hd3dstkit.js?v=0.21';
 export const artReady = () => GA.ready();
 export const artAtlas = () => GA.atlas();
 export const artPending = () => GA.pending();

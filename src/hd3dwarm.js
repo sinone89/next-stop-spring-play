@@ -1,4 +1,4 @@
-import { cloudShape } from './cloudshape.js?v=0.20';
+import { cloudShape } from './cloudshape.js?v=0.21';
 const hash = (a, b) => { let h = (a * 374761393 + b * 668265263) | 0; h = (h ^ (h >>> 13)) * 1274126177; return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
 const seeded = (s) => { let i = 0; return () => hash(s, ++i); };
 const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];

@@ -2,7 +2,7 @@
   'use strict';
   const D = {};
 
-  D.VER_TAG = '0.20';                     // v0.7: the one place to bump per release; index.html's ?v= tags must match (a test checks it)
+  D.VER_TAG = '0.21';                     // v0.7: the one place to bump per release; index.html's ?v= tags must match (a test checks it)
   D.VERSION = 'v' + D.VER_TAG;
 
   D.SAVE_VERSION = 4;   // v0.8b: village.stats / village.unlocked (version 3 saves are migrated once, see core.migrateSaves)

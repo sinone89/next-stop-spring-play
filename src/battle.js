@@ -231,6 +231,7 @@
     return armPoints(h, { sx: s.x, sy: s.y, mx: m.x, my: m.y }, rel, pic, face);
   }
   function muzzleOfHero(b) { const a = heroArm(b); return { x: a.mx, y: a.my }; }
+  function viewMuzzle(b) { const a = heroArm(b), v = b.view; return v ? Object.assign({}, a, { mx: a.mx + v.x, my: a.my + v.y }) : a; }
   function compShoulder(c) {
     const g = smallGeo('comp', c.type);
     if (g) { const s0 = g.s[geoAt(g, 0)]; return { x: c.x + s0[0], y: compFeetY() + ART.footDropCombat + s0[1] }; }
@@ -2278,7 +2279,7 @@
       b.stats.skill.dmg += b.stats.dmg.hero - was; b.stats.skill.kills += b.kills - kills;
     }
   }
-  KIT.use({ skillBoss: skillBoss, skillMarks: skillMarks, damageEnemy: damageEnemy, damageBoss: damageBoss, hurt: hurt, rectOf: rectOf, centerOf: centerOf, targets: onScreen, muzzle: heroArm,
+  KIT.use({ skillBoss: skillBoss, skillMarks: skillMarks, damageEnemy: damageEnemy, damageBoss: damageBoss, hurt: hurt, rectOf: rectOf, centerOf: centerOf, targets: onScreen, muzzle: heroArm, viewMuzzle: viewMuzzle,
     burst: function (b, x, y, r, dmg, push, owner, bu) { burstAt(b, x, y, r, dmg, push, owner || 'hero', 'trait', bu ? { crit: bu.crit, burn: bu.burn, ammo: bu.ammo } : null, bu); },
     ignite: function (b, t, dps, sec, skill) { igniteTarget(b, t, dps, sec, false); if (skill && t.burn) t.burn.skillT = Math.max(t.burn.skillT || 0, sec); },
     bullet: function (b, g, a, over) { return makeBullet(b, g, shotOf(b, g), a, over); },

@@ -17,14 +17,14 @@ function disc(c, x, y, r, col) {   // a blocky disc
 }
 function noise(a, b) { const s = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return s - Math.floor(s); }
 import { planBoom, drawBoom, prewarm, ride, KINDS } from './fxboom.js';
-import { airWave } from './fxstatus.js?v=0.20';
-import { drawStream, warmStream } from './fxflame.js?v=0.20';
-import './fxfire.js?v=0.20';   // 이그네아의 바닥 불(window.I4FIRE, skillview.js 가 쓴다)
-import { makeWeld } from './fxweld.js?v=0.20';   // 용접기의 불똥·깜박임·연기
-import './fxlick.js?v=0.20';   // 일반 적과 기름 띠의 불(window.I4LICK, game.js 가 쓴다)
-import './fxburn.js?v=0.20';   // 보스 몸에 붙은 불(window.I4BURN, game.js 가 쓴다)
+import { airWave } from './fxstatus.js?v=0.21';
+import { drawStream, warmStream } from './fxflame.js?v=0.21';
+import './fxfire.js?v=0.21';   // 이그네아의 바닥 불(window.I4FIRE, skillview.js 가 쓴다)
+import { makeWeld } from './fxweld.js?v=0.21';   // 용접기의 불똥·깜박임·연기
+import './fxlick.js?v=0.21';   // 일반 적과 기름 띠의 불(window.I4LICK, game.js 가 쓴다)
+import './fxburn.js?v=0.21';   // 보스 몸에 붙은 불(window.I4BURN, game.js 가 쓴다)
 import { dotsOf, widthOf, heightOf, put, putPart } from './dots.js';
-import { SHOT_SCALE, ringed, ringedPic, shotStreak } from './shotlook.js?v=0.20';
+import { SHOT_SCALE, ringed, ringedPic, shotStreak } from './shotlook.js?v=0.21';
 export function markHalf(rw, rh) { return Math.max(14, Math.min(40, Math.round(Math.max(rw, rh)) + 4)); }
 
 export const SHELL = { dirs: 32, side: 18, tail: 22 };

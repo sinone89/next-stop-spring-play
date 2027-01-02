@@ -216,7 +216,8 @@
       }
     }
     const life = fat ? 0.42 : 0.22;   // 그림이 남는 시간(강화 2는 한 번 더 터지는 때까지 보인다)
-    s.fx.push({ x0: m.mx, y0: m.my, x1: m.mx + dx * len, y1: m.my + dy * len, w: fat ? 16 : 7, t: life, life: life, fat: fat, seed: s.n * 37 });
+    const v = API.viewMuzzle(b);   // 그림만: 보이는 총구에서 시작해 판정 길의 끝으로 잇는다
+    s.fx.push({ x0: m.mx, y0: m.my, ox: v.mx - m.mx, oy: v.my - m.my, x1: m.mx + dx * len, y1: m.my + dy * len, w: fat ? 16 : 7, t: life, life: life, fat: fat, seed: s.n * 37 });
     b.events.push({ t: 'kitSfx', name: 'bolt', shake: fat ? 3 : 2 });
     return true;
   }
@@ -244,7 +245,7 @@
       const again = f.fat && age >= V.bolt.burstWait && age < V.bolt.burstWait + 0.09;   // 한 번 더 터지는 순간
       const w = f.fat ? (age < 0.09 || again ? f.w : f.w * 0.45) : (age < 0.08 ? f.w : f.w * 0.6);
       ctx.globalAlpha = Math.min(1, f.t / 0.1);
-      lightning(ctx, f.x0, f.y0, f.x1, f.y1, f.seed + frame * 7, f.fat ? 22 : 15, 34, w, w > 9 ? 3 : 2);
+      lightning(ctx, f.x0 + (f.ox || 0), f.y0 + (f.oy || 0), f.x1, f.y1, f.seed + frame * 7, f.fat ? 22 : 15, 34, w, w > 9 ? 3 : 2);
     }
     for (const p of s.pops || []) {   // 맞은 자리에서 터지는 전기: 흰 알 · 사방 번개 · 튀는 점
       const u = 1 - p.t / 0.2, frame = Math.floor(b.time * 22);
@@ -266,7 +267,7 @@
     ctx.globalAlpha = 1;
     const every = b.gunUp === 1 ? V.bolt.fastEvery : V.bolt.every;
     if (s.n % every === every - 1 && b.hero.reloadT <= 0) {
-      const m = API.muzzle(b), k = Math.floor(b.time * 14);
+      const m = API.viewMuzzle(b), k = Math.floor(b.time * 14);
       for (let i = 0; i < 3; i++) {
         const a = k * 2.1 + i * 2.09;
         lightning(ctx, m.mx, m.my, m.mx + Math.cos(a) * 20, m.my + Math.sin(a) * 20, k * 3 + i, 5, 9, 2, 0);
@@ -352,7 +353,7 @@
 
   function isBig(t) { const d = D.ENEMIES[t.type]; return !!(t.elite || t.type === 'truck' || t.type === 'shield' || (d && d.big)); }
   function netCast(b, s, x, y) {
-    const m = API.muzzle(b);
+    const m = API.viewMuzzle(b);   // 날아가는 그림의 시작점. 그물이 떨어지는 자리는 (x, y)
     s.net = { x: x, y: y, sx: m.mx, sy: m.my, r: s.up ? V.net.wideR : V.net.r, t: 0, done: false };
     b.events.push({ t: 'kitSfx', name: 'launch' });
     return true;
@@ -476,7 +477,7 @@
       if (d < bd) { bd = d; best = t; }
     }
     if (!best) return false;
-    const c = API.centerOf(best), m = API.muzzle(b), dmg = API.gunStats(b).skillDmg * V.rod.mul;
+    const c = API.centerOf(best), m = API.viewMuzzle(b), dmg = API.gunStats(b).skillDmg * V.rod.mul;
     s.rod = { t: best, left: V.rod.sec, zap: 0, sx: m.mx, sy: m.my, fly: 0.18, x: c.x, y: c.y };
     const was = b.stats.dmg.hero, kills = b.kills;
     API.hurt(b, best, dmg, 0, 'hero', c.x, c.y, null);

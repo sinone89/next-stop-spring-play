@@ -1,4 +1,4 @@
-import { drawBurn, FIRE_CAPS } from './fxburn.js?v=0.20';
+import { drawBurn, FIRE_CAPS } from './fxburn.js?v=0.21';
 
 const W = 640, H = 360;   // smoke is worked out two screen points to a dot, the dot of the game's own pictures
 const bed = (h, at, pts, crack) => ({ h: h, at: at, pts: pts, crack: !!crack });

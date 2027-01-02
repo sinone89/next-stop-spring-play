@@ -1,4 +1,4 @@
-import { drawBurn as drawGround, FIRE_CAPS as GROUND } from './fxground.js?v=0.20';   // the defeat screen's fire
+import { drawBurn as drawGround, FIRE_CAPS as GROUND } from './fxground.js?v=0.21';   // the defeat screen's fire
 const TONES = ['#8c2116', '#cf3a15', '#f26d1a', '#ffa526', '#ffdc5c', '#3a2e30', '#56474a', '#4a1410', '#a8341a', '#f08a24'];
 const ALPHA = [235, 255, 255, 255, 255, 120, 68, 255, 255, 255];
 const pack = (hex, a) => (a << 24 | parseInt(hex.slice(5, 7), 16) << 16 | parseInt(hex.slice(3, 5), 16) << 8 | parseInt(hex.slice(1, 3), 16)) >>> 0;

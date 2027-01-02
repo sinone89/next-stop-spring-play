@@ -13,14 +13,14 @@ export function geo(hz) {
   return { hz, d, s, zRail, zNear, zPeople, zFar, zFarRail, deckY, rowZ, scr, world };
 }
 
-import * as ART from './hd3dart.js?v=0.20';
-import * as ST from './hd3dstation.js?v=0.20';
-import * as TNM from './hd3dtunnelmesh.js?v=0.20';
-import * as VA from './hd3dvault.js?v=0.20';
-import * as HUBC from './hd3dhub.js?v=0.20';
-import * as WM from './hd3dwarm.js?v=0.20';
+import * as ART from './hd3dart.js?v=0.21';
+import * as ST from './hd3dstation.js?v=0.21';
+import * as TNM from './hd3dtunnelmesh.js?v=0.21';
+import * as VA from './hd3dvault.js?v=0.21';
+import * as HUBC from './hd3dhub.js?v=0.21';
+import * as WM from './hd3dwarm.js?v=0.21';
 import { SIDE } from './sidetrack.js';
-import { A as PICS } from './art.js?v=0.20';
+import { A as PICS } from './art.js?v=0.21';
 const hash = (a, b) => { let h = (a * 374761393 + b * 668265263) | 0; h = (h ^ (h >>> 13)) * 1274126177; return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
 const norm = (v) => { const l = Math.hypot(...v) || 1; return v.map((x) => x / l); };
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
@@ -1837,7 +1837,7 @@ function painterOf() {
   painter = false;
   if (typeof Worker !== 'function' || typeof OffscreenCanvas !== 'function') return painter;
   try {
-    painter = new Worker('src/floorpaint.js?v=0.20', { type: 'module' });
+    painter = new Worker('src/floorpaint.js?v=0.21', { type: 'module' });
     painter.onmessage = (e) => {
       const { key, out } = e.data;
       if (key.startsWith('valley|')) { valleyMade.set(key, out); return; }   // bitmaps: drawn as they are

@@ -72,7 +72,7 @@
     return true;
   }
   function muzzleSmoke(b, side) {
-    const m = api.muzzle(b), p = b.gs.fx;
+    const m = api.viewMuzzle(b), p = b.gs.fx;
     emit(p, 'casing', m.mx - 52, m.my - 6, -110, -230, 0.55, 2);
     emit(p, 'smoke', m.mx, m.my, 60, -12, 0.45, 5);
     if (side) {   // 총구 제동기: 위아래로 뿜는 연기
@@ -209,7 +209,7 @@
       b.events.push({ t: 'kitSfx', name: 'reloadEnd' });
     },
     drawFront: function (ctx, b) {
-      const st = b.gs, m = api.muzzle(b);
+      const st = b.gs, m = api.viewMuzzle(b);
       for (const bu of b.bullets) {
         if (bu.dead || bu.kit !== b.gunKit) continue;
         if (bu.chased) { streak(ctx, bu, 90, 9, 'rgba(255,120,40,0.7)'); streak(ctx, bu, 70, 3.5, '#fff1bd'); }
@@ -245,7 +245,7 @@
     tick: function (b, s, dt) {
       if (s.fx) stepParts(s.fx, dt);
       if (!(s.left > 0)) return;
-      const h = b.hero, m = api.muzzle(b);
+      const h = b.hero, m = api.viewMuzzle(b);
       if (h.shots !== s.shots) {   // 방금 쏜 한 발: 모은 힘이 있었으면 여기서 끝난다
         s.shots = h.shots;
         if (s.k >= BREATH.min) {
@@ -272,7 +272,7 @@
     drawFront: function (ctx, b, o, s) {
       if (!s.fx) return;
       if (s.left > 0) {   // 겨눈 쪽으로 가늘어지는 조준선과 힘 눈금
-        const m = api.muzzle(b), k = s.k || 0;
+        const m = api.viewMuzzle(b), k = s.k || 0;
         ctx.globalAlpha = 0.25 + 0.5 * k;
         ctx.strokeStyle = '#f2f6fa'; ctx.lineWidth = 1 + (k >= 1 ? 1 : 0);
         const len = 90 + 260 * k;

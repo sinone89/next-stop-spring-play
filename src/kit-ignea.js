@@ -117,7 +117,8 @@
     const age = Math.min(HIST - 1, Math.round(d / D.GUNS.flamer.speed * 60)), a = s.hist[(s.head - age + HIST) % HIST];
     const u = d / range;
     AT.dx = Math.cos(a); AT.dy = Math.sin(a); AT.nx = -AT.dy; AT.ny = AT.dx;
-    AT.x = m.mx + AT.dx * d; AT.y = m.my + AT.dy * d - 14 * u * u;
+    const k = Math.max(0, 1 - d / 120);   // 그림만: 보이는 총구(s.vx, s.vy 만큼 옮긴 점)에서 시작해 판정 길에 잇는다
+    AT.x = m.mx + AT.dx * d + (s.vx || 0) * k; AT.y = m.my + AT.dy * d - 14 * u * u + (s.vy || 0) * k;
     return AT;
   }
   const streamHalf = function (d, range) { return 3 + 33 * Math.pow(Math.max(0, Math.min(1, d / range)), 0.8); };
@@ -145,6 +146,7 @@
     const s = b.flm;
     if (!s) return;
     const speed = D.GUNS.flamer.speed, range = flameRange(b), m = API.muzzle(b), hot = b.gunUp === 2;
+    const v = API.viewMuzzle(b); s.vx = v.mx - m.mx; s.vy = v.my - m.my;
     const from = Math.max(0, (b.time - s.lastAt - 0.02) * speed), to = Math.min(range, (b.time - s.startAt) * speed);
     if (from >= to) return;
     for (let k = 0; k < 9; k++) {
@@ -314,7 +316,7 @@
   function flareDraw(ctx, b, o) {
     const s = b.crk;
     if (s && s.n > 0) {   // 모은 플레어: 총구 둘레를 도는 불덩이의 수
-      const m = API.muzzle(b), n = s.n;
+      const m = API.viewMuzzle(b), n = s.n;
       o.glow(m.mx, m.my, 12 + n * 2, 2);
       for (let i = 0; i < n; i++) {
         const a = b.time * 5 + i * Math.PI * 2 / n, x = m.mx + Math.cos(a) * (18 + n), y = m.my + Math.sin(a) * (18 + n);

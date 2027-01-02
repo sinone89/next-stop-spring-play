@@ -82,7 +82,7 @@
     start: gunStart,
     tick: function (b, g, dt) {
       if (!fired(b, dt)) return;
-      const m = api.muzzle(b);
+      const m = api.viewMuzzle(b);
       emit(b.gs.fx, 'casing', m.mx - 26, m.my - 4, -90 - 40 * jit(b.gs.fx.n, 3), -190, 0.45, 2);
     },
     shot: function (b, g) {
@@ -117,7 +117,7 @@
     st.power = 1 + SHOT.more * k;
     api.shoot(b, g);
     if (k >= 1) {
-      const m = api.muzzle(b);
+      const m = api.viewMuzzle(b);
       burstParts(st.fx, 'spark', m.mx, m.my, 6, 260, 0.2, 2.5);
       for (let i = 0; i < 3; i++) emit(st.fx, 'smoke', m.mx + i * 6, m.my, 60 + i * 30, -20, 0.5, 6);
     }
@@ -137,7 +137,7 @@
       }
       if (b.hero.reloadT > 0) st.charge = 0;
       if (!fired(b, dt)) return;
-      const m = api.muzzle(b);
+      const m = api.viewMuzzle(b);
       emit(st.fx, 'casing', m.mx - 34, m.my - 4, -110, -210, 0.5, 2);
     },
     hold: function (b, g, dt) {
@@ -174,7 +174,7 @@
         else if (b.gunUp === 1) streak(ctx, bu, 34, 2, '#d8dbe2');
       }
       if (b.gunUp === 2 && st.charge > 0) {   // 눌러 담는 용수철: 총구 위의 놋쇠 눈금이 차오른다
-        const m = api.muzzle(b), n = Math.min(5, Math.floor(st.charge / SHOT.need * 5 + 0.001));
+        const m = api.viewMuzzle(b), n = Math.min(5, Math.floor(st.charge / SHOT.need * 5 + 0.001));
         for (let i = 0; i < 5; i++) {
           ctx.fillStyle = '#1a1c22'; ctx.fillRect(m.mx - 22 + i * 9, m.my - 30, 7, 10);
           if (i < n) { ctx.fillStyle = n === 5 ? '#ffd27a' : '#b98a3a'; ctx.fillRect(m.mx - 21 + i * 9, m.my - 29, 5, 8); }
@@ -196,7 +196,7 @@
         h.cd = st.burst ? RIFLE.gap : g.interval * RIFLE.rest;
       }
       if (!fired(b, dt)) return;
-      const m = api.muzzle(b);
+      const m = api.viewMuzzle(b);
       emit(st.fx, 'casing', m.mx - 40, m.my - 4, -120, -220, 0.5, 2);
       if (b.gunUp === 2) emit(st.fx, 'smoke', m.mx + 4, m.my, 50, -10, 0.3, 4);
     },
@@ -245,7 +245,7 @@
       h.ammo[h.gun] = api.gunStats(b).mag;
       if (h.shots === s.shots) return;
       s.shots = h.shots;
-      const m = api.muzzle(b), n = s.fx.n;
+      const m = api.viewMuzzle(b), n = s.fx.n;
       emit(s.fx, 'casing', m.mx - 30, m.my - 6, -160 - 60 * jit(n, 4), -250, 0.6, 2);
       emit(s.fx, 'casing', m.mx - 30, m.my - 2, -80 - 60 * jit(n, 5), -140, 0.5, 2);
       if (h.shots % 3 === 0) emit(s.fx, 'smoke', m.mx, m.my, 40, -30, 0.45, 5);
@@ -259,7 +259,7 @@
     drawFront: function (ctx, b, o, s) {
       if (!s.fx) return;
       if (s.left > 0) {   // 달아오른 총구와 남은 시간(놋쇠 눈금)
-        const m = api.muzzle(b), heat = Math.min(1, s.stack * POUR.step / POUR.cap);
+        const m = api.viewMuzzle(b), heat = Math.min(1, s.stack * POUR.step / POUR.cap);
         o.flame(m.mx, m.my + 5, 10 + 14 * heat, 8 + 6 * heat, b.time, 3, 0.9);
         ctx.fillStyle = '#1a1c22'; ctx.fillRect(b.hero.x - 31, m.my - 112, 62, 7);
         ctx.fillStyle = '#d9a441'; ctx.fillRect(b.hero.x - 30, m.my - 111, Math.min(60, 60 * s.left / POUR.dur), 5);
@@ -307,13 +307,13 @@
       s.puff -= dt;
       if (s.puff > 0) return;
       s.puff = s.left > 0 ? 0.12 : 0.07;
-      const m = api.muzzle(b), n = s.fx.n;
+      const m = api.viewMuzzle(b), n = s.fx.n;
       emit(s.fx, 'smoke', m.mx - 20 + 14 * jit(n, 7), m.my - 4, 12 * jit(n, 8), -55, 0.7, s.left > 0 ? 3 : 6);
       if (s.left > 0) emit(s.fx, 'spark', m.mx - 10, m.my, 90 * jit(n, 9), -120, 0.3, 2);
     },
     drawFront: function (ctx, b, o, s) {
       if (!s.fx) return;
-      const m = api.muzzle(b);
+      const m = api.viewMuzzle(b);
       if (s.left > 0) {
         for (let i = 0; i < 4; i++) {   // 총열을 따라 타는 불
           const back = i * 13;

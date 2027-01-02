@@ -1,4 +1,4 @@
-import * as ART from './hd3dart.js?v=0.20';
+import * as ART from './hd3dart.js?v=0.21';
 
 const IRON = ['#55525f', '#a49eb8', '#25222d'], RUST = ['#6e4537', '#b0704c', '#34211f'], WOOD = ['#5f4a3b', '#9a7a5c', '#2b2120'];
 const CONC = ['#7a7688', '#b4aec4', '#3c3948'], GREEN = ['#3f5a50', '#72977f', '#1f2f2c'];

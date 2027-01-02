@@ -1,5 +1,5 @@
-import { accent } from './zoneaccent.js?v=0.20';
-import { cloudShape } from './cloudshape.js?v=0.20';
+import { accent } from './zoneaccent.js?v=0.21';
+import { cloudShape } from './cloudshape.js?v=0.21';
 
 const hash = (a, b) => { let h = (a * 374761393 + b * 668265263) | 0; h = (h ^ (h >>> 13)) * 1274126177; return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
 export const seeded = (s) => { let i = 0; return () => hash(s, ++i); };

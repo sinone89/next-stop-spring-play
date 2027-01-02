@@ -1,4 +1,4 @@
-import { cloudShape } from './cloudshape.js?v=0.20';
+import { cloudShape } from './cloudshape.js?v=0.21';
 const DOT = 2;
 
 const KIND = {

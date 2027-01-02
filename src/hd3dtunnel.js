@@ -1,5 +1,5 @@
-import * as ART from './hd3dart.js?v=0.20';
-import { dress, lift } from './hd3dtunneldress.js?v=0.20';
+import * as ART from './hd3dart.js?v=0.21';
+import { dress, lift } from './hd3dtunneldress.js?v=0.21';
 
 export const BAY = 420, SHEET = 12, CY = -60, FLOOR = 600;
 const SHEETS = {

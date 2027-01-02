@@ -1,8 +1,8 @@
-import { treeSprite } from './hd3dwarm.js?v=0.20';
-import { drawDustCloud, dustSize } from './dustpic.js?v=0.20';
-import { drawCloudFx } from './skyclouds.js?v=0.20';
-import { crispSky } from './zoneaccent.js?v=0.20';
-import { loadPic, loadData } from './load.js?v=0.20';
+import { treeSprite } from './hd3dwarm.js?v=0.21';
+import { drawDustCloud, dustSize } from './dustpic.js?v=0.21';
+import { drawCloudFx } from './skyclouds.js?v=0.21';
+import { crispSky } from './zoneaccent.js?v=0.21';
+import { loadPic, loadData } from './load.js?v=0.21';
 import { SIDE as SW, setSideTrack, trackRange } from './sidetrack.js';
 
 const W = 1280, H = 720;

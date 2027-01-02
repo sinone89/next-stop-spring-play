@@ -1,6 +1,6 @@
-import * as ART from './hd3dart.js?v=0.20';
-import * as K from './hd3dstkit.js?v=0.20';
-import { lift } from './hd3dtunneldress.js?v=0.20';
+import * as ART from './hd3dart.js?v=0.21';
+import * as K from './hd3dstkit.js?v=0.21';
+import { lift } from './hd3dtunneldress.js?v=0.21';
 
 export const BAYS = 8;
 export const artReady = K.ready;   // the station pieces: without them the insides are painted bare
